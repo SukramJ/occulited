@@ -74,7 +74,18 @@ type StoreConfig struct {
 	// datapoint names recorded in addition, and names of the list not recorded
 	HistoryAdd    []string `json:"history_add,omitempty"`
 	HistoryRemove []string `json:"history_remove,omitempty"`
+	// RadioHistory and SystemHistory switch the Status page's two histories on or off (occulited
+	// task 196): the radio's duty cycle, carrier sense, connection and event rates, and the
+	// system's load, memory and temperature; absent = on
+	RadioHistory  *bool `json:"radio_history,omitempty"`
+	SystemHistory *bool `json:"system_history,omitempty"`
 }
+
+// RadioHistoryOn says whether the radio's history is recorded: on unless switched off.
+func (s StoreConfig) RadioHistoryOn() bool { return s.RadioHistory == nil || *s.RadioHistory }
+
+// SystemHistoryOn says whether the system's history is recorded: on unless switched off.
+func (s StoreConfig) SystemHistoryOn() bool { return s.SystemHistory == nil || *s.SystemHistory }
 
 // AddonsConfig is the confinement default (D-36). "confined", the default since the maintainer
 // decided it on 2026-09-07: an addon without a policy of its own runs as its own user addon-<id>

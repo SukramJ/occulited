@@ -90,6 +90,45 @@ type Sampler struct {
 	seq   uint64
 	epoch uint64
 	gens  map[string][]uint64
+
+	// off: the history is not recorded (occulited task 196) - every series keeps only its newest
+	// sample, the current value the pages and the forwarder read, and nothing goes to the database
+	off bool
+}
+
+// SetRecording switches the history on or off (occulited task 196, the setting
+// store.radio_history). Off cuts every series to its newest sample at once and hands the database
+// nothing from then on; its next full write leaves the health bucket out. On grows the rings again
+// from the next poll.
+func (s *Sampler) SetRecording(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.off == !on {
+		return
+	}
+	s.off = !on
+	if on {
+		return
+	}
+	s.initLocked()
+	for key, h := range s.history {
+		if len(h) > 1 {
+			s.history[key] = append([]Sample(nil), h[len(h)-1:]...)
+		}
+	}
+	for name, h := range s.rates {
+		if len(h) > 1 {
+			s.rates[name] = append([]Rate(nil), h[len(h)-1:]...)
+		}
+	}
+	s.resetGensLocked()
+}
+
+// Recording says whether the history is recorded.
+func (s *Sampler) Recording() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.off
 }
 
 // Rate is one poll's event rate of an interface process (occulited task 13): In the calls with a
@@ -466,7 +505,11 @@ func (s *Sampler) statusLocked() Status {
 
 // RowsPerSeries is the length of every series' ring: a client that keeps the history and appends a delta
 // (StatusAfter) cuts each series to it.
-func (s *Sampler) RowsPerSeries() int { return s.rows() }
+func (s *Sampler) RowsPerSeries() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rows()
+}
 
 // StatusAfter is Status for a client that already holds the history up to cursor (occulited task
 // 162): History and Rates then carry only the samples appended since, per series, and the series
@@ -545,6 +588,9 @@ func (s *Sampler) Busy(threshold int) (bool, string) {
 }
 
 func (s *Sampler) rows() int {
+	if s.off {
+		return 1
+	}
 	if s.Rows > 0 {
 		return s.Rows
 	}
@@ -653,6 +699,9 @@ func restoreRing[T any](rows []store.Row, mem []T, decode func(store.Row) (T, bo
 func (s *Sampler) Pending(all bool) ([]store.Series, func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.off {
+		return nil, nil // task 196: nothing recorded, nothing written
+	}
 	var out []store.Series
 	upTo := map[string]uint64{}
 	pruned := map[string]uint64{}

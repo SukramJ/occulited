@@ -140,7 +140,7 @@
     let storeMsg = $state('');
     let storeErr = $state('');
     const storeChosen = $derived(store ? (store.mode || store.default_mode) : 'ram');
-    const storeBody = (d: DataStoreConfig) => ({mode: d.mode, sync_interval: d.sync_interval, location: d.location});
+    const storeBody = (d: DataStoreConfig) => ({mode: d.mode, sync_interval: d.sync_interval, location: d.location, radio_history: d.radio_history !== false, system_history: d.system_history !== false});
     // task 228, phase 4: where the database file is, picked with the location picker - the userfs
     // (a folder inside etc/occulite); task 229: a USB stick takes a snapshot of ram-sync's file (the
     // file itself stays on the userfs); a share never
@@ -457,6 +457,11 @@
                         {#if store.open}
                             <div><dt>{t('Last write')}</dt><dd data-figure="last-sync">{store.last_sync ? journalWhen(store.last_sync) : t('none yet')}</dd></div>
                         {/if}
+                        {#if store.open && store.effective === 'ram-sync'}
+                            <!-- occulited task 196: what was appended since the file was last written whole -->
+                            <div><dt>{t('Changes since the full write')}</dt><dd class="hmm-mono" data-figure="delta">{journalBytes(store.delta_size ?? 0)}</dd></div>
+                            <div><dt>{t('Last full write')}</dt><dd data-figure="last-full">{store.last_full_write ? journalWhen(store.last_full_write) : t('none yet')}</dd></div>
+                        {/if}
                         {#if store.kept?.state !== undefined}
                             <div><dt>{t('Device values')}</dt><dd class="hmm-mono" data-figure="state">{t('{n} datapoints', {n: String(store.kept.state)})}</dd></div>
                         {/if}
@@ -499,7 +504,7 @@
                             <label class="lv-field" for="ol-ds-interval">
                                 <span>{t('Write interval')}<Help>{storeChosen === 'persistent'
                                     ? t('How often the times of device values reported again unchanged are written: 15min to 1d; empty = {default}. Changed values and the samples are written at once, and everything when the system service stops.', {default: store.default_sync_interval})
-                                    : t('How often the history is written from RAM to the userfs: 15min to 1d; empty = {default}. It is also written when the system service stops, at every shutdown and reboot.', {default: store.default_sync_interval})}</Help></span>
+                                    : t('How often what is new in the history is written from RAM to the userfs: 15min to 1d; empty = {default}. Only the new rows are appended; the whole file is written once a week. It is also written when the system service stops, at every shutdown and reboot.', {default: store.default_sync_interval})}</Help></span>
                                 <input id="ol-ds-interval" class="hmm-input hmm-mono" list="ol-ds-intervals" bind:value={store.sync_interval} placeholder={store.default_sync_interval} disabled={storeBusy} />
                                 <datalist id="ol-ds-intervals">
                                     {#each store.sync_intervals as iv (iv)}<option value={iv}></option>{/each}
@@ -507,13 +512,22 @@
                             </label>
                         {/if}
                     </div>
+                    <!-- occulited task 196: the Status page's two histories can be switched off, each apart -->
+                    <label class="lv-check ds-check" for="ol-ds-radio">
+                        <input id="ol-ds-radio" type="checkbox" checked={store.radio_history !== false} onchange={(ev) => { if (store) store.radio_history = ev.currentTarget.checked; }} disabled={storeBusy} />
+                        <span>{t('Record the radio history')}<Help>{t('The duty cycle, carrier sense, connection and event rates of the radio interfaces, one sample a minute for about eight hours, as the Status page draws them. Switched off, the page shows the current values only and nothing of it is written; what was recorded is dropped. The same values can be recorded elsewhere, for example forwarded to a database of your own by an addon.')}</Help></span>
+                    </label>
+                    <label class="lv-check ds-check" for="ol-ds-system">
+                        <input id="ol-ds-system" type="checkbox" checked={store.system_history !== false} onchange={(ev) => { if (store) store.system_history = ev.currentTarget.checked; }} disabled={storeBusy} />
+                        <span>{t('Record the system history')}<Help>{t('The load, memory and processor temperature of the system, one sample a minute for about eight hours, as the Status page draws them. Switched off, the page shows the current values only and nothing of it is written; what was recorded is dropped. The same values can be recorded elsewhere, for example forwarded to a database of your own by an addon.')}</Help></span>
+                    </label>
                     {#if storeChosen !== 'ram'}
                         <div class="lv-field ds-location" data-store-location>
-                            <span>{t('Where the file is')}<Help>{t('The database file stays on local storage: the system\'s own storage, in a folder inside etc/occulite (the part the system service may write). Never on a network share - the file is mapped into memory and needs locking and fsync that NFS and SMB do not guarantee. A USB stick takes a copy: the file stays on the system storage in RAM, written to the userfs, and at every write and when the system service stops a copy goes to the stick; when the system starts with a newer copy on the stick - a new card, say - that copy is loaded.')}</Help></span>
+                            <span>{t('Where the file is')}<Help>{t('The database file stays on local storage: the system\'s own storage, in a folder inside etc/occulite (the part the system service may write). Never on a network share - the file is mapped into memory and needs locking and fsync that NFS and SMB do not guarantee. A USB stick takes a copy: the file stays on the system storage in RAM, written to the userfs, and once a day and when the system service stops a copy goes to the stick; when the system starts with a newer copy on the stick - a new card, say - that copy is loaded.')}</Help></span>
                             <LocationPicker use="store" bind:location={storeLoc} bind:folder={storeFolder} disabled={storeBusy} onchange={syncStoreLoc} />
                         </div>
                     {/if}
-                    <p class="ol-muted ds-tradeoff">{t('RAM only is empty after every restart of the system service. RAM, written to the userfs, writes the card once per interval and when the service stops: a restart loses nothing, a power loss the time since the last write. Persistent on the userfs writes every sample round, once a minute, and every device value that changes at once; the times of values reported again unchanged are written at the interval. The history is not part of a backup.')}</p>
+                    <p class="ol-muted ds-tradeoff">{t('RAM only is empty after every restart of the system service. RAM, written to the userfs, appends what is new once per interval and when the service stops, and writes the whole file once a week: a restart loses nothing, a power loss the time since the last write. Persistent on the userfs writes every sample round, once a minute, and every device value that changes at once; the times of values reported again unchanged are written at the interval. The history is not part of a backup.')}</p>
                     <div class="ol-actions">
                         <button class="hmm-button primary" disabled={storeBusy || !!storeLocProblem} onclick={saveStore}>{t('Save')}</button>
                     </div>
@@ -722,6 +736,7 @@
     :global(.ls-tabs) { align-self: flex-start; margin: 2px 0 14px; flex-shrink: 0; /* a tall panel must not squeeze the tabs away (task 228) */ }
     .ls-panel { padding-bottom: 16px; }
     /* 27.8: the level grid, one card per daemon */
+    .ds-check { margin-bottom: 10px; }
     .lv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px 20px; margin-bottom: 10px; }
     .lv-field { display: flex; flex-direction: column; gap: var(--ol-label-gap); }
     .lv-field > span:first-child { font-weight: 600; }

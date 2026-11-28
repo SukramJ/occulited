@@ -90,7 +90,7 @@
     const NOTE: Record<string, () => string> = {
         'ram-sync-only': () => t('Takes the copies only: the journal stays in RAM and is copied there.'),
         'lost-with-system': () => t('A backup on the system\'s own storage is lost with the system.'),
-        'copy-only': () => t('Takes a copy only: the database stays on the system storage and a copy goes to the stick at every write.'),
+        'copy-only': () => t('Takes a copy only: the database stays on the system storage and a copy goes to the stick once a day and when the system service stops.'),
     };
     const useWord = (u: Location['uses'][number]) => (u.kind === 'journal' ? t('the journal\'s copies') : u.kind === 'store' ? t('the database') : t('the backup target {name}', {name: u.name ?? u.id ?? ''}));
     const title = (l: Location) => (l.kind === 'userfs' ? t('System storage (userfs)') : l.name);

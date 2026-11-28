@@ -48,12 +48,14 @@
     // `virtual_devices_via` the interfaces it holds an event subscription on, `wired_gateways` BidCos-Wired's LAN gateways
     interface WiredGateway { name?: string; serial: string; address?: string }
     // occulited task 162: the history arrives in deltas after the first answer (lib/healthdelta.ts)
-    interface Health { history_cursor?: string; history_delta?: boolean; history_rows?: number; interfaces: RadioIf[]; answering?: string[]; busy: boolean; errors: Record<string, string>; history?: Record<string, HealthSample[]>; units?: InterfaceUnit[]; rates?: Record<string, RateSample[]>; subscribers?: Record<string, SubSummary>; feed?: {interfaces?: {name: string; state: string}[]}; virtual_devices_via?: string[]; wired_gateways?: WiredGateway[] }
+    interface Health { history_cursor?: string; history_delta?: boolean; history_rows?: number; history_recording?: boolean; interfaces: RadioIf[]; answering?: string[]; busy: boolean; errors: Record<string, string>; history?: Record<string, HealthSample[]>; units?: InterfaceUnit[]; rates?: Record<string, RateSample[]>; subscribers?: Record<string, SubSummary>; feed?: {interfaces?: {name: string; state: string}[]}; virtual_devices_via?: string[]; wired_gateways?: WiredGateway[] }
     interface FwState { enabled: boolean; devices: {interface: string; update_available: boolean}[]; last_error?: string }
     let status = $state<Status | null>(null);
     let health = $state<Health | null>(null);
     // occulited task 37: the system's load and memory history; null on a system without the sampler
     let sysHist = $state<SystemSample[] | null>(null);
+    // occulited task 196: false while the system's history is switched off
+    let sysRecording = $state<boolean | null>(null);
     // task 129 phase 3: an interface process off by choice, or a chosen module that is missing - the
     // interface list leaves such an interface out, so the health cards alone would not show it
     interface ConnView { available: boolean; choices: {hmip: string; bidcos: string}; plan?: {rfd: {run: boolean}; missing_hmip?: string; missing_bidcos?: string; hmip_pin?: string} }
@@ -245,7 +247,15 @@
             // the secondary cards degrade quietly: a box without the sampler or the fetcher still has a status page
             (async () => { try { health = mergeHealth(health, await api.get<Health>(healthPath(health))); healthAt = Date.now(); } catch { health = null; } })(),
             (async () => { try { conn = await api.get<ConnView>('/api/system/v1/radio/connections'); } catch { conn = null; } })(),
-            (async () => { try { sysHist = (await api.getTagged<{samples: SystemSample[]}>('/api/system/v1/status/history')).samples; } catch { sysHist = null; } })(),
+            (async () => {
+                try {
+                    const h = await api.getTagged<{samples: SystemSample[]; recording?: boolean}>('/api/system/v1/status/history');
+                    sysHist = h.samples;
+                    sysRecording = h.recording ?? null;
+                } catch {
+                    sysHist = null;
+                }
+            })(),
             (async () => { try { fw = await api.get<FwState>('/api/system/v1/firmware'); } catch { fw = null; } })(),
             (async (): Promise<Installed[] | null> => {
                 if (!slow) return null;
@@ -439,7 +449,11 @@
     // occulited task 37: the load and the memory over time; the load is read against the CPU count
     const loadHist = $derived(loadSeries(sysHist ?? undefined));
     const memHist = $derived(memSeries(sysHist ?? undefined));
-    const memPeak = $derived(spanMax(memHist, view.span));
+    // occulited task 196: a history switched off - its gauges show the current values, no charts
+    // and no peaks (the series hold the newest sample only); the radio's and the system's apart
+    const radioOff = $derived(health?.history_recording === false);
+    const sysOff = $derived(sysRecording === false);
+    const memPeak = $derived(sysOff ? null : spanMax(memHist, view.span));
     // occulited task 148: the processor's temperature over time, in the temperature panel's foot
     const socHist = $derived(socSeries(sysHist ?? undefined));
     const fmtLoad = (v: number) => formatLoad(v, i18n.language);
@@ -680,6 +694,13 @@
     <ServiceMessages />
 
     <h2>{t('Utilisation')}</h2>
+    <!-- occulited task 196: a history switched off in the Log settings' History tab, said per group -->
+    {#if sysOff}
+        <p class="ol-muted sp-hist-off" data-history-off="system">{t('The system\'s history is switched off: memory, load and temperature show the current values only. It can be recorded elsewhere, for example forwarded to a database of your own by an addon.')} <a href="/system/log?settings=history" use:link>{t('Change')}</a></p>
+    {/if}
+    {#if radioOff}
+        <p class="ol-muted sp-hist-off" data-history-off="radio">{t('The radio\'s history is switched off: duty cycle, carrier sense and event rates show the current values only. It can be recorded elsewhere, for example forwarded to a database of your own by an addon.')} <a href="/system/log?settings=history" use:link>{t('Change')}</a></p>
+    {/if}
     <div class="ol-cards ol-gauges" class:sp-rows={!!status.storage?.length && !view.storageOpen}>
         <Gauge
             label={t('Memory')}
@@ -693,10 +714,10 @@
             peak={memPeak === null ? null : memPeak / 100}
             peakLevel={memPeak === null ? 'ok' : levelOf(memPeak, MEM_LEVELS.warn, MEM_LEVELS.err)}
             peakText={memPeak === null ? '' : t('max {pct} % ({span})', {pct: memPeak, span: spanName(view.span)})}>
-            {#if memHist.length}<HistoryChart samples={memHist} label={t('memory history')} bind:span={() => view.span, setChartSpan} />{/if}
+            {#if memHist.length && !sysOff}<HistoryChart samples={memHist} label={t('memory history')} bind:span={() => view.span, setChartSpan} />{/if}
         </Gauge>
         {#if loadHist.length}
-            {@const lp = spanMax(loadHist, view.span)}
+            {@const lp = sysOff ? null : spanMax(loadHist, view.span)}
             <!-- occulited task 37: the load has no ceiling, so no ring (see the meters above): the
                  figure, the CPU count it is read against, and the graph with that count as its mark -->
             <div class="ol-card ol-loadcard" data-load-card>
@@ -711,13 +732,13 @@
                         {#if lp !== null}<div class="ol-muted load-peak">{t('max {load} ({span})', {load: fmtLoad(lp), span: spanName(view.span)})}</div>{/if}
                     </div>
                 </div>
-                <div class="ol-card-foot"><HistoryChart samples={loadHist} label={t('load history')} unit="" steps={LOAD_STEPS} format={fmtLoadTick} mark={status.cpus || undefined} bind:span={() => view.span, setChartSpan} /></div>
+                {#if !sysOff}<div class="ol-card-foot"><HistoryChart samples={loadHist} label={t('load history')} unit="" steps={LOAD_STEPS} format={fmtLoadTick} mark={status.cpus || undefined} bind:span={() => view.span, setChartSpan} /></div>{/if}
             </div>
         {/if}
         <!-- occulited task 148: the temperatures - none on a system without a sensor (the VM); third,
              after memory and load (openccu-lite task 490, the maintainer 2026-11-22), the disks after it -->
         {#if status.thermal?.readings?.length}
-            <TemperaturePanel thermal={status.thermal} history={socHist} span={view.span} setSpan={setChartSpan} warnAttrs={warnFor(['soc-hot', 'disk-hot', 'power-throttle'])} />
+            <TemperaturePanel thermal={status.thermal} history={sysOff ? [] : socHist} span={view.span} setSpan={setChartSpan} warnAttrs={warnFor(['soc-hot', 'disk-hot', 'power-throttle'])} />
         {/if}
         <!-- occulited task 78: one panel per disk with a ring per partition; a daemon without
              `storage` (an older one, a container whose disks are the host's) keeps the mount gauges -->
@@ -750,7 +771,7 @@
         {/each}
         {#each dutyPanels as d (d.g.key)}
             {@const k = `dc:${d.g.key}`}
-            {@const peak = spanMax(d.history, view.span)}
+            {@const peak = radioOff ? null : spanMax(d.history, view.span)}
             <Gauge
                 label={t('Duty cycle')}
                 icon="radio"
@@ -764,12 +785,12 @@
                 peak={peak === null ? null : peak / 100}
                 peakLevel={peak === null ? 'ok' : levelOf(peak, DUTY_LEVELS.warn, DUTY_LEVELS.err)}
                 peakText={peak === null ? '' : t('max {pct} % ({span})', {pct: peak, span: spanName(view.span)})}>
-                <HistoryChart samples={d.history} label={t('duty cycle history')} floor={d.floor} threshold={d.threshold} bind:span={() => view.span, setChartSpan} />
+                {#if !radioOff}<HistoryChart samples={d.history} label={t('duty cycle history')} floor={d.floor} threshold={d.threshold} bind:span={() => view.span, setChartSpan} />{/if}
             </Gauge>
         {/each}
         {#each carrierPanels as c (c.g.key)}
             {@const k = `cs:${c.g.key}`}
-            {@const peak = spanMax(c.history, view.span)}
+            {@const peak = radioOff ? null : spanMax(c.history, view.span)}
             <Gauge
                 label={t('Carrier sense')}
                 icon="radio"
@@ -784,7 +805,7 @@
                 peak={peak === null ? null : peak / 100}
                 peakLevel={peak === null ? 'ok' : carrierLevel(peak)}
                 peakText={peak === null ? '' : t('max {pct} % ({span})', {pct: peak, span: spanName(view.span)})}>
-                <HistoryChart samples={c.history} label={t('carrier sense history')} bind:span={() => view.span, setChartSpan} mark={CARRIER_BAD} />
+                {#if !radioOff}<HistoryChart samples={c.history} label={t('carrier sense history')} bind:span={() => view.span, setChartSpan} mark={CARRIER_BAD} />{/if}
             </Gauge>
         {/each}
     </div>
@@ -837,7 +858,7 @@
                             {/if}
                         </div>
                     {/if}
-                    {#if health?.rates?.[name]?.length}
+                    {#if health?.rates?.[name]?.length && !radioOff}
                         {@const k = `ev:${name}`}
                         <div class="ol-card-foot">
                             <HistoryChart samples={rateSeries(health.rates[name])} label={t('event rate history')} unit="/min" steps={RATE_STEPS} format={fmtRate} outlierFloor={RATE_OUTLIER_FLOOR} bind:span={() => view.span, setChartSpan} />
@@ -1116,4 +1137,5 @@
        panel (which adds no height of its own) is as high as the gauges beside it - on a phone,
        where each row holds one panel, too. With the disks' Details open the rows size freely. */
     .ol-gauges.sp-rows { grid-auto-rows: 1fr; }
+    .sp-hist-off { margin: 0 0 10px; }
 </style>

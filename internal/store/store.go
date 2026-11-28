@@ -10,6 +10,9 @@
 // owner encodes; an append and the delete of the rows past the ring's length happen in the same
 // transaction, with FillPercent 1.0 because the keys only ever rise.
 //
+// In ram-sync the interval does not commit here: what is new is appended to the delta log beside the
+// file and the file is written whole, packed, once a week (task 196, delta.go).
+//
 // The file lives in <state>/data/, a directory tagged .nobackup: createBackup.sh's
 // --exclude-tag=.nobackup leaves it out of every backup - a history is not configuration (task
 // 214, the maintainer's rule for logs). Not in /usr/local/tmp, which the boot empties (B-137).
@@ -153,6 +156,8 @@ func timeKey(t time.Time) []byte {
 	return k[:]
 }
 
+func timeOf(n int64) time.Time { return time.Unix(0, n) }
+
 func keyTime(k []byte) (time.Time, bool) {
 	if len(k) != 8 {
 		return time.Time{}, false
@@ -225,6 +230,80 @@ func trim(b *bolt.Bucket, n int) error {
 		}
 	}
 	return nil
+}
+
+// Gen is the file's generation (task 196): set by every full write, 0 for a file from before.
+func (d *DB) Gen() (gen uint64, err error) {
+	defer guard(&err)
+	err = d.bolt.View(func(tx *bolt.Tx) error {
+		if b := tx.Bucket([]byte(metaBucket)); b != nil {
+			if v := b.Get([]byte(genKey)); len(v) == 8 {
+				gen = binary.BigEndian.Uint64(v)
+			}
+		}
+		return nil
+	})
+	return gen, err
+}
+
+// WriteFresh writes series and entries into a new file at path - packed, in one transaction, with
+// the generation gen - and closes it; a file already at path is replaced. It is the full write of
+// task 196: only the pages the data needs, no free pages, nothing of the old file's history.
+func WriteFresh(path string, gen uint64, series []Series, entries []Entry) (err error) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	db, err := openBolt(path)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := db.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(path)
+		}
+	}()
+	defer guard(&err)
+	return db.Update(func(tx *bolt.Tx) error {
+		meta, err := tx.CreateBucket([]byte(metaBucket))
+		if err != nil {
+			return err
+		}
+		var g [8]byte
+		binary.BigEndian.PutUint64(g[:], gen)
+		if err := meta.Put([]byte(genKey), g[:]); err != nil {
+			return err
+		}
+		// one transaction: bbolt splits the nodes only at the commit, so full pages whatever the
+		// order of the puts
+		for _, s := range series {
+			top, err := tx.CreateBucketIfNotExists([]byte(s.Bucket))
+			if err != nil {
+				return err
+			}
+			top.FillPercent = 1.0
+		}
+		if err := putRings(tx, series, 1<<30); err != nil {
+			return err
+		}
+		for _, e := range entries {
+			top, err := tx.CreateBucketIfNotExists([]byte(e.Bucket))
+			if err != nil {
+				return err
+			}
+			top.FillPercent = 1.0
+			if e.Value != nil {
+				g, err := top.CreateBucketIfNotExists([]byte(e.Group))
+				if err != nil {
+					return err
+				}
+				g.FillPercent = 1.0
+			}
+		}
+		return putEntries(tx, entries)
+	})
 }
 
 // Entry is one keyed value of a keeper that keeps entries rather than rings (the state store,

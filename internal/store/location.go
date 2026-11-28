@@ -61,7 +61,7 @@ func ValidateLocation(loc string) error {
 
 // USB stick (task 229, the maintainer's Q&A of 2026-09-25): a copy only. The live file stays on the
 // userfs (the default place) and a consistent snapshot of it goes to the stick, found by its label,
-// at every ram-sync write and at a clean stop; at the open a snapshot on the stick newer than the
+// after every full write of ram-sync (daily, task 196) and at a clean stop; at the open a snapshot on the stick newer than the
 // local file is loaded. No live bbolt file on a removable device - it maps the file and would be
 // torn from under it when the stick is pulled.
 

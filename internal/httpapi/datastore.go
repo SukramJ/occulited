@@ -20,6 +20,16 @@ type dataStoreBody struct {
 	Mode         string `json:"mode"`
 	SyncInterval string `json:"sync_interval"`
 	Location     string `json:"location"`
+	// RadioHistory and SystemHistory switch the Status page's two histories (occulited task 196);
+	// absent = unchanged
+	RadioHistory  *bool `json:"radio_history"`
+	SystemHistory *bool `json:"system_history"`
+}
+
+// HistorySwitches switches the Status page's radio and system histories (occulited task 196); a
+// nil switch stays as it is.
+type HistorySwitches interface {
+	SetHistories(radio, system *bool) error
 }
 
 func (a *SystemAPI) dataStoreGet(w http.ResponseWriter, _ *http.Request) {
@@ -45,6 +55,12 @@ func (a *SystemAPI) dataStorePut(w http.ResponseWriter, r *http.Request) {
 	if err := a.DataStore.Set(body.Mode, body.SyncInterval, body.Location); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, apiError{Error: "invalid", Message: err.Error()})
 		return
+	}
+	if hs, ok := a.DataStore.(HistorySwitches); ok && (body.RadioHistory != nil || body.SystemHistory != nil) {
+		if err := hs.SetHistories(body.RadioHistory, body.SystemHistory); err != nil {
+			writeJSON(w, http.StatusInternalServerError, apiError{Error: "failed", Message: err.Error()})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, a.DataStore.Status())
 }

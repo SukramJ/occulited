@@ -11,7 +11,7 @@ import (
 )
 
 // The snapshot on a USB stick (task 229, the maintainer's Q&A of 2026-09-25): the live file stays
-// on the userfs in ram-sync; at every write of the interval and at a clean stop a consistent copy
+// on the userfs in ram-sync; after every full write (task 196: daily with a stick) and at a clean stop a consistent copy
 // (bbolt's Tx.WriteTo) goes to the stick, found by its label - written by the privilege helper,
 // since occulited may write only its own directory. At the open, and at the first write after the
 // stick came when it was missing then, a snapshot on the stick newer than the local file is loaded:

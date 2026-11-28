@@ -641,3 +641,63 @@ func TestStatusAfter(t *testing.T) {
 		}
 	}
 }
+
+// occulited task 196: the history switched off keeps the newest sample of every series (the
+// current value) and hands the database nothing; switched on again it grows from there.
+func TestRecordingOff(t *testing.T) {
+	t0 := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	s := &Sampler{Rows: 5}
+	s.mu.Lock()
+	for i := 0; i < 3; i++ {
+		s.appendLocked("a", Sample{Time: t0.Add(time.Duration(i) * time.Minute), DutyCycle: i})
+		s.appendRateLocked("BidCos-RF", Rate{Time: t0.Add(time.Duration(i) * time.Minute), In: float64(i), Up: true})
+	}
+	s.mu.Unlock()
+	if !s.Recording() || s.RowsPerSeries() != 5 {
+		t.Fatal("not recording at the start")
+	}
+	s.SetRecording(false)
+	s.SetRecording(false)
+	st := s.Status()
+	if h := st.History["a"]; len(h) != 1 || h[0].DutyCycle != 2 {
+		t.Errorf("history %+v", h)
+	}
+	if r := st.Rates["BidCos-RF"]; len(r) != 1 || r[0].In != 2 {
+		t.Errorf("rates %+v", r)
+	}
+	if s.Recording() || s.RowsPerSeries() != 1 {
+		t.Error("still recording")
+	}
+	s.mu.Lock()
+	s.appendLocked("a", Sample{Time: t0.Add(5 * time.Minute), DutyCycle: 5})
+	s.mu.Unlock()
+	if h := s.Status().History["a"]; len(h) != 1 || h[0].DutyCycle != 5 {
+		t.Errorf("the newest sample is not kept: %+v", h)
+	}
+	for _, all := range []bool{false, true} {
+		if series, done := s.Pending(all); series != nil || done != nil {
+			t.Errorf("pending(%v) %+v", all, series)
+		}
+	}
+	// a restore while off keeps the newest only
+	var file []store.Row
+	for i := 0; i < 4; i++ {
+		file = append(file, encodeSample(Sample{Time: t0.Add(time.Duration(i-10) * time.Minute), DutyCycle: i}))
+	}
+	s2 := &Sampler{Rows: 5}
+	s2.SetRecording(false)
+	s2.Restore(map[string][]store.Row{"b": file})
+	if h := s2.Status().History["b"]; len(h) != 1 || h[0].DutyCycle != 3 {
+		t.Errorf("restored %+v", h)
+	}
+	s.SetRecording(true)
+	s.mu.Lock()
+	s.appendLocked("a", Sample{Time: t0.Add(6 * time.Minute), DutyCycle: 6})
+	s.mu.Unlock()
+	if h := s.Status().History["a"]; len(h) != 2 {
+		t.Errorf("on again: %+v", h)
+	}
+	if series, _ := s.Pending(false); len(series) == 0 {
+		t.Error("nothing pending once on again")
+	}
+}

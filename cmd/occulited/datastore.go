@@ -8,8 +8,10 @@ import (
 
 	"github.com/hobbyquaker/occulited/internal/config"
 	"github.com/hobbyquaker/occulited/internal/devstate"
+	"github.com/hobbyquaker/occulited/internal/health"
 	"github.com/hobbyquaker/occulited/internal/httpapi"
 	"github.com/hobbyquaker/occulited/internal/store"
+	"github.com/hobbyquaker/occulited/internal/syshist"
 	"github.com/hobbyquaker/occulited/internal/system"
 )
 
@@ -22,6 +24,10 @@ type dataStore struct {
 	stateDir string
 	m        *store.Manager
 	h        *devstate.History
+	// health is the radio sampler whose history store.radio_history switches (task 196)
+	health *health.Sampler
+	// sys is the system history (load, memory, temperature), store.system_history
+	sys *syshist.Sampler
 	// root finds a USB stick by its label (task 229's snapshot); "" = the system's
 	root system.Root
 }
@@ -112,7 +118,43 @@ func (d *dataStore) Status() store.Status {
 	if cfg, err := config.Load(d.path); err == nil {
 		interval, location = cfg.Store.SyncInterval, cfg.Store.Location
 	}
-	return d.m.Status(interval, location)
+	st := d.m.Status(interval, location)
+	st.RadioHistory = d.health == nil || d.health.Recording()
+	st.SystemHistory = d.sys == nil || d.sys.History().Recording
+	return st
+}
+
+// SetHistories stores and applies store.radio_history and store.system_history (task 196); nil
+// leaves a switch as it is, on is the default and leaves no key behind.
+func (d *dataStore) SetHistories(radio, system *bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	cfg, err := config.Load(d.path)
+	if err != nil {
+		return err
+	}
+	stored := func(on *bool, cur *bool) *bool {
+		switch {
+		case on == nil:
+			return cur
+		case *on:
+			return nil
+		}
+		off := false
+		return &off
+	}
+	cfg.Store.RadioHistory = stored(radio, cfg.Store.RadioHistory)
+	cfg.Store.SystemHistory = stored(system, cfg.Store.SystemHistory)
+	if err := config.Save(d.path, cfg); err != nil {
+		return err
+	}
+	if d.health != nil {
+		d.health.SetRecording(cfg.Store.RadioHistoryOn())
+	}
+	if d.sys != nil {
+		d.sys.SetRecording(cfg.Store.SystemHistoryOn())
+	}
+	return nil
 }
 
 func (d *dataStore) Set(mode, interval, location string) error {

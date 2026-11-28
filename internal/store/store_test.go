@@ -216,6 +216,13 @@ func fileRows(t *testing.T, path string) []string {
 	}
 	defer db.Close()
 	got, _ := db.ReadRings("health")
+	// what the disk holds: the file and its delta log (task 196)
+	gen, _ := db.Gen()
+	d, err := readDelta(DeltaPath(path), gen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayRings(got, "health", d.series, DefaultRows)
 	return values(got["s"])
 }
 

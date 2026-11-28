@@ -3604,8 +3604,20 @@
           "mode": {
             "type": "string"
           },
+          "radio_history": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "sync_interval": {
             "type": "string"
+          },
+          "system_history": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -9869,6 +9881,9 @@
           "default_sync_interval": {
             "type": "string"
           },
+          "delta_size": {
+            "type": "integer"
+          },
           "effective": {
             "type": "string"
           },
@@ -9881,6 +9896,13 @@
             },
             "type": [
               "object",
+              "null"
+            ]
+          },
+          "last_full_write": {
+            "format": "date-time",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -9916,6 +9938,9 @@
           "platform": {
             "type": "string"
           },
+          "radio_history": {
+            "type": "boolean"
+          },
           "rows_per_series": {
             "type": "integer"
           },
@@ -9933,14 +9958,19 @@
               "array",
               "null"
             ]
+          },
+          "system_history": {
+            "type": "boolean"
           }
         },
         "required": [
           "default_location",
           "default_mode",
           "default_sync_interval",
+          "delta_size",
           "effective",
           "kept",
+          "last_full_write",
           "last_sync",
           "location",
           "mode",
@@ -9948,10 +9978,12 @@
           "open",
           "path",
           "platform",
+          "radio_history",
           "rows_per_series",
           "size",
           "sync_interval",
-          "sync_intervals"
+          "sync_intervals",
+          "system_history"
         ],
         "type": "object"
       },
@@ -9959,6 +9991,9 @@
         "properties": {
           "interval_s": {
             "type": "integer"
+          },
+          "recording": {
+            "type": "boolean"
           },
           "samples": {
             "items": {
@@ -9972,6 +10007,7 @@
         },
         "required": [
           "interval_s",
+          "recording",
           "samples"
         ],
         "type": "object"
@@ -35687,6 +35723,9 @@
                       "type": "string"
                     },
                     "history_delta": {
+                      "type": "boolean"
+                    },
+                    "history_recording": {
                       "type": "boolean"
                     },
                     "history_rows": {

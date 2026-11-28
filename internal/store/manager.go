@@ -2,8 +2,13 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,8 +19,9 @@ import (
 // The storage modes, the journal's vocabulary (task 194, internal/system/journalconf.go):
 //
 //	ram         no database at all: memory only, empty after every restart
-//	ram-sync    memory in front of the file, committed at the interval and at a clean stop - the
-//	            card sees one transaction per interval; a power loss loses what came since
+//	ram-sync    memory in front of the file; what is new is appended to the delta log at the
+//	            interval and at a clean stop, and the file is written whole once a week (task 196,
+//	            delta.go) - a power loss loses what came since the last append
 //	persistent  every round goes into the file as it is taken (one transaction per sample round);
 //	            what a keeper marks deferrable - the state store's timestamp-only refreshes, 97 %
 //	            of the events (task 194's measurement) - waits for the interval as in ram-sync
@@ -27,12 +33,30 @@ const (
 	ModePersistent = "persistent"
 )
 
-// The copy interval of ram-sync: 15min to 1d, 1h when none is set.
+// The write interval: 15min to 1d; when none is set 1h, and 6h on the products whose default is
+// ram-sync - the SD-card ones (task 196, the maintainer 2026-11-29: "default auf 6h mit sd karte").
 const (
-	DefaultInterval = "1h"
-	minInterval     = 15 * time.Minute
-	maxInterval     = 24 * time.Hour
+	DefaultInterval   = "1h"
+	DefaultIntervalSD = "6h"
+	minInterval       = 15 * time.Minute
+	maxInterval       = 24 * time.Hour
 )
+
+// DefaultIntervalFor is the product's default write interval.
+func DefaultIntervalFor(platform string) string {
+	if DefaultMode(platform) == ModeRAMSync {
+		return DefaultIntervalSD
+	}
+	return DefaultInterval
+}
+
+// parseInterval is ParseInterval with the product's default for an empty one.
+func (m *Manager) parseInterval(s string) (time.Duration, error) {
+	if strings.TrimSpace(s) == "" {
+		s = DefaultIntervalFor(m.Platform)
+	}
+	return ParseInterval(s)
+}
 
 // Intervals are the choices the UI offers.
 var Intervals = []string{"15min", "1h", "6h", "24h"}
@@ -142,6 +166,32 @@ type Manager struct {
 	done     chan struct{}
 	// ms is the snapshot on a USB stick (task 229, mirror.go)
 	ms mirrorState
+	// task 196: the open file's generation, the delta's valid length, the last full write, and
+	// whether the last write was a full one (the stick's copy follows only those)
+	gen       uint64
+	deltaSize int64
+	lastFull  time.Time
+	wroteFull bool
+	// FullEvery is how often ram-sync writes the file whole (DefaultFullEvery when 0)
+	FullEvery time.Duration
+}
+
+// DefaultFullEvery: ram-sync writes the file whole once a week (or earlier, when the delta passes
+// DeltaMax); in between only the delta grows. With a copy on a USB stick, which takes the whole
+// file, once a day (MirrorFullEvery).
+const (
+	DefaultFullEvery = 7 * 24 * time.Hour
+	MirrorFullEvery  = 24 * time.Hour
+)
+
+func (m *Manager) fullEvery() time.Duration {
+	switch {
+	case m.FullEvery > 0:
+		return m.FullEvery
+	case m.ms.mirror != nil:
+		return MirrorFullEvery
+	}
+	return DefaultFullEvery
 }
 
 // Register adds a keeper; before Start.
@@ -156,6 +206,13 @@ func (m *Manager) RegisterEntries(k EntryKeeper) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.entries = append(m.entries, k)
+}
+
+func (m *Manager) rows() int {
+	if m.Rows > 0 {
+		return m.Rows
+	}
+	return DefaultRows
 }
 
 func (m *Manager) kickDelay() time.Duration {
@@ -193,10 +250,10 @@ func (m *Manager) Start(mode, interval string) {
 		m.log().Warn("store: the mode in occulited.json is not one of ram, ram-sync, persistent - the product's default applies", "mode", mode)
 		mode = ""
 	}
-	d, err := ParseInterval(interval)
+	d, err := m.parseInterval(interval)
 	if err != nil {
-		m.log().Warn("store: the write interval in occulited.json is not valid - "+DefaultInterval+" applies", "interval", interval, "err", err)
-		d, _ = ParseInterval("")
+		m.log().Warn("store: the write interval in occulited.json is not valid - the product's default applies", "interval", interval, "default", DefaultIntervalFor(m.Platform), "err", err)
+		d, _ = m.parseInterval("")
 	}
 	m.mode, m.interval = mode, d
 	m.applyLocked()
@@ -229,12 +286,29 @@ func (m *Manager) applyLocked() {
 			m.log().Warn("store: the database was unreadable - moved aside, starting empty", "path", m.Path, "err", err)
 		}
 		m.db, m.openErr = db, ""
+		m.gen, _ = db.Gen()
+		// task 196: the delta's records of this generation, replayed in memory onto the file's
+		// content; a torn tail is dropped, the records before it stay
+		d, derr := readDelta(DeltaPath(m.Path), m.gen)
+		switch {
+		case derr != nil:
+			m.log().Warn("store: the delta log could not be read - the file's content alone is restored", "path", DeltaPath(m.Path), "err", derr)
+		case d.stale:
+			m.log().Info("store: a delta log of an earlier file generation was left aside", "path", DeltaPath(m.Path), "size", d.size)
+		case d.valid < d.size:
+			m.log().Warn("store: the delta log ends in a torn or damaged record - the records before it are kept", "path", DeltaPath(m.Path), "records", d.records, "dropped_bytes", d.size-d.valid)
+		}
+		m.deltaSize = 0
+		if !d.stale {
+			m.deltaSize = d.valid
+		}
 		for _, k := range m.keepers {
 			series, err := db.ReadRings(k.Bucket())
 			if err != nil {
 				m.log().Warn("store: the database could not be read", "bucket", k.Bucket(), "err", err)
 				continue
 			}
+			replayRings(series, k.Bucket(), d.series, m.rows())
 			k.Restore(series)
 		}
 		for _, k := range m.entries {
@@ -243,10 +317,11 @@ func (m *Manager) applyLocked() {
 				m.log().Warn("store: the database could not be read", "bucket", k.Bucket(), "err", err)
 				continue
 			}
+			replayEntries(groups, k.Bucket(), d.entries)
 			k.RestoreEntries(groups)
 		}
 		m.full = true
-		m.log().Info("store: database open", "path", m.Path, "mode", eff, "size", db.Size())
+		m.log().Info("store: database open", "path", m.Path, "mode", eff, "size", db.Size(), "delta_records", d.records)
 	}
 	// ram-sync commits everything at the interval; persistent commits what was deferred
 	m.nextSync = time.Now().Add(m.interval)
@@ -263,7 +338,7 @@ func ValidateFor(platform, mode, interval, location string) error {
 		eff = DefaultMode(platform)
 	}
 	if IsUSB(location) && eff != ModeRAMSync {
-		return fmt.Errorf("a USB stick takes a copy of the database, made at every write of ram-sync: choose RAM, written to the userfs (ram-sync) - the database itself never lives on a stick")
+		return fmt.Errorf("a USB stick takes a copy of the database, made by ram-sync: choose RAM, written to the userfs (ram-sync) - the database itself never lives on a stick")
 	}
 	return nil
 }
@@ -287,8 +362,17 @@ func (m *Manager) Set(mode, interval, path string) error {
 	if err := Validate(mode, interval, ""); err != nil {
 		return err
 	}
-	d, _ := ParseInterval(interval)
+	d, _ := m.parseInterval(interval)
 	m.mu.Lock()
+	// task 196: the delta belongs to ram-sync - leaving it with an open file writes the file whole
+	// first, so no later open replays older records onto what persistent commits from here on
+	next := mode
+	if next == "" {
+		next = DefaultMode(m.Platform)
+	}
+	if m.db != nil && m.deltaSize > 0 && m.effective() == ModeRAMSync && next == ModePersistent {
+		_ = m.fullWriteLocked()
+	}
 	if path != "" && path != m.Path {
 		if m.db != nil {
 			m.writeLocked(false)
@@ -304,8 +388,11 @@ func (m *Manager) Set(mode, interval, path string) error {
 	if m.db != nil && m.full {
 		m.writeLocked(false) // memory and file agree from here on
 	}
-	if m.db != nil && m.effective() == ModeRAMSync {
-		m.copyLocked()
+	if m.db != nil && m.effective() == ModeRAMSync && m.ms.mirror != nil {
+		// the stick takes a copy of the whole file: written whole first (task 196)
+		if m.wroteFull || m.fullWriteLocked() == nil {
+			m.copyLocked()
+		}
 	}
 	m.mu.Unlock()
 	select {
@@ -335,10 +422,20 @@ func (m *Manager) Flush() error {
 }
 
 // writeLocked commits the keepers' pending rows and entries in one transaction; urgent is a
-// persistent commit between two intervals, which leaves the deferrable entries for the interval.
+// persistent commit between two intervals, which leaves the deferrable entries for the interval, or
+// ram-sync's interval append, which leaves them for the full write and the stop (task 196: the state
+// store's timestamp-only refreshes, the bulk of a record's bytes; a power loss can leave an unchanged
+// value's ts as old as the last full write, its value and lc stay exact).
+// ram-sync appends them to the delta log instead (task 196); the first write after an open, and in
+// ram-sync the first after FullEvery or once the delta passed DeltaMax, writes the file whole.
 func (m *Manager) writeLocked(urgent bool) error {
+	m.wroteFull = false
 	if m.db == nil {
 		return nil
+	}
+	ramSync := m.effective() == ModeRAMSync
+	if m.full || ramSync && (time.Since(m.lastFull) >= m.fullEvery() || m.deltaSize >= DeltaMax) {
+		return m.fullWriteLocked()
 	}
 	var all []Series
 	var ents []Entry
@@ -358,7 +455,15 @@ func (m *Manager) writeLocked(urgent bool) error {
 		}
 	}
 	now := time.Now()
-	if len(all) > 0 || len(ents) > 0 {
+	if ramSync && (len(all) > 0 || len(ents) > 0) {
+		size, err := appendDelta(DeltaPath(m.Path), m.gen, m.deltaSize, all, ents)
+		if err != nil {
+			m.lastErr = err.Error()
+			m.log().Warn("store: appending to the delta log failed - the rows stay in memory and are tried again", "err", err)
+			return err
+		}
+		m.deltaSize = size
+	} else if len(all) > 0 || len(ents) > 0 {
 		if err := m.db.Write(all, ents, m.Rows); err != nil {
 			m.lastErr = err.Error()
 			m.log().Warn("store: writing the database failed - the rows stay in memory and are tried again", "err", err)
@@ -370,6 +475,89 @@ func (m *Manager) writeLocked(urgent bool) error {
 	}
 	m.full, m.lastSync, m.lastErr = false, now, ""
 	return nil
+}
+
+// fullWriteLocked writes everything the keepers hold into a new file - packed, a new generation -
+// renames it over the old one and removes the delta log (task 196). A failure leaves the old file
+// and the delta as they were and the rows in memory.
+func (m *Manager) fullWriteLocked() error {
+	m.wroteFull = false
+	if m.db == nil {
+		return nil
+	}
+	var all []Series
+	var ents []Entry
+	var marks []func()
+	for _, k := range m.keepers {
+		s, done := k.Pending(true)
+		all = append(all, s...)
+		if done != nil {
+			marks = append(marks, done)
+		}
+	}
+	for _, k := range m.entries {
+		e, done := k.PendingEntries(true, false)
+		ents = append(ents, e...)
+		if done != nil {
+			marks = append(marks, done)
+		}
+	}
+	gen := newGen(m.gen)
+	tmp := m.Path + ".new"
+	fail := func(err error) error {
+		m.lastErr = err.Error()
+		m.log().Warn("store: writing the database whole failed - the old file and the delta stay, the rows stay in memory", "err", err)
+		return err
+	}
+	if err := WriteFresh(tmp, gen, all, ents); err != nil {
+		return fail(err)
+	}
+	if err := m.db.Close(); err != nil {
+		m.log().Warn("store: closing the database", "err", err)
+	}
+	m.db = nil
+	if err := os.Rename(tmp, m.Path); err != nil {
+		os.Remove(tmp)
+		if db, oerr := Open(m.Path); db != nil {
+			m.db = db
+		} else {
+			m.openErr = oerr.Error()
+		}
+		return fail(err)
+	}
+	syncDir(filepath.Dir(m.Path))
+	m.gen = gen
+	// the delta belongs to the old generation now; a power loss before this removal leaves a
+	// delta no open replays
+	if err := os.Remove(DeltaPath(m.Path)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		m.log().Warn("store: the old delta log could not be removed (it is not replayed)", "err", err)
+	}
+	m.deltaSize = 0
+	db, err := Open(m.Path)
+	if db == nil {
+		m.openErr = err.Error()
+		m.log().Warn("store: the database written whole could not be opened again - the data stays in memory", "err", err)
+	}
+	m.db = db
+	for _, f := range marks {
+		f()
+	}
+	now := time.Now()
+	m.full, m.lastSync, m.lastErr, m.lastFull, m.wroteFull = false, now, "", now, true
+	return nil
+}
+
+// newGen is a random generation other than old and 0.
+func newGen(old uint64) uint64 {
+	for {
+		var b [8]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return old + 1
+		}
+		if g := binary.BigEndian.Uint64(b[:]); g != 0 && g != old {
+			return g
+		}
+	}
 }
 
 // Run writes at the interval (ram-sync: everything; persistent: what was deferred) and, in
@@ -394,8 +582,13 @@ func (m *Manager) Run(ctx context.Context) {
 		case <-ctx.Done():
 			m.mu.Lock()
 			if m.db != nil {
-				if m.writeLocked(false) == nil && m.effective() == ModeRAMSync {
-					m.copyLocked() // the stop's copy to the USB stick (task 229)
+				if m.effective() == ModeRAMSync && m.ms.mirror != nil {
+					// the stop's copy to the USB stick (task 229) is of the whole file (task 196)
+					if m.fullWriteLocked() == nil {
+						m.copyLocked()
+					}
+				} else {
+					_ = m.writeLocked(false)
 				}
 				if err := m.db.Close(); err != nil {
 					m.log().Warn("store: closing the database", "err", err)
@@ -421,8 +614,10 @@ func (m *Manager) Run(ctx context.Context) {
 				}
 			}
 			if m.db != nil && m.effective() != ModeRAM && !m.nextSync.IsZero() && !now.Before(m.nextSync) {
-				if m.writeLocked(false) == nil && m.effective() == ModeRAMSync {
-					m.copyLocked() // the interval's copy to the USB stick (task 229)
+				// task 196: ram-sync's interval appends what changed - the state store's
+				// timestamp-only refreshes wait for the full write and the stop (urgent)
+				if m.writeLocked(m.effective() == ModeRAMSync) == nil && m.wroteFull && m.effective() == ModeRAMSync {
+					m.copyLocked() // the copy to the USB stick after a full write (tasks 229, 196)
 				}
 				if m.db != nil {
 					m.nextSync = now.Add(m.interval)
@@ -456,6 +651,14 @@ type Status struct {
 	LastSyncError   string     `json:"last_sync_error,omitempty"`
 	NextSync        *time.Time `json:"next_sync"`
 	Error           string     `json:"error,omitempty"`
+	// DeltaSize is the delta log's length in bytes (task 196: what ram-sync appended since the
+	// last full write), LastFull that full write of this run
+	DeltaSize int64      `json:"delta_size"`
+	LastFull  *time.Time `json:"last_full_write"`
+	// RadioHistory and SystemHistory say whether the Status page's two histories are recorded
+	// (task 196); the caller fills them
+	RadioHistory  bool `json:"radio_history"`
+	SystemHistory bool `json:"system_history"`
 	// Kept is how many things each counting keeper holds, by bucket: the state store's
 	// datapoints, the datapoint history's series
 	Kept map[string]int `json:"kept"`
@@ -468,7 +671,7 @@ type Status struct {
 func (m *Manager) Status(interval, location string) Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	st := Status{Mode: m.mode, Location: location, DefaultLocation: DefaultLocation, SyncInterval: interval, DefaultMode: DefaultMode(m.Platform), DefaultInterval: DefaultInterval, Intervals: Intervals, Platform: m.Platform, Effective: m.effective(), Open: m.db != nil, Path: m.Path, Rows: m.Rows, LastSyncError: m.lastErr, Error: m.openErr}
+	st := Status{Mode: m.mode, Location: location, DefaultLocation: DefaultLocation, SyncInterval: interval, DefaultMode: DefaultMode(m.Platform), DefaultInterval: DefaultIntervalFor(m.Platform), DeltaSize: m.deltaSize, Intervals: Intervals, Platform: m.Platform, Effective: m.effective(), Open: m.db != nil, Path: m.Path, Rows: m.Rows, LastSyncError: m.lastErr, Error: m.openErr}
 	if st.Rows <= 0 {
 		st.Rows = DefaultRows
 	}
@@ -478,6 +681,10 @@ func (m *Manager) Status(interval, location string) Status {
 	if !m.lastSync.IsZero() {
 		t := m.lastSync
 		st.LastSync = &t
+	}
+	if !m.lastFull.IsZero() {
+		t := m.lastFull
+		st.LastFull = &t
 	}
 	if !m.nextSync.IsZero() && m.db != nil {
 		t := m.nextSync

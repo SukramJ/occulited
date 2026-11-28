@@ -681,6 +681,9 @@ func run(opts daemonOptions) error {
 		return st == nil || st.Synchronised
 	}
 	sampler := &health.Sampler{Interfaces: radioIfs, Trusted: clockTrusted}
+	// occulited task 196: the history can be switched off - the current values stay, nothing is
+	// recorded or written
+	sampler.SetRecording(cfg.Store.RadioHistoryOn())
 	// task 214: occulited's database file (bbolt, D-113) keeps the history across a restart - in
 	// memory only, written at an interval, or at every round, by the product's default or the
 	// setting; opened before the first poll, so the curves are there from the start
@@ -719,6 +722,7 @@ func run(opts daemonOptions) error {
 		soc, hasSoC := system.SoCTemperature(root.ReadTemperatures(thermal.Platform))
 		return syshist.Reading{Load: load, Mem: mem, SoC: soc, HasSoC: hasSoC}, ok
 	}, Polled: dataStoreMgr.Kick, Trusted: clockTrusted}
+	sysHist.SetRecording(cfg.Store.SystemHistoryOn()) // task 196: store.system_history
 	dataStoreMgr.Register(sysHist)
 	// openccu-lite task 489: the radio writes' 24 hours by five minutes, bucket radiowrites
 	radioWrites := &radiowrites.Tracker{}
@@ -1181,7 +1185,7 @@ func run(opts daemonOptions) error {
 		cfg.Hardware.Button = s
 		return config.Save(*cfgPath, cfg)
 	}
-	sysAPI.DataStore = &dataStore{path: *cfgPath, stateDir: cfg.StateDir, m: dataStoreMgr, h: dpHistory, root: root}
+	sysAPI.DataStore = &dataStore{path: *cfgPath, stateDir: cfg.StateDir, m: dataStoreMgr, h: dpHistory, health: sampler, sys: sysHist, root: root}
 	// openccu-lite task 86: the backup targets - the USB directory, NFS, SMB, SFTP
 	sysAPI.BackupTargets = backupTargets(root, cfg.StateDir, backupStore)
 	// task 190: a backup holds the login times users.json takes only once a day otherwise; the

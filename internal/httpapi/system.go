@@ -2795,6 +2795,9 @@ func (a *SystemAPI) radioHealth(w http.ResponseWriter, r *http.Request) {
 	markThresholds(st.Interfaces, TransferEntries(plan, havePlan, st.Interfaces, a.transferringInterfaces()))
 	body["polled"], body["interfaces"], body["errors"], body["history"] = st.Polled, st.Interfaces, st.Errors, st.History
 	body["history_cursor"], body["history_delta"], body["history_rows"] = cursor, delta, a.Health.RowsPerSeries()
+	// occulited task 196: false while the history is switched off - the series hold the newest
+	// sample only, the page shows the current values
+	body["history_recording"] = a.Health.Recording()
 	body["answering"] = st.Answering // up, without a radio list: BidCos-Wired's hs485d, CUxD
 	// occulited task 13: the telegram rates per interface process, and who is subscribed to each
 	body["rates"] = st.Rates

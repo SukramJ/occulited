@@ -56,8 +56,11 @@ test('the modes, the figures and a save that applies at once', async ({page}) =>
     });
     await panel.getByRole('button', {name: 'Save'}).click();
     await expect(panel.getByText('Saved and applied.')).toBeVisible();
-    expect(body).toEqual({mode: 'ram-sync', sync_interval: '6h', location: ''});
+    expect(body).toEqual({mode: 'ram-sync', sync_interval: '6h', location: '', radio_history: true, system_history: true});
     await expect(panel.locator('.ds-now')).toHaveText('The history is in RAM now and written to the userfs at the interval.');
+    // occulited task 196: ram-sync appends what is new and writes the file whole once a week
+    await expect(panel.locator('[data-figure="delta"]')).toHaveText('12.3 kB');
+    await expect(panel.locator('[data-figure="last-full"]')).toBeVisible();
     await expect(panel.locator('[data-figure="next-sync"]')).toBeVisible();
     // RAM only: no file, no dates
     await mode.selectOption('ram');
@@ -137,7 +140,7 @@ test('where the file is: the location picker, local only', async ({page}) => {
     await expect(where.locator('[data-location-button]')).toContainText('System storage (userfs)');
     await expect(where.locator('[data-location-folder]')).toHaveValue('etc/occulite/data');
     await where.locator('[data-location-button]').click();
-    await expect(where.locator('[data-location="usb:BACKUP"]')).toContainText('Takes a copy only: the database stays on the system storage and a copy goes to the stick at every write.');
+    await expect(where.locator('[data-location="usb:BACKUP"]')).toContainText('Takes a copy only: the database stays on the system storage and a copy goes to the stick once a day and when the system service stops.');
     await expect(where.locator('[data-location="share:nas"]')).toHaveAttribute('aria-disabled', 'true');
     await expect(where.locator('[data-location="share:nas"] [data-why]')).toContainText('Never on a network share: the database maps its file into memory');
     await where.locator('[data-location="share:nas"]').click({force: true});
@@ -192,4 +195,34 @@ test('the stick of the copy is not plugged in, and a copy that failed', async ({
     await expect(panel.locator('[data-copy-missing]')).toHaveText('The USB stick LOGSTICK is not plugged in: the history stays on the userfs, and the copy goes to the stick once it is back.');
     await expect(panel.locator('[data-copy-error]')).toHaveText('The last copy to the USB stick failed: the stick is read-only');
     await expect(panel.locator('[data-figure="last-copy"]')).toHaveText('none yet');
+});
+
+// occulited task 196: the Status page's radio and system histories, each switched apart beside the mode
+test('the radio and the system history switched off and on, each apart', async ({page}) => {
+    const panel = await openHistory(page);
+    const radio = page.locator('#ol-ds-radio');
+    const system = page.locator('#ol-ds-system');
+    await expect(radio).toBeChecked();
+    await expect(system).toBeChecked();
+    await expect(panel.locator('[data-figure="delta"]')).toHaveCount(0); // persistent: no delta
+    await page.locator('label[for="ol-ds-system"]').getByRole('button').click();
+    await expect(page.getByText(/load, memory and processor temperature of the system/)).toBeVisible();
+    await page.keyboard.press('Escape');
+    let body: Record<string, unknown> = {};
+    await page.route(STORE, async (route) => {
+        if (route.request().method() === 'PUT') body = route.request().postDataJSON();
+        await route.fallback();
+    });
+    await radio.uncheck();
+    await panel.getByRole('button', {name: 'Save'}).click();
+    await expect(panel.getByText('Saved and applied.')).toBeVisible();
+    expect(body.radio_history).toBe(false);
+    expect(body.system_history).toBe(true);
+    await expect(radio).not.toBeChecked();
+    await expect(system).toBeChecked();
+    await system.uncheck();
+    await radio.check();
+    await panel.getByRole('button', {name: 'Save'}).click();
+    await expect.poll(() => body.system_history).toBe(false);
+    expect(body.radio_history).toBe(true);
 });

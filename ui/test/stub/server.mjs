@@ -117,7 +117,7 @@ const routes = {
     'GET /api/auth/v1/config': {mode: 'oidc', modes: ['local','oidc','off'], name: 'authentik', issuer: 'https://auth.example.org/application/o/openccu-lite/', client_id: 'abc123', client_secret_set: true, username_claim: 'preferred_username', scopes: 'openid profile email', password_login: true, running: 'local', restart_required: true, session_idle: '30m0s', session_max: '12h0m0s', hide_password_form: false, provider_login_seen: true, passkey_offer: 'autofill', passkey_offers: ['autofill', 'prompt', 'off']},
     // task 85: the VM - persistent by default and mounted, nothing left in RAM after the flush
     // task 214: occulited's database file - the stub is the VM, persistent by default and open
-    'GET /api/system/v1/datastore': {mode: '', location: '', default_location: 'userfs:etc/occulite/data', sync_interval: '', default_mode: 'persistent', default_sync_interval: '1h', sync_intervals: ['15min', '1h', '6h', '24h'], platform: 'ova', effective: 'persistent', open: true, path: '/usr/local/etc/occulite/data/occulited.db', size: 65_536, rows_per_series: 500, last_sync: '2026-09-24T18:00:00Z', next_sync: '2026-09-24T19:00:00Z', kept: {state: 34}},
+    'GET /api/system/v1/datastore': {mode: '', location: '', default_location: 'userfs:etc/occulite/data', sync_interval: '', default_mode: 'persistent', default_sync_interval: '1h', sync_intervals: ['15min', '1h', '6h', '24h'], platform: 'ova', effective: 'persistent', open: true, path: '/usr/local/etc/occulite/data/occulited.db', size: 65_536, rows_per_series: 500, last_sync: '2026-09-24T18:00:00Z', next_sync: '2026-09-24T19:00:00Z', kept: {state: 34}, delta_size: 0, last_full_write: '2026-09-24T12:00:00Z', radio_history: true, system_history: true},
     'GET /api/system/v1/datastore/history': {datapoints: {ACTUAL_TEMPERATURE: 'sampled', HUMIDITY: 'sampled', LEVEL: 'sampled', MOTION: 'event', PRESS_SHORT: 'event', STATE: 'event'}, defaults: ['ACTUAL_TEMPERATURE', 'HUMIDITY', 'LEVEL', 'MOTION', 'PRESS_SHORT', 'STATE'], add: [], remove: [], series: 7, capped: 0, rows_per_series: 500, max_series: 1000},
     'GET /api/system/v1/journal': {storage: '', target: 'userfs', runtime_max_use: '', system_max_use: '', system_max_file: '', rate_limit_burst: '', sync_interval: '', target_max_use: '', target_max_age: '', persist: '', platform: 'ova', default_storage: 'persistent', default_persistent: true, persistent: true, effective: 'persistent', reboot_pending: false, ram_usage: 0, target_usage: 23_400_000, target_free: 27_100_000_000, target_ok: true, usage: 'Archived and active journals take up 32.4M in the file system.', last_sync: null, last_sync_copied: 0, next_sync: null},
     // a box whose syslog file has no LOGLEVEL_HMIP: hmipserver's default, WARN since task 94
@@ -3793,6 +3793,24 @@ function variant(req, u, res) {
         sendJSON(res, h);
         return true;
     }
+    // occulited task 196: stub-history-off=radio|system|both - that history of the Status page is
+    // switched off: every series holds its newest sample only
+    const histOff = jar['stub-history-off'];
+    if (histOff && ((key === 'GET /api/system/v1/radio/health' && histOff !== 'system') || (key === 'GET /api/system/v1/status/history' && histOff !== 'radio'))) {
+        const h = structuredClone(routes[key]);
+        const last = (l) => (Array.isArray(l) && l.length ? [l[l.length - 1]] : l);
+        if (key === 'GET /api/system/v1/status/history') {
+            h.samples = last(h.samples);
+            h.recording = false;
+        } else {
+            for (const k of Object.keys(h.history ?? {})) h.history[k] = last(h.history[k]);
+            for (const k of Object.keys(h.rates ?? {})) h.rates[k] = last(h.rates[k]);
+            h.history_recording = false;
+            h.history_rows = 1;
+        }
+        sendJSON(res, h);
+        return true;
+    }
     // occulited B-79: stub-rate-spike=1 - BidCos-RF's sample ten minutes ago is a burst of 500 a
     // minute, as an occulited before the fix wrote at its restart
     if (jar['stub-rate-spike'] === '1' && key === 'GET /api/system/v1/radio/health') {
@@ -4685,8 +4703,11 @@ const srv = http.createServer((req, res) => {
             if (b.sync_interval && !/^(15min|[1-9][0-9]*h|1d)$/.test(b.sync_interval)) return sendJSON(res, {error: 'invalid', message: 'the write interval is 15min to 1d'}, 422);
             if ((b.location ?? '').startsWith('share:')) return sendJSON(res, {error: 'invalid', message: 'the database cannot live on a network share'}, 422);
             // task 229: a USB stick takes ram-sync's snapshot only
-            if ((b.location ?? '').startsWith('usb:') && (b.mode || 'persistent') !== 'ram-sync') return sendJSON(res, {error: 'invalid', message: 'a USB stick takes a copy of the database, made at every write of ram-sync'}, 422);
+            if ((b.location ?? '').startsWith('usb:') && (b.mode || 'persistent') !== 'ram-sync') return sendJSON(res, {error: 'invalid', message: 'a USB stick takes a copy of the database, made by ram-sync'}, 422);
             const view = {...routes['GET /api/system/v1/datastore'], mode: b.mode ?? '', sync_interval: b.sync_interval ?? '', location: b.location ?? ''};
+            // occulited task 196: the Status page's histories switched; ram-sync's delta since the full write
+            if (typeof b.radio_history === 'boolean') view.radio_history = b.radio_history;
+            if (typeof b.system_history === 'boolean') view.system_history = b.system_history;
             if ((b.location ?? '').startsWith('usb:')) {
                 const [label, ...folder] = b.location.slice(4).split('/');
                 view.copy = {label, folder: folder.join('/'), present: label === 'BACKUP', dir: label === 'BACKUP' ? `/media/usb1/${folder.join('/')}` : undefined, last_copy: label === 'BACKUP' ? '2026-09-24T18:00:00Z' : null};
@@ -4694,6 +4715,7 @@ const srv = http.createServer((req, res) => {
             view.effective = view.mode || view.default_mode;
             view.open = view.effective !== 'ram';
             view.next_sync = view.effective !== 'ram' ? '2026-09-24T19:00:00Z' : null; // task 194: persistent writes the deferred report times at the interval
+            view.delta_size = view.effective === 'ram-sync' ? 12_288 : 0;
             sendJSON(res, view);
         });
         return;

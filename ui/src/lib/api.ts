@@ -667,6 +667,13 @@ export interface DataStoreConfig {
     copy?: {label: string; folder: string; present: boolean; dir?: string; last_copy: string | null; last_error?: string; loaded?: string};
     /** task 194/195: how many things each keeper holds - state: the datapoints of the state store, history: the series */
     kept?: Record<string, number>;
+    /** occulited task 196: ram-sync appends what is new to a delta log - its length now - and writes
+     *  the file whole once a week (daily with a stick copy); the last such write of this run */
+    delta_size?: number;
+    last_full_write?: string | null;
+    /** occulited task 196: the Status page's radio and system histories are recorded, each apart */
+    radio_history?: boolean;
+    system_history?: boolean;
 }
 /** task 195: the datapoint history's list - what is recorded (name -> shape), the defaults, the setting */
 export interface HistoryListConfig {

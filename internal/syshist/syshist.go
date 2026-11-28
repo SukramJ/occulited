@@ -64,6 +64,20 @@ type Sampler struct {
 	synced   uint64 // of those, the ones the database has
 	// replace counts the prunes the database has not taken yet: the next write is a whole one
 	replace uint64
+	// off: the history is not recorded (occulited task 196, store.system_history) - the ring
+	// keeps the newest sample only and the database gets nothing
+	off bool
+}
+
+// SetRecording switches the history on or off (occulited task 196): off cuts the ring to its newest
+// sample and hands the database nothing from then on.
+func (s *Sampler) SetRecording(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.off = !on
+	if s.off && len(s.history) > 1 {
+		s.history = append([]Sample(nil), s.history[len(s.history)-1:]...)
+	}
 }
 
 const series = "load"
@@ -76,6 +90,9 @@ func (s *Sampler) now() time.Time {
 }
 
 func (s *Sampler) rows() int {
+	if s.off {
+		return 1
+	}
 	if s.Rows > 0 {
 		return s.Rows
 	}
@@ -156,13 +173,15 @@ func (s *Sampler) pruneFutureLocked(now time.Time) {
 type History struct {
 	IntervalS int      `json:"interval_s"`
 	Samples   []Sample `json:"samples"`
+	// Recording is false while the history is switched off (occulited task 196)
+	Recording bool `json:"recording"`
 }
 
 // History returns a copy of the ring, oldest first.
 func (s *Sampler) History() History {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return History{IntervalS: int(s.interval() / time.Second), Samples: append([]Sample{}, s.history...)}
+	return History{IntervalS: int(s.interval() / time.Second), Samples: append([]Sample{}, s.history...), Recording: !s.off}
 }
 
 // The sampler is the store's Keeper for its bucket.
@@ -203,6 +222,9 @@ func (s *Sampler) Restore(all map[string][]store.Row) {
 func (s *Sampler) Pending(all bool) ([]store.Series, func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.off {
+		return nil, nil // task 196: nothing recorded, nothing written
+	}
 	// a prune since the last write: the whole ring replaces the file's series (B-75)
 	full := all || s.replace > 0
 	n := len(s.history)

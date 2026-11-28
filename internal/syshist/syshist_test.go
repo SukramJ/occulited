@@ -206,3 +206,34 @@ func TestSoCTemperature(t *testing.T) {
 		t.Error("a short version 2 row was read")
 	}
 }
+
+// occulited task 196: switched off, the ring keeps the newest sample and the database gets nothing.
+func TestRecordingOff(t *testing.T) {
+	c := &clock{t: time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)}
+	load := 0.0
+	s := &Sampler{Rows: 5, Now: c.now, Read: func() (Reading, bool) { load++; return Reading{Load: load, Mem: 40}, true }}
+	for range 3 {
+		s.Poll()
+		c.add(time.Minute)
+	}
+	if !s.History().Recording {
+		t.Fatal("not recording")
+	}
+	s.SetRecording(false)
+	s.Poll()
+	h := s.History()
+	if h.Recording || len(h.Samples) != 1 || h.Samples[0].Load != 4 {
+		t.Errorf("off: %+v", h)
+	}
+	for _, all := range []bool{false, true} {
+		if got, done := s.Pending(all); got != nil || done != nil {
+			t.Errorf("pending(%v) %+v", all, got)
+		}
+	}
+	s.SetRecording(true)
+	c.add(time.Minute)
+	s.Poll()
+	if h := s.History(); !h.Recording || len(h.Samples) != 2 {
+		t.Errorf("on again: %+v", h)
+	}
+}
