@@ -977,6 +977,12 @@
                     {/if}
                 </div>
                 {#if e?.error}<p class="ol-muted ad-check ol-warn">{t('The last check could not read its manifest: {error}', {error: e.error})}</p>{/if}
+                <!-- occulited task 203: an addon installed with the catalogue's manifest (policy source
+                     "catalog": the package carried none) whose entry has left the catalogue - it keeps
+                     running and stays manageable, but the catalogue no longer offers or updates it -->
+                {#if a && !e && a.policy_source === 'catalog' && catalogue?.addons.length && !catalogError}
+                    <p class="ol-muted ad-check ad-withdrawn" data-addon-withdrawn>{t('No longer offered in the catalogue. It keeps running; updates no longer come from here.')}</p>
+                {/if}
                 {#if a?.from_ccu && (a.failed || !a.enabled)}
                     <p class="ol-notice ad-from-ccu" data-from-ccu>
                         {t('Came from the CCU')}{#if a.failed}{' · '}{t('failed')}{#if a.failed_log}: <span class="hmm-mono">{a.failed_log}</span>{/if}{/if}

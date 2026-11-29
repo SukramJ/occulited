@@ -1507,6 +1507,7 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'missing: {dirs}': {de: 'fehlt: {dirs}'},
     'Reinstall {version}': {de: '{version} neu installieren'},
     'not in the catalogue — install it by hand': {de: 'nicht im Katalog — von Hand installieren'},
+    'No longer offered in the catalogue. It keeps running; updates no longer come from here.': {de: 'Nicht mehr im Katalog. Es läuft weiter; Updates kommen nicht mehr von hier.'},
     'not known yet': {de: 'noch nicht bekannt'},
     'Reinstall': {de: 'Neu installieren'},
     // occulited task 12: an addon card whose program files a restore did not bring back

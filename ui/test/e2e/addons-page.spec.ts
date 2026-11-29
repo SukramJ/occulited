@@ -121,6 +121,26 @@ test('an installed addon the catalogue no longer lists: a whole card, manageable
     await expect(items.filter({hasText: 'Reinstall from the catalogue'})).toHaveCount(0);
 });
 
+// occulited task 203: JP-HB-Devices left the catalogue for good. An installed addon whose policy came
+// from the catalogue's manifest (policy source "catalog") and that the catalogue no longer lists
+// says so on its card; one that came from the CCU or brought its own manifest says nothing.
+test('an addon installed with the catalogue\'s manifest that the catalogue no longer lists: a note', async ({page}) => {
+    await page.goto('/addons');
+    const jp = card(page, 'jp-hb-devices-addon');
+    await expect(jp.locator('.ad-name')).toHaveText('JP HB Devices');
+    await expect(jp.locator('[data-addon-withdrawn]')).toHaveCount(0); // the stub's: from the CCU
+    await page.route('**/api/system/v1/addons', async (r) => {
+        const res = await r.fetch();
+        const body = await res.json();
+        body.addons = body.addons.map((a: {id: string}) => (a.id === 'jp-hb-devices-addon' ? {...a, policy_source: 'catalog'} : a));
+        await r.fulfill({response: res, json: body});
+    });
+    await page.reload();
+    await expect(jp.locator('[data-addon-withdrawn]')).toHaveText('No longer offered in the catalogue. It keeps running; updates no longer come from here.');
+    // an addon the catalogue lists never carries it, whatever its policy source
+    await expect(page.locator('[data-addon-withdrawn]')).toHaveCount(1);
+});
+
 // openccu-lite task 146 (D-106): the addons a restore brought back without their program files -
 // listed above the toolbar with Reinstall where the catalogue knows the addon, "install it by hand"
 // where it does not, Reinstall all, and Dismiss; the list is what the API marks payload_missing.

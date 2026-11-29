@@ -55,17 +55,19 @@ func TestRepositoryCatalogue(t *testing.T) {
 	}
 	// the maintainer's word (2026-09-25): untested entries carry the label, the rest none. occulited
 	// task 188 (2026-11-25) took the three untested ones out with their adapter manifests; JP-HB-Devices
-	// and CCU-Jack came back for 2.0.0-rc.6 (the maintainer, 2026-11-26), HomeKit-CCU stays out
+	// and CCU-Jack came back for 2.0.0-rc.6 (the maintainer, 2026-11-26), HomeKit-CCU stays out, and
+	// JP-HB-Devices left again with task 203 (2026-11-29: discontinued, lite-addon-homebrew replaces it)
+	const jp = "https://github.com/jp112sdl/JP-HB-Devices-addon"
 	gone := map[string]bool{
 		"https://github.com/bloop16/homekit-ccu": true,
+		jp:                                       true,
 	}
-	const jp = "https://github.com/jp112sdl/JP-HB-Devices-addon"
 	const jack = "https://github.com/mdzio/ccu-jack"
-	untested := map[string]bool{jp: true, jack: true}
+	untested := map[string]bool{jack: true}
 	adapters := 0
 	for _, it := range v.Addons {
 		if gone[it.Git] {
-			t.Errorf("%s: taken out of the catalogue (task 188)", it.Git)
+			t.Errorf("%s: taken out of the catalogue (tasks 188, 203)", it.Git)
 		}
 		if it.Untested != untested[it.Git] {
 			t.Errorf("%s: untested %v", it.Git, it.Untested)
@@ -86,7 +88,7 @@ func TestRepositoryCatalogue(t *testing.T) {
 			t.Errorf("%s: the bundled adapter is not known: %+v", it.Git, it.Manifest)
 		}
 	}
-	if adapters != 2 {
+	if adapters != 1 {
 		t.Errorf("%d adapters", adapters)
 	}
 	// B-39: OpenCCU-Loom ships its own manifest and the entry reads it from its repository
@@ -114,19 +116,17 @@ func TestRepositoryCatalogue(t *testing.T) {
 	}
 	// CCU-Jack declares requires.rega: no exception to the ReGa scan. occulited B-32: CCU-Jack 2.13.0
 	// waits for ReGaHss before it starts its interfaces, so the scan flags an installed one and the
-	// page warns before its install
-	if ids := RegaFreeAdapterIDs(s.BundledManifests); strings.Join(ids, ",") != "jp-hb-devices-addon" {
+	// page warns before its install. JP-HB-Devices' adapter, the one that said "runs without the
+	// ReGa", is gone (task 203): none is left, and RegaCompatible names it for an installed one
+	if ids := RegaFreeAdapterIDs(s.BundledManifests); len(ids) != 0 {
 		t.Errorf("%v", ids)
-	}
-	if m := s.Manifest("jp-hb-devices-addon"); m == nil || m.NeedsRega() {
-		t.Errorf("JP-HB-Devices: %+v", m)
 	}
 	if m := s.Manifest("ccu-jack"); m == nil || !m.NeedsRega() {
 		t.Errorf("CCU-Jack needs the ReGa: %+v", m)
 	}
 	// task 188: an installed addon the catalogue no longer lists has no catalogue word - its stored
 	// manifest (the install's copy) is what it keeps
-	for _, id := range []string{"homekit-ccu", "nope"} {
+	for _, id := range []string{"homekit-ccu", "jp-hb-devices-addon", "nope"} {
 		if s.Manifest(id) != nil || s.Item(t.Context(), id) != nil {
 			t.Errorf("%s: still known to the catalogue", id)
 		}

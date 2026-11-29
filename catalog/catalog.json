@@ -88,12 +88,6 @@
       "tags": ["alarm"]
     },
     {
-      "git": "https://github.com/jp112sdl/JP-HB-Devices-addon",
-      "manifest": "catalog/manifests/jp-hb-devices-addon.json",
-      "untested": true,
-      "tags": ["devices"]
-    },
-    {
       "git": "https://github.com/SukramJ/openccu-loom",
       "manifest": "packaging/ccu-addon/ccu/openccu-lite.json",
       "tags": ["integration", "control", "device-management", "home-assistant", "mqtt", "mcp", "alarm", "matter"]
