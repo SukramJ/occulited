@@ -83,6 +83,11 @@
       "tags": ["automation"]
     },
     {
+      "git": "https://github.com/openccu-lite/lite-addon-alarm",
+      "manifest": "addon/openccu-lite.json",
+      "tags": ["alarm"]
+    },
+    {
       "git": "https://github.com/jp112sdl/JP-HB-Devices-addon",
       "manifest": "catalog/manifests/jp-hb-devices-addon.json",
       "untested": true,
