@@ -7198,6 +7198,9 @@
               }
             ]
           },
+          "watchdog_seconds": {
+            "type": "integer"
+          },
           "web_ingress": {
             "anyOf": [
               {

@@ -85,7 +85,13 @@ func TestParseRefuses(t *testing.T) {
 		"port_info to2": `{"format": 1, "id": "x", "name": "X", "runtime": {"ports": [51800], "port_info": {"51800": {"to": 70000}}}}`,
 		"start":         `{"format": 1, "id": "x", "name": "X", "runtime": {"start": "late"}}`,
 		"scope":         `{"format": 1, "id": "x", "name": "X", "runtime": {"api_scopes": ["*"]}}`,
-		"not json":      `{`,
+		// occulited task 199: 10 to 600 seconds, and only for an addon that keeps a daemon
+		"watchdog short":     `{"format": 1, "id": "x", "name": "X", "runtime": {"daemon": true, "watchdog_seconds": 9}}`,
+		"watchdog long":      `{"format": 1, "id": "x", "name": "X", "runtime": {"daemon": true, "watchdog_seconds": 601}}`,
+		"watchdog negative":  `{"format": 1, "id": "x", "name": "X", "runtime": {"daemon": true, "watchdog_seconds": -30}}`,
+		"watchdog no daemon": `{"format": 1, "id": "x", "name": "X", "runtime": {"watchdog_seconds": 60}}`,
+		"watchdog string":    `{"format": 1, "id": "x", "name": "X", "runtime": {"daemon": true, "watchdog_seconds": "60"}}`,
+		"not json":           `{`,
 		// B-251: a confined addon (no "root": true) may not declare a root-equivalent capability
 		// or the occulite/root group.
 		"confined cap sys_admin":  `{"format": 1, "id": "x", "name": "X", "runtime": {"capabilities": ["CAP_SYS_ADMIN"]}}`,
@@ -101,6 +107,29 @@ func TestParseRefuses(t *testing.T) {
 	}
 	if _, err := Parse(bytes.Repeat([]byte(" "), MaxSize+1)); err == nil {
 		t.Error("an oversized manifest was accepted")
+	}
+}
+
+// TestWatchdogSeconds: runtime.watchdog_seconds (occulited task 199) is accepted at both ends of
+// its range, for a confined and a root addon alike, and kept.
+func TestWatchdogSeconds(t *testing.T) {
+	for _, body := range []string{
+		`{"format": 1, "id": "x", "name": "X", "runtime": {"daemon": true, "watchdog_seconds": 10}}`,
+		`{"format": 1, "id": "x", "name": "X", "runtime": {"daemon": true, "watchdog_seconds": 600}}`,
+		`{"format": 1, "id": "x", "name": "X", "runtime": {"root": true, "daemon": true, "watchdog_seconds": 30}}`,
+	} {
+		m, err := Parse([]byte(body))
+		if err != nil {
+			t.Errorf("refused %s: %v", body, err)
+			continue
+		}
+		if m.Runtime.WatchdogSeconds < MinWatchdogSeconds || m.Runtime.WatchdogSeconds > MaxWatchdogSeconds {
+			t.Errorf("%s: watchdog_seconds %d", body, m.Runtime.WatchdogSeconds)
+		}
+	}
+	m, err := Parse([]byte(`{"format": 1, "id": "x", "name": "X", "runtime": {"daemon": true}}`))
+	if err != nil || m.Runtime.WatchdogSeconds != 0 {
+		t.Errorf("no watchdog: %v %+v", err, m)
 	}
 }
 

@@ -120,3 +120,51 @@ func TestFileContent(t *testing.T) {
 		}
 	}
 }
+
+// occulited task 199: the watchdog in all three shapes of drop-in, the range checked, and no
+// watchdog line without the field.
+func TestWatchdog(t *testing.T) {
+	const wd = "# watchdog (the manifest's runtime.watchdog_seconds): the addon's daemon sends WATCHDOG=1 to $NOTIFY_SOCKET; a hung one is killed and started again\nWatchdogSec=45s\nNotifyAccess=all\nRestart=on-watchdog\nRestartSec=2s\n"
+	confined := DropIn{ID: "x", Mode: "confined", UID: 30002, Capabilities: []string{"CAP_NET_BIND_SERVICE"}, RestoreHook: "bin/restore", WatchdogSec: 45}
+	got := confined.Render()
+	if !strings.HasSuffix(got, "ExecStartPre=-/usr/local/addons/x/bin/restore\n"+wd) {
+		t.Errorf("confined:\n%s", got)
+	}
+	// the confinement is the same with and without the watchdog
+	without := confined
+	without.WatchdogSec = 0
+	if strings.TrimSuffix(got, wd) != without.Render() || strings.Contains(without.Render(), "Watchdog") || strings.Contains(without.Render(), "NotifyAccess") {
+		t.Errorf("the watchdog changed more than its own lines:\n%s\n---\n%s", got, without.Render())
+	}
+	if uid, ok := ConfinedUID("x", got); !ok || uid != 30002 {
+		t.Errorf("ConfinedUID %d %v", uid, ok)
+	}
+	if got := (DropIn{ID: "x", Mode: "root", WatchdogSec: 45}).Render(); !strings.HasSuffix(got, "[Service]\nCapabilityBoundingSet=~CAP_SYS_ADMIN\n"+wd) {
+		t.Errorf("root:\n%s", got)
+	}
+	// a root addon that may mount had no [Service] section; the watchdog needs one
+	if got := (DropIn{ID: "x", Mode: "root", MayMount: true, WatchdogSec: 45}).Render(); !strings.HasSuffix(got, "# may mount: the addon's entry declares CAP_SYS_ADMIN\n[Service]\n"+wd) || strings.Contains(got, "CapabilityBoundingSet") {
+		t.Errorf("may mount:\n%s", got)
+	}
+	if got := (DropIn{ID: "x", Mode: "root", MayMount: true}).Render(); strings.Contains(got, "[Service]") {
+		t.Errorf("may mount without a watchdog grew a section:\n%s", got)
+	}
+	for _, n := range []int{-1, 1, 9, 601, 3600} {
+		if (DropIn{ID: "x", Mode: "confined", UID: 30002, WatchdogSec: n}).Validate() == nil || (DropIn{ID: "x", Mode: "root", WatchdogSec: n}).Validate() == nil {
+			t.Errorf("watchdog %d accepted", n)
+		}
+	}
+	for _, n := range []int{0, 10, 600} {
+		if err := (DropIn{ID: "x", Mode: "confined", UID: 30002, WatchdogSec: n}).Validate(); err != nil {
+			t.Errorf("watchdog %d: %v", n, err)
+		}
+		if err := (DropIn{ID: "x", Mode: "root", WatchdogSec: n}).Validate(); err != nil {
+			t.Errorf("root watchdog %d: %v", n, err)
+		}
+	}
+	// through the helper's operation as well
+	f := File{DropIn: &DropIn{ID: "x", Mode: "root", WatchdogSec: 5}}
+	if _, _, err := f.Content(KindDropIn, "x"); err == nil {
+		t.Error("the helper wrote a 5 s watchdog")
+	}
+}

@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/hobbyquaker/occulited/internal/addonunit"
 )
 
 func TestAddonPolicy(t *testing.T) {
@@ -236,5 +238,53 @@ func TestRefreshPolicyDropIns(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(calls, "\n"), "daemon-reload") {
 		t.Error("systemd reloaded after a change")
+	}
+}
+
+// occulited task 199: the watchdog a stored manifest requests reaches the policy's drop-in, at
+// the next refresh as at a SetPolicy; a manifest without it, or one whose daemon is gone, renders
+// none, and the confinement around it stays as it was.
+func TestPolicyDropInWatchdog(t *testing.T) {
+	r := fakeRoot(t)
+	var calls []string
+	a := &SystemdAddons{Scripts: AddonScripts{Root: r}, Systemd: SystemdServices{Root: r, Run: fakeSystemctl(t, &calls)}}
+	manifest := func(body string) {
+		t.Helper()
+		if err := os.MkdirAll(r.join(AddonPolicyDir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(r.join(AddonPolicyDir+"/alarm"+AddonManifestSuffix), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conf := func() string { b, _ := os.ReadFile(r.join(AddonPolicyDir + "/alarm.conf")); return string(b) }
+	manifest(`{"format": 1, "id": "alarm", "name": "Alarm", "runtime": {"daemon": true, "watchdog_seconds": 30}}`)
+	if _, err := a.SetPolicy(t.Context(), "alarm", "confined", "manifest", nil); err != nil {
+		t.Fatal(err)
+	}
+	got := conf()
+	for _, want := range []string{"\nWatchdogSec=30s\nNotifyAccess=all\nRestart=on-watchdog\nRestartSec=2s\n", "\nUser=addon-alarm\n", "\nCapabilityBoundingSet=\n", "\nNoNewPrivileges=yes\n", "\nProtectSystem=strict\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("drop-in lacks %q:\n%s", want, got)
+		}
+	}
+	if uid, ok := addonunit.ConfinedUID("alarm", got); !ok || uid < addonunit.MinUID {
+		t.Errorf("the drop-in no longer reads as confined: %d %v", uid, ok)
+	}
+	if ids := a.RefreshPolicyDropIns(t.Context()); len(ids) != 0 {
+		t.Errorf("nothing changed, got %v", ids)
+	}
+	// an update whose manifest drops the watchdog: gone at the next refresh
+	manifest(`{"format": 1, "id": "alarm", "name": "Alarm", "runtime": {"daemon": true}}`)
+	if ids := a.RefreshPolicyDropIns(t.Context()); len(ids) != 1 || strings.Contains(conf(), "Watchdog") || strings.Contains(conf(), "NotifyAccess") {
+		t.Errorf("ids %v conf:\n%s", ids, conf())
+	}
+	// and one that brings it back, at 600 s, on a root addon
+	manifest(`{"format": 1, "id": "alarm", "name": "Alarm", "runtime": {"root": true, "daemon": true, "watchdog_seconds": 600}}`)
+	if _, err := a.SetPolicy(t.Context(), "alarm", "root", "user", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := conf(); !strings.HasSuffix(got, "[Service]\nCapabilityBoundingSet=~CAP_SYS_ADMIN\n# watchdog (the manifest's runtime.watchdog_seconds): the addon's daemon sends WATCHDOG=1 to $NOTIFY_SOCKET; a hung one is killed and started again\nWatchdogSec=600s\nNotifyAccess=all\nRestart=on-watchdog\nRestartSec=2s\n") {
+		t.Errorf("root drop-in:\n%s", got)
 	}
 }

@@ -88,6 +88,9 @@ type DropIn struct {
 	// confined unit), tolerated when it fails. After a restore it finds the backup's snapshot in
 	// the staging directory and puts the data back where it lives.
 	RestoreHook string `json:"restore_hook,omitempty"`
+	// WatchdogSec (occulited task 199) is the manifest's runtime.watchdog_seconds, 0 for none:
+	// rendered as WatchdogSec= with NotifyAccess=all and Restart=on-watchdog (renderWatchdog).
+	WatchdogSec int `json:"watchdog_sec,omitempty"`
 }
 
 // AddonsDir is where the addons' trees are; the restore hook's path is below the addon's.
@@ -103,6 +106,9 @@ func (d DropIn) Validate() error {
 	}
 	if d.RestoreHook != "" && !manifest.ValidRelPath(d.RestoreHook) {
 		return fmt.Errorf("restore hook %q is not a relative path inside the addon's directory", d.RestoreHook)
+	}
+	if d.WatchdogSec != 0 && (d.WatchdogSec < manifest.MinWatchdogSeconds || d.WatchdogSec > manifest.MaxWatchdogSeconds) {
+		return fmt.Errorf("a watchdog is %d to %d seconds, not %d", manifest.MinWatchdogSeconds, manifest.MaxWatchdogSeconds, d.WatchdogSec)
 	}
 	switch d.Mode {
 	case "root":
@@ -187,7 +193,7 @@ func (d DropIn) Render() string {
 		// writable layer the image mounts there (occu-extension-dirs).
 		if d.MayMount {
 			b.WriteString("# may mount: the addon's entry declares " + CapSysAdmin + "\n")
-			if d.RestoreHook == "" {
+			if d.RestoreHook == "" && d.WatchdogSec == 0 {
 				return b.String()
 			}
 			b.WriteString("[Service]\n")
@@ -195,6 +201,7 @@ func (d DropIn) Render() string {
 			b.WriteString("[Service]\nCapabilityBoundingSet=~" + CapSysAdmin + "\n")
 		}
 		d.renderRestoreHook(&b)
+		d.renderWatchdog(&b)
 		return b.String()
 	}
 	user := "addon-" + d.ID
@@ -219,7 +226,26 @@ func (d DropIn) Render() string {
 	fmt.Fprintf(&b, "RuntimeDirectory=addon-%s\nRuntimeDirectoryPreserve=yes\n", d.ID)
 	fmt.Fprintf(&b, "ReadWritePaths=%s\n", strings.Join(paths, " "))
 	d.renderRestoreHook(&b)
+	d.renderWatchdog(&b)
 	return b.String()
+}
+
+// renderWatchdog is the manifest's runtime.watchdog_seconds as systemd's watchdog (occulited task
+// 199). The addon's unit is the occu-addons generator's Type=oneshot with RemainAfterExit: the
+// rc.d script's start puts the daemon in the background and exits, so the unit has no main PID
+// once it is active (exited). systemd arms the watchdog all the same, and hands NOTIFY_SOCKET and
+// WATCHDOG_USEC to the script, which passes them on to the daemon it starts. NotifyAccess=all,
+// not main: the daemon is never the unit's main process, and "all" means the processes of this
+// unit's own cgroup - the addon's own, under its own user - nobody else's. When the pings stop
+// (hung) the watchdog kills the unit's processes, and Restart=on-watchdog starts it again; any
+// other end keeps the handling there was without a watchdog (occulited's supervisor of daemon
+// addons). An empty cgroup is noticed the same way: nobody pings, so a dead daemon is started
+// again after the interval too.
+func (d DropIn) renderWatchdog(b *strings.Builder) {
+	if d.WatchdogSec == 0 {
+		return
+	}
+	fmt.Fprintf(b, "# watchdog (the manifest's runtime.watchdog_seconds): the addon's daemon sends WATCHDOG=1 to $NOTIFY_SOCKET; a hung one is killed and started again\nWatchdogSec=%ds\nNotifyAccess=all\nRestart=on-watchdog\nRestartSec=2s\n", d.WatchdogSec)
 }
 
 // renderRestoreHook is the backup block's restore program as the unit's ExecStartPre (openccu-lite

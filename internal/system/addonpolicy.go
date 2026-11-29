@@ -471,9 +471,27 @@ func dropInOf(p *AddonPolicy, hasGroup func(string) bool, restore string) addonu
 	return d
 }
 
+// watchdogSeconds is the watchdog an addon's stored manifest requests (occulited task 199), 0
+// for none. Read from the manifest like the restore hook: what the addon's daemon does is a fact
+// about the installed version, not a grant anybody decides on the box.
+func (r Root) watchdogSeconds(id string) int {
+	if m := r.ReadAddonManifest(id); m != nil && m.Runtime != nil && m.Runtime.Daemon {
+		return m.Runtime.WatchdogSeconds
+	}
+	return 0
+}
+
+// policyDropIn is the drop-in of a stored policy with what its stored manifest adds: the backup's
+// restore hook (task 399) and the watchdog (occulited task 199).
+func (r Root) policyDropIn(p *AddonPolicy) addonunit.DropIn {
+	d := dropInOf(p, r.HasGroup, r.backupRestoreHook(p.ID))
+	d.WatchdogSec = r.watchdogSeconds(p.ID)
+	return d
+}
+
 // writePolicyDropIn has the helper write the policy's drop-in (B-293).
 func (r Root) writePolicyDropIn(p *AddonPolicy) error {
-	d := dropInOf(p, r.HasGroup, r.backupRestoreHook(p.ID))
+	d := r.policyDropIn(p)
 	return Priv.AddonPolicyFile(filepath.Join(r.join(AddonPolicyDir), p.ID+addonunit.KindDropIn), addonunit.File{DropIn: &d})
 }
 
@@ -672,7 +690,7 @@ func (a *SystemdAddons) RefreshPolicyDropIns(ctx context.Context) []string {
 	root := a.Scripts.Root
 	var changed []string
 	for id, p := range root.AddonPolicies() {
-		want := renderDropIn(p, root.HasGroup, root.backupRestoreHook(id))
+		want := root.policyDropIn(p).Render()
 		path := filepath.Join(root.join(AddonPolicyDir), id+".conf")
 		if readFile(path) == want {
 			continue

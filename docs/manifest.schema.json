@@ -114,6 +114,7 @@
     "runtime": {
       "type": "object",
       "additionalProperties": false,
+      "dependentSchemas": {"watchdog_seconds": {"required": ["daemon"], "properties": {"daemon": {"const": true}}}},
       "if": {"properties": {"root": {"not": {"const": true}}}},
       "then": {
         "properties": {
@@ -181,6 +182,7 @@
         "needs": {"type": "array", "items": {"type": "string", "enum": ["rfd", "hmipserver", "hs485d"]}, "uniqueItems": true},
         "start": {"const": "early"},
         "daemon": {"type": "boolean"},
+        "watchdog_seconds": {"type": "integer", "minimum": 10, "maximum": 600, "description": "the addon's daemon sends WATCHDOG=1 to $NOTIFY_SOCKET at least this often; the system renders systemd's WatchdogSec= into the addon's unit and starts a daemon that stopped pinging again (occulited task 199; openccu-lite from 2.1.0-dev.0 on). Needs daemon: true."},
         "api_scopes": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]+(:[a-z]+)?$"}, "uniqueItems": true},
         "note": {"$ref": "#/$defs/text"},
         "technical": {"$ref": "#/$defs/text", "description": "What the addon reads, which ports it opens, what it contacts outside the system and where its data lives (occulited task 188, D-90). Shown behind the card's Details and in the install question."}

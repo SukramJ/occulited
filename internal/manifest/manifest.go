@@ -386,7 +386,20 @@ type Runtime struct {
 	// InterfacesList.xml while the addon is installed and switched on, so lite-rpc offers it like
 	// rfd or hmipserver (lite-addon-logic's variables and programs as devices).
 	RPCInterface *RPCInterface `json:"rpc_interface,omitempty"`
+	// WatchdogSeconds (occulited task 199): the addon's daemon pings systemd's watchdog
+	// (WATCHDOG=1 to $NOTIFY_SOCKET) at least this often; the system renders WatchdogSec= into the
+	// addon's unit, and a daemon that stops pinging - hung, not dead - is killed and its unit
+	// started again. MinWatchdogSeconds to MaxWatchdogSeconds, and only with Daemon; 0 is none.
+	WatchdogSeconds int `json:"watchdog_seconds,omitempty"`
 }
+
+// The range of runtime.watchdog_seconds (occulited task 199): below ten seconds a busy box (a
+// backup, a firmware update on a Pi 3) can starve a healthy daemon long enough to be killed; above
+// ten minutes a hung daemon goes unnoticed for longer than the watchdog is worth.
+const (
+	MinWatchdogSeconds = 10
+	MaxWatchdogSeconds = 600
+)
 
 // RPCInterface is runtime.rpc_interface (occulited task 169).
 type RPCInterface struct {
@@ -727,6 +740,16 @@ func (rt *Runtime) validate() error {
 	}
 	if rt.Start != "" && rt.Start != StartEarly {
 		return fmt.Errorf("runtime.start %q is not %q", rt.Start, StartEarly)
+	}
+	if rt.WatchdogSeconds != 0 {
+		if rt.WatchdogSeconds < MinWatchdogSeconds || rt.WatchdogSeconds > MaxWatchdogSeconds {
+			return fmt.Errorf("runtime.watchdog_seconds %d is not %d to %d", rt.WatchdogSeconds, MinWatchdogSeconds, MaxWatchdogSeconds)
+		}
+		// the watchdog watches a process that keeps running: an addon that only prepares things
+		// would be killed and started again every interval
+		if !rt.Daemon {
+			return errors.New("runtime.watchdog_seconds needs runtime.daemon: the watchdog watches a process that keeps running")
+		}
 	}
 	for _, s := range rt.APIScopes {
 		if !scopeRe.MatchString(s) {
