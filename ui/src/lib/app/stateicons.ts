@@ -231,6 +231,8 @@ export function stateIcon({model: m, values, desc, parent = '', pressed = false,
             // lit for the moment it was started from the tile
             return knx(icon && knxSVG(icon) !== undefined ? icon : autoIcon(m, desc), pressed ? 'on' : '');
         case 'reading':
+        case 'readings':
+            // occulited task 202: a generic reading takes the reading's icon by what the channel measures
             return readingIcon(values, desc);
         case 'state':
             // occulited task 201: a homebrew device's enum state - the notice, lit past the list's first value

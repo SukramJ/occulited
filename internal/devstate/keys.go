@@ -38,6 +38,13 @@ var cardKeys = []string{
 	"MASS_CONCENTRATION_PM_10_24H_AVERAGE", "SOIL_MOISTURE", "DISTANCE",
 	// the rain and water detectors' state the reading tile's icon shows (stateicons.ts readingIcon; B-110)
 	"RAINING", "MOISTURE_DETECTED", "WATERLEVEL_DETECTED", "ALARM_STATE",
+	// occulited task 202: the generic readings tile shows a channel's values without a CONTROL - on BidCos only
+	// from the store (B-110). The homebrew devices' (OpenCCU-Base#414) and the stock sensors' common ones; the
+	// homebrew devices' own HB_* names count as a prefix (Tracked)
+	"FILLING_LEVEL", "FILLING_LITER", "FILLING_HEIGHT", "BATTERY_VOLTAGE", "OPERATING_VOLTAGE", "AIR_PRESSURE",
+	"LUX", "UNI_PRESSURE", "DECISION_VALUE", "IAQ_LEVEL", "IAQ_STATE", "DSTATE", "FD_ENABLED", "RD_HEATING",
+	"INFO_MSG", "ACTUAL_HUMIDITY_STATUS", "BRIGHTNESS", "CONCENTRATION", "ENERGY_COUNTER_FEED_IN",
+	"GUST_SPEED", "UVINDEX", "LIGHTNING_COUNTER", "LIGHTNING_DISTANCE", "WIND_DIRECTION_RANGE", "NEXT_TRANSMISSION",
 }
 
 // serviceKeys are the maintenance datapoints: the CCU's service messages (the ones whose
@@ -59,15 +66,16 @@ var keySet = func() map[string]bool {
 	return m
 }()
 
-// Tracked says whether the store keeps a datapoint: the chosen set.
+// Tracked says whether the store keeps a datapoint: the chosen set, every ERROR_*, and the homebrew
+// devices' own HB_* readings (occulited task 202).
 func Tracked(dp string) bool {
-	return keySet[dp] || strings.HasPrefix(dp, "ERROR_")
+	return keySet[dp] || strings.HasPrefix(dp, "ERROR_") || strings.HasPrefix(dp, "HB_")
 }
 
 // Keys is the chosen set as a list (the API says it, so a client knows what the bulk read can
-// answer); the ERROR_* prefix is written as ERROR_*.
+// answer); the prefixes are written as ERROR_* and HB_*.
 func Keys() []string {
 	out := append([]string{}, cardKeys...)
 	out = append(out, serviceKeys...)
-	return append(out, "ERROR_*")
+	return append(out, "ERROR_*", "HB_*")
 }

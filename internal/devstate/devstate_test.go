@@ -61,7 +61,7 @@ func TestTrackedKeys(t *testing.T) {
 			t.Errorf("%s tracked", k)
 		}
 	}
-	if l := Keys(); l[len(l)-1] != "ERROR_*" || len(l) < 50 {
+	if l := Keys(); l[len(l)-2] != "ERROR_*" || l[len(l)-1] != "HB_*" || len(l) < 50 {
 		t.Errorf("keys %v", l)
 	}
 }

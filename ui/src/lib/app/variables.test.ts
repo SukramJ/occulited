@@ -25,10 +25,12 @@ describe('a variable and a program are known by the channel type', () => {
         for (const d of [bool, temp, mode, note]) expect(shown({desc: d, model: classify(d, 'VARIABLE')})).toBe(true);
         expect(shown({desc: alarm, model: classify(alarm, 'ALARM')})).toBe(true);
         expect(shown({desc: program, model: classify(program, 'PROGRAM')})).toBe(true);
-        // the same descriptions on another channel type are what they were: nothing Control draws
-        expect(classify(bool, 'SOMETHING').widget).toBe('none');
-        expect(classify(program, 'KEY').widget).toBe('none');
-        expect(classify(bool).widget).toBe('none');
+        // the same descriptions on another channel type are no variable and no program: values without a CONTROL,
+        // which occulited task 202 shows as the generic readings
+        expect(classify(bool, 'SOMETHING')).toEqual({widget: 'readings', tile: 'read', stateKey: 'VALUE', commandKey: ''});
+        expect(classify(program, 'KEY')).toEqual({widget: 'readings', tile: 'read', stateKey: 'ACTIVE', commandKey: ''});
+        expect(classify(bool).widget).toBe('readings');
+        expect(classify(note, 'SOMETHING').widget).toBe('none'); // a text is no reading
         expect(isVariable({}, 'VARIABLE')).toBe(false);
         expect(isVariable(undefined, 'VARIABLE')).toBe(false);
         expect(isProgram({}, 'PROGRAM')).toBe(false);

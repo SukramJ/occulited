@@ -1,6 +1,7 @@
 package devstate
 
 import (
+	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
@@ -62,4 +63,54 @@ func readUI(t *testing.T, path string) string {
 		t.Fatalf("the UI source is part of this test: %v", err)
 	}
 	return string(b)
+}
+
+// occulited task 202: the generic readings tile shows a channel's values without a CONTROL; on BidCos (every homebrew
+// device) only what the store keeps (B-110). Every value the tile can show of the homebrew devices' descriptions
+// (ui/test/fixtures/hb-channel-descriptions.json, from OpenCCU-Base#414) is kept: by name or by the HB_ prefix. The
+// rule mirrors readingKeys in ui/src/lib/app/channels.ts.
+func TestEveryHomebrewReadingIsTracked(t *testing.T) {
+	b, err := os.ReadFile("../../ui/test/fixtures/hb-channel-descriptions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fx struct {
+		Channels []struct {
+			Device string `json:"device"`
+			Desc   map[string]struct {
+				Control    string `json:"CONTROL"`
+				Operations int    `json:"OPERATIONS"`
+				Type       string `json:"TYPE"`
+				Flags      *int   `json:"FLAGS"`
+			} `json:"desc"`
+		} `json:"channels"`
+	}
+	if err := json.Unmarshal(b, &fx); err != nil {
+		t.Fatal(err)
+	}
+	notAReading := map[string]bool{"INSTALL_TEST": true, "RSSI_DEVICE": true, "RSSI_PEER": true, "AES_KEY": true, "INHIBIT": true, "WORKING": true,
+		"PROCESS": true, "DIRECTION": true, "ACTIVITY_STATE": true, "ON_TIME": true, "RAMP_TIME": true, "OPERATING_VOLTAGE_STATUS": true, "STICKY_SABOTAGE": true}
+	n := 0
+	for _, c := range fx.Channels {
+		for k, dp := range c.Desc {
+			switch dp.Type {
+			case "FLOAT", "INTEGER", "BOOL", "ENUM":
+			default:
+				continue
+			}
+			if dp.Operations&5 == 0 || (dp.Control != "" && dp.Control != "NONE") || notAReading[k] {
+				continue
+			}
+			if dp.Flags != nil && (*dp.Flags&1 == 0 || *dp.Flags&2 != 0) {
+				continue
+			}
+			n++
+			if !Tracked(k) {
+				t.Errorf("%s of %s is a reading the tile shows but the store does not keep (keys.go)", k, c.Device)
+			}
+		}
+	}
+	if n < 50 {
+		t.Fatalf("only %d readings found: the fixture moved", n)
+	}
 }

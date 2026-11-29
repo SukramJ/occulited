@@ -10,7 +10,7 @@
  */
 import {isProgram, isVariable, programModel, programText, truth, varKind, variableModel, variableText} from './variables';
 
-export type Widget = 'switch' | 'dimmer' | 'blind' | 'thermostat' | 'color' | 'lock' | 'door' | 'button' | 'contact' | 'motion' | 'reading' | 'power' | 'smoke' | 'signal' | 'variable' | 'program' | 'state' | 'none';
+export type Widget = 'switch' | 'dimmer' | 'blind' | 'thermostat' | 'color' | 'lock' | 'door' | 'button' | 'contact' | 'motion' | 'reading' | 'power' | 'smoke' | 'signal' | 'variable' | 'program' | 'state' | 'readings' | 'none';
 export type TileKind = 'act-open' | 'act' | 'read';
 
 export interface Datapoint {
@@ -21,6 +21,8 @@ export interface Datapoint {
     MAX?: number | string;
     UNIT?: string;
     VALUE_LIST?: string[];
+    /** 1 visible, 2 internal, 8 service, 16 sticky (the paramset description's FLAGS) */
+    FLAGS?: number;
 }
 export type Description = Record<string, Datapoint>;
 export type Values = Record<string, unknown>;
@@ -132,6 +134,12 @@ export function classify(desc: Description | undefined, type?: string): Model {
                     else m.commandKey = '';
                 }
                 if (m.widget === 'smoke' && writable(desc, 'SMOKE_DETECTOR_COMMAND')) m.tile = 'act-open';
+                // occulited task 202: a reading kind whose channel has none of the table's keys (the HM-Sen-Wa-Od's
+                // FILLING_LEVEL) shows its values as the generic readings
+                if (m.widget === 'reading' && !m.stateKey) {
+                    const vals = readingKeys(desc, true);
+                    if (vals.length) return {widget: 'readings', tile: 'read', stateKey: vals.find((k) => !SUPPLY.test(k)) ?? vals[0]!, commandKey: ''};
+                }
                 return m;
             }
         }
@@ -140,7 +148,71 @@ export function classify(desc: Description | undefined, type?: string): Model {
     // no CONTROL (the HM-CC-TC's WEATHER channel): a reading, if there is one
     const reading = first('ACTUAL_TEMPERATURE|TEMPERATURE|HUMIDITY|ILLUMINATION|POWER', desc);
     if (reading) return {widget: 'reading', tile: 'read', stateKey: reading, commandKey: ''};
+    // occulited task 202: any other channel that reports values - a distance, a fill level, a pH - is a readings tile:
+    // the first value on the tile (a battery or supply voltage only when there is nothing else), all of them in the sheet
+    const vals = readingKeys(desc);
+    if (vals.length) return {widget: 'readings', tile: 'read', stateKey: vals.find((k) => !SUPPLY.test(k)) ?? vals[0]!, commandKey: ''};
     return {widget: 'none', tile: 'read', stateKey: '', commandKey: ''};
+}
+
+// ---- occulited task 202: the generic readings of a channel without a known kind
+
+/** The maintenance and helper datapoints a readings tile leaves out: the service messages, the radio, the actuators'
+ *  helpers. Every ERROR_* counts as well. */
+const NOT_A_READING = new Set(['UNREACH', 'STICKY_UNREACH', 'LOWBAT', 'LOW_BAT', 'LOW_BATTERY', 'CONFIG_PENDING', 'UPDATE_PENDING', 'DEVICE_IN_BOOTLOADER',
+    'SABOTAGE', 'STICKY_SABOTAGE', 'FAULT_REPORTING', 'ERROR', 'ERROR_CODE', 'DUTY_CYCLE', 'DUTYCYCLE', 'RSSI_DEVICE', 'RSSI_PEER', 'INSTALL_TEST', 'AES_KEY',
+    'INHIBIT', 'WORKING', 'PROCESS', 'DIRECTION', 'ACTIVITY_STATE', 'ON_TIME', 'RAMP_TIME', 'OPERATING_VOLTAGE_STATUS']);
+/** A battery's or the supply's voltage: on the tile only when the channel reports nothing else. */
+const SUPPLY = /^(BATTERY_VOLTAGE|OPERATING_VOLTAGE)$/;
+const READING_TYPES = new Set(['FLOAT', 'INTEGER', 'BOOL', 'ENUM']);
+
+/** The datapoints a readings tile shows, in the description's order: readable (OPERATIONS read or event) numbers, truth
+ *  values and lists, visible and not internal (FLAGS), none of the maintenance ones - and without a CONTROL of their own:
+ *  a datapoint whose kind Control leaves out on purpose (DANGER on a channel that is no smoke detector, task 104) stays
+ *  out. withControl takes them too: a reading kind whose channel lacks the table's keys. */
+export function readingKeys(desc: Description | undefined, withControl = false): string[] {
+    const out: string[] = [];
+    for (const [k, dp] of Object.entries(desc ?? {})) {
+        if (!dp || !READING_TYPES.has(dp.TYPE ?? '') || ((dp.OPERATIONS ?? 0) & 5) === 0) continue;
+        if (!withControl && dp.CONTROL && dp.CONTROL !== 'NONE') continue;
+        if (NOT_A_READING.has(k) || k.startsWith('ERROR_')) continue;
+        if (typeof dp.FLAGS === 'number' && ((dp.FLAGS & 1) === 0 || (dp.FLAGS & 2) !== 0)) continue;
+        out.push(k);
+    }
+    return out;
+}
+
+/** The readings a readings model's sheet lists: those classify chose its state from - with the datapoints that carry a
+ *  CONTROL where its state key carries one (the reading kind without the table's keys). A reading (a temperature
+ *  sensor) lists its values without a CONTROL as well: the homebrew pH sensor's temperature is the tile, its pH is in the
+ *  sheet. */
+export function readingsOf(m: Model, desc: Description | undefined): string[] {
+    if (m.widget === 'reading') return readingKeys(desc);
+    if (m.widget !== 'readings') return [];
+    const c = desc?.[m.stateKey]?.CONTROL;
+    return readingKeys(desc, !!c && c !== 'NONE');
+}
+
+/** One reading as the tile and the sheet show it: a number in the reader's notation with the description's unit (the
+ *  CCU's "100%" is a fraction shown in %), a list's value by its word, a truth value as on/off; "" without a value. */
+export function readingText(dp: Datapoint | undefined, v: unknown, t: (k: string) => string, language = 'en'): string {
+    if (v === undefined || v === null || v === '') return '';
+    if (dp?.TYPE === 'ENUM' || dp?.VALUE_LIST) return valueWord(dp?.VALUE_LIST, v, t);
+    if (dp?.TYPE === 'BOOL' || typeof v === 'boolean') return truth(v) ? t('On') : t('Off');
+    const n = num(v);
+    if (n === undefined) return String(v);
+    const unit = (dp?.UNIT ?? '').trim();
+    const nf = (x: number, max: number) => new Intl.NumberFormat(language === 'de' ? 'de-DE' : 'en-US', {maximumFractionDigits: max, useGrouping: false}).format(x);
+    if (unit === '100%') return `${nf(n * 100, 0)} %`;
+    const text = nf(n, dp?.TYPE === 'INTEGER' ? 0 : Math.abs(n) >= 100 ? 1 : 2);
+    return unit ? `${text} ${unit}` : text;
+}
+
+/** A datapoint's name as a label: FILLING_LITER -> "Filling liter", the homebrew devices' HB_ dropped (HB_PH -> "PH"
+ *  stays upper case: a name of at most three letters is an abbreviation). */
+export function readingLabel(key: string): string {
+    const words = key.replace(/^HB_/, '').split('_').filter(Boolean);
+    return words.map((w, i) => (w.length <= 3 && words.length === 1) || /\d/.test(w) ? w : i === 0 ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase()).join(' ');
 }
 
 /** Whether the channel is worth a tile at all (task 104: a channel the interface describes, whose description gives
@@ -369,6 +441,7 @@ export function stateText(m: Model, values: Values, desc: Description | undefine
         }
         case 'motion': return v === true ? t('Motion') : t('No motion');
         case 'state': return valueWord(desc?.[m.stateKey]?.VALUE_LIST, v, t);
+        case 'readings': return readingText(desc?.[m.stateKey], v, t, fmt.language);
         case 'smoke': {
             const list = desc?.[m.stateKey]?.VALUE_LIST;
             if (list && typeof v === 'number') return t(list[v] === 'IDLE_OFF' ? 'Quiet' : list[v] === 'PRIMARY_ALARM' ? 'Smoke alarm' : list[v] === 'INTRUSION_ALARM' ? 'Alarm' : list[v] === 'SECONDARY_ALARM' ? 'Alarm (secondary)' : 'Alarm');

@@ -9,7 +9,7 @@
     import ModalDialog from '../ModalDialog.svelte';
     import Icon from '../Icon.svelte';
     import {i18n, t} from '../i18n.svelte';
-    import {blindAction, formatPower, isOn, mainAction, stateText, type Model} from './channels';
+    import {blindAction, formatPower, isOn, mainAction, readingLabel, readingsOf, readingText, stateText, type Model} from './channels';
     import type {Channel} from './rpc';
     import {stateIcon, type ContactIcons} from './stateicons';
     import type {CornerMessage} from './badges';
@@ -151,6 +151,10 @@
         if (r.kilo && unit === 'Wh' && Math.abs(n) >= 1000) return {...r, text: `${(n / 1000).toFixed(2)} kWh`};
         return {...r, text: `${r.digits === undefined ? n : n.toFixed(r.digits)} ${unit}`.trim()};
     }));
+    // ---- occulited task 202: a readings channel lists all its values, in the description's order, each with its unit
+    // the known readings' block (below) - shown for a meter, a power meter, a reading and a thermostat
+    const readingsShown = $derived(readings.length > 0 && (!!meter || m.widget === 'power' || m.widget === 'reading' || m.widget === 'thermostat'));
+    const allReadings = $derived(readingsOf(m, channel.desc).filter((k) => !readingsShown || !readings.some((r) => r.key === k)).map((k) => ({key: k, label: readingLabel(k), text: readingText(channel.desc?.[k], v[k], t, i18n.language) || '–'})));
     // ---- the smoke detector's commands (HmIP-SWSD): the test, the alarm off, the alarm
     const smokeCommands = $derived(list('SMOKE_DETECTOR_COMMAND'));
     const smokeIndex = (name: string) => smokeCommands.indexOf(name);
@@ -508,7 +512,14 @@
             <button type="button" class="hmm-button sh-btn" disabled={busy} onclick={() => void put(signalValues(false))}>{t('Stop')}</button>
         </div>
     {/if}
-    {#if readings.length && (!!meter || m.widget === 'power' || m.widget === 'reading' || m.widget === 'thermostat')}
+    {#if allReadings.length}
+        <dl class="sh-readings" data-sheet="all-readings">
+            {#each allReadings as r (r.key)}
+                <dt>{r.label}</dt><dd data-reading={r.key}>{r.text}</dd>
+            {/each}
+        </dl>
+    {/if}
+    {#if readingsShown}
         <dl class="sh-readings" data-sheet="readings">
             {#each readings as r (r.key)}
                 <dt>{t(r.label)}</dt><dd data-reading={r.key}>{r.text}</dd>

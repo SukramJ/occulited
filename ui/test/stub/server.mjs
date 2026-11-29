@@ -1290,7 +1290,7 @@ export const HB_CHANNELS = {
     'HBG0000001:3': {type: 'SWITCH', desc: hbDesc('HB-GD-Sw1-TH-TS', 3), value: {STATE: false}},
     'HBR0000001:1': {type: 'KEY', desc: hbDesc('HB-IR-Rcv-RC', 1), value: {}},
     'HBP0000001:1': {type: 'HB_PETFLAP_SENSOR', desc: hbDesc('HB-UNI-Sen-PF-SC', 1), value: {STATE: 1, ERROR: 0, LOWBAT: false}},
-    'HBD0000001:1': {type: 'HB_GENERIC_DIST', desc: hbDesc('HB-UNI-Sen-DIST-TOF', 1), value: {DISTANCE: 1234, BATTERY_VOLTAGE: 2.9}},
+    'HBD0000001:1': {type: 'HB_GENERIC_DIST', desc: hbDesc('HB-UNI-Sen-DIST-TOF', 1), value: {DISTANCE: 123.4, BATTERY_VOLTAGE: 2.9}},
     'HBL0000001:1': {type: 'CAPACITIVE_FILLING_LEVEL_SENSOR', desc: hbDesc('HB-UNI-Sen-LEV-US', 1), value: {FILLING_LEVEL: 63, FILLING_LITER: 1890, BATTERY_VOLTAGE: 3.1, FILLING_HEIGHT: 82}},
 };
 function liteValuesOf(jar) {
@@ -1556,6 +1556,10 @@ const LITE_STATE_KEYS = new Set([
     'WIND_SPEED', 'WIND_DIR', 'WIND_DIRECTION', 'RAIN_COUNTER', 'SUNSHINEDURATION', 'CARBON_DIOXIDE_CONCENTRATION',
     'MASS_CONCENTRATION_PM_2_5_24H_AVERAGE', 'MASS_CONCENTRATION_PM_10_24H_AVERAGE', 'SOIL_MOISTURE', 'DISTANCE',
     'RAINING', 'MOISTURE_DETECTED', 'WATERLEVEL_DETECTED', 'ALARM_STATE',
+    // occulited task 202: the generic readings (internal/devstate/keys.go), and the homebrew devices' HB_* below
+    'FILLING_LEVEL', 'FILLING_LITER', 'FILLING_HEIGHT', 'BATTERY_VOLTAGE', 'OPERATING_VOLTAGE', 'AIR_PRESSURE', 'LUX', 'UNI_PRESSURE', 'DECISION_VALUE',
+    'IAQ_LEVEL', 'IAQ_STATE', 'DSTATE', 'FD_ENABLED', 'RD_HEATING', 'INFO_MSG', 'ACTUAL_HUMIDITY_STATUS', 'BRIGHTNESS', 'CONCENTRATION', 'ENERGY_COUNTER_FEED_IN',
+    'GUST_SPEED', 'UVINDEX', 'LIGHTNING_COUNTER', 'LIGHTNING_DISTANCE', 'WIND_DIRECTION_RANGE', 'NEXT_TRANSMISSION',
     'UNREACH', 'STICKY_UNREACH', 'LOWBAT', 'LOW_BAT', 'LOW_BATTERY', 'CONFIG_PENDING', 'UPDATE_PENDING', 'DEVICE_IN_BOOTLOADER', 'SABOTAGE', 'FAULT_REPORTING', 'ERROR', 'ERROR_CODE', 'DUTY_CYCLE', 'DUTYCYCLE']);
 // the interface an address belongs to, as the lite-rpc routes take it: a BidCos serial is three letters and seven
 // digits (KEQ0012345, the central BidCoS-RF), a heating group INT…, everything else is hmipserver's. B-110: the
@@ -1578,7 +1582,7 @@ function liteStateRoute(req, u, res) {
         for (const [datapoint, value] of Object.entries(values)) {
             const changedAt = liteChangedOf(cookieJar(req)['stub-app'])[address]?.[datapoint];
             // an addon's interface is kept whole (occulited task 169)
-            if (iface === 'Logic' || LITE_STATE_KEYS.has(datapoint)) entries.push({interface: iface, address, datapoint, value, ts: now, lc: changedAt ?? now, confirmed: true, source: 'event', ...(changedAt ? {changed_at: changedAt} : {})});
+            if (iface === 'Logic' || LITE_STATE_KEYS.has(datapoint) || datapoint.startsWith('HB_')) entries.push({interface: iface, address, datapoint, value, ts: now, lc: changedAt ?? now, confirmed: true, source: 'event', ...(changedAt ? {changed_at: changedAt} : {})});
         }
     }
     sendJSON(res, {entries, total: entries.length, unconfirmed: 0, event_id: `stub-${liteSeq}`, sweeps: {}, datapoints: [...LITE_STATE_KEYS]});

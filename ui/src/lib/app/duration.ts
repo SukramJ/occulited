@@ -26,7 +26,7 @@ export function durationText(ms: number, lang: string): string {
 
 /** Whether a tile of this model shows how long it is in its state. */
 export function hasDuration(m: Model | undefined): boolean {
-    return !!m && (m.widget === 'contact' || m.widget === 'motion' || m.widget === 'state');
+    return !!m && (m.widget === 'contact' || m.widget === 'motion' || m.widget === 'state' || m.widget === 'readings');
 }
 
 /** A motion detector that reports no motion says when it last did ("zuletzt vor 14 Min"). */
@@ -41,6 +41,8 @@ export function durationLine(m: Model | undefined, values: Values, changedAt: st
     if (Number.isNaN(at)) return '';
     const d = durationText(now - at, lang);
     const de = lang === 'de';
+    // occulited task 202: a reading says how old its value is
+    if (m!.widget === 'readings') return d ? (de ? `vor ${d}` : `${d} ago`) : de ? 'gerade eben' : 'just now';
     if (lastSeen(m!, values)) return d ? (de ? `zuletzt vor ${d}` : `last ${d} ago`) : de ? 'zuletzt gerade eben' : 'last just now';
     return de ? `seit ${d || 'unter 1 Min'}` : `for ${d || 'under 1 min'}`;
 }
@@ -50,6 +52,7 @@ export function sinceLine(m: Model | undefined, values: Values, changedAt: strin
     if (!hasDuration(m) || !changedAt || Number.isNaN(Date.parse(changedAt))) return '';
     const when = runTime(changedAt, lang, now);
     const de = lang === 'de';
+    if (m!.widget === 'readings') return de ? `geändert am ${when}` : `changed on ${when}`;
     if (lastSeen(m!, values)) return de ? `zuletzt am ${when}` : `last on ${when}`;
     return de ? `seit ${when}` : `since ${when}`;
 }
