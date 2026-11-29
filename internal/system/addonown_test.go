@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/hobbyquaker/occulited/internal/manifest"
 )
 
 // Task 107: RedMatic's update script stops its unit, copies the new files as root and starts the
@@ -24,6 +26,7 @@ func TestInstallLeavesAnAddonItsUpdateStartedInItsUnit(t *testing.T) {
 		since    string // InactiveExitTimestampMonotonic; the install began at 1000
 		leftover bool   // a process of the addon in the install scope
 		dirty    bool   // the dry run finds an entry with another owner
+		manifest string // the catalogue's manifest the install applies (the package carries none)
 		leave    bool
 		want     string
 		wantLog  string
@@ -44,6 +47,12 @@ func TestInstallLeavesAnAddonItsUpdateStartedInItsUnit(t *testing.T) {
 			want: "[systemd] hmm restarted in its unit"},
 		{name: "a root addon", after: "active", since: "5000",
 			want: "[systemd] hmm restarted in its unit"},
+		// occulited B-196: the first version whose manifest brings runtime.watchdog_seconds - its update
+		// started the unit under the drop-in before, without NOTIFY_SOCKET, so it is started again
+		{name: "the applied manifest changed its drop-in", policy: confined, after: "active", since: "5000",
+			manifest: `{"format": 1, "id": "hmm", "name": "hmm", "runtime": {"daemon": true, "watchdog_seconds": 30}}`,
+			want:     "[systemd] hmm restarted in its unit",
+			wantLog:  `why="its drop-in changed after that start"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,6 +70,18 @@ func TestInstallLeavesAnAddonItsUpdateStartedInItsUnit(t *testing.T) {
 				rig.since["addon-hmm.service"] = tc.since
 			}
 			rig.dirty = tc.dirty
+			if tc.manifest != "" {
+				m, err := manifest.Parse([]byte(tc.manifest))
+				if err != nil {
+					t.Fatal(err)
+				}
+				rig.a.FallbackManifest = func(id string) (*manifest.Manifest, string) {
+					if id == "hmm" {
+						return m, ""
+					}
+					return nil, ""
+				}
+			}
 			if tc.leftover {
 				fakeProcess(t, rig.root, 6807, "node /usr/local/addons/hmm/bin/node-red", "/system.slice/"+testScope, 1, 1000)
 			}
@@ -108,6 +129,15 @@ func TestInstallLeavesAnAddonItsUpdateStartedInItsUnit(t *testing.T) {
 			// whole dry run just found its files right, and a root addon
 			if got, want := rig.root.FullWalkNeeded("hmm"), tc.policy != "" && !tc.leave; got != want {
 				t.Errorf("marked for the whole walk %v, want %v", got, want)
+			}
+			if tc.manifest != "" {
+				if conf := rig.root.policyDropInFile("hmm"); !strings.Contains(conf, "WatchdogSec=30s") {
+					t.Errorf("the drop-in the restart runs under:\n%s", conf)
+				}
+				// the restart comes after the drop-in's daemon-reload
+				if reload := rig.index(t, "systemctl daemon-reload"); reload < 0 || reload > start {
+					t.Errorf("want a daemon-reload before the start:\n%s", joined)
+				}
 			}
 		})
 	}

@@ -495,6 +495,20 @@ func (r Root) writePolicyDropIn(p *AddonPolicy) error {
 	return Priv.AddonPolicyFile(filepath.Join(r.join(AddonPolicyDir), p.ID+addonunit.KindDropIn), addonunit.File{DropIn: &d})
 }
 
+// policyDropInFile is the drop-in written for an addon's policy as it is on disk, "" for none.
+func (r Root) policyDropInFile(id string) string {
+	return readFile(filepath.Join(r.join(AddonPolicyDir), id+addonunit.KindDropIn))
+}
+
+// policyDropInFiles is policyDropInFile for every stored policy (occulited B-196).
+func (r Root) policyDropInFiles() map[string]string {
+	out := map[string]string{}
+	for id := range r.AddonPolicies() {
+		out[id] = r.policyDropInFile(id)
+	}
+	return out
+}
+
 // restoreDropIn puts the drop-in back to the policy it had (before), or removes it when there was
 // none (B-295: SetPolicy writes the confined one before it gives the addon its files).
 func (r Root) restoreDropIn(id string, before *AddonPolicy) {

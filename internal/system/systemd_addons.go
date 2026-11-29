@@ -264,6 +264,10 @@ func (a *SystemdAddons) Install(ctx context.Context, archive io.Reader) (*Instal
 	// when the marker says so. Which addon the archive holds is known only afterwards: every confined
 	// addon is marked now, and the marks of the addons the install did not touch are taken back below.
 	premarked := a.markFullWalk("install", a.confinedIDs()...)
+	// occulited B-196: the drop-ins the units run with now. An update script that starts its unit
+	// itself starts it with the drop-in of the version before; when the package's manifest changes
+	// it (the first one that brings runtime.watchdog_seconds), the daemon is not left running below.
+	dropInsBefore := a.Scripts.Root.policyDropInFiles()
 	scope := a.scopeName()
 	res, err := a.Scripts.Install(context.WithValue(ctx, scopeKey{}, scope), archive)
 	if err != nil {
@@ -415,6 +419,12 @@ func (a *SystemdAddons) Install(ctx context.Context, archive io.Reader) (*Instal
 			running[id] = a.addonRunning(states, id)
 			restart[id] = running[id] || ranBefore[id] || revive[id]
 			leave[id] = running[id] && a.startedByTheInstall(states["addon-"+id+".service"], installBegan, id)
+			// B-196: started under a drop-in that the manifest applied since has changed - without
+			// the watchdog's NOTIFY_SOCKET, say - so it is restarted under the new one
+			if leave[id] && a.Scripts.Root.policyDropInFile(id) != dropInsBefore[id] {
+				leave[id] = false
+				slog.Info("addons: an addon its update started in its unit is restarted there", "id", id, "why", "its drop-in changed after that start")
+			}
 		}
 	}
 	// B-92: an updated confined addon gets its directories back before anything starts it - what
