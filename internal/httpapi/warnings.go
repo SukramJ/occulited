@@ -308,12 +308,22 @@ func (a *SystemAPI) consoleResetWarning(context.Context) ([]warnings.Warning, bo
 	}
 	ids := make([]string, len(resets))
 	list := make([]map[string]any, len(resets))
+	recovery := false
 	for i, r := range resets {
 		ids[i] = fmt.Sprintf("%s@%d", r.User, r.At.Unix())
 		list[i] = map[string]any{"user": r.User, "at": r.At.UTC().Format(time.RFC3339)}
+		// openccu-lite task 519: the recovery system's reset of every administrator
+		if r.Via != "" {
+			list[i]["via"] = r.Via
+			recovery = recovery || r.Via == auth.ResetViaRecovery
+		}
 	}
 	sort.Strings(ids)
-	return []warnings.Warning{{ID: "console-reset", Variant: strings.Join(ids, ","), Severity: warnings.SeverityWarning, Href: "/system/users", Params: map[string]any{"accounts": list}}}, true
+	params := map[string]any{"accounts": list}
+	if recovery {
+		params["recovery"] = true
+	}
+	return []warnings.Warning{{ID: "console-reset", Variant: strings.Join(ids, ","), Severity: warnings.SeverityWarning, Href: "/system/users", Params: params}}, true
 }
 
 // journal-target: the journal was to be persistent or ram-sync and is in RAM, because the boot

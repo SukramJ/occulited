@@ -186,7 +186,10 @@
 <div class="ol-login">
     <form class="ol-card" onsubmit={submit}>
         <h1>{setup ? t('Welcome — set the administrator password') : t('Login')}</h1>
-        {#if setup}
+        {#if setup && auth.accessReset}
+            <!-- openccu-lite task 519: the recovery system's reset of every administrator -->
+            <p class="ol-muted" data-access-reset>{t('The administrator access was reset through the recovery system. Enter the name of an administrator account and its new password, or a new name for a new administrator.')}</p>
+        {:else if setup}
             <p class="ol-muted">{t('This system has no users yet. Choose the name and password of the first administrator.')}</p>
         {/if}
         {#if formShown}

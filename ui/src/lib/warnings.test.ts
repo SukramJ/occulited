@@ -72,6 +72,13 @@ describe('the Status page warnings (task 81)', () => {
         expect(warningLink(w('console-reset', 'admin@1700000000', {}, '/system/users'), t)).toEqual({href: '/system/users', label: 'Users'});
     });
 
+    it('says that the recovery system reset the administrators (openccu-lite task 519)', () => {
+        const text = warningText(w('console-reset', 'admin@1700000000', {recovery: true, accounts: [{user: 'admin', at: '2026-11-29T12:00:00Z', via: 'recovery'}]}), words);
+        expect(text).toContain('Administrator access reset through the recovery system: admin (at 2026-11-29T12:00:00Z).');
+        expect(text).toContain('API tokens with administrator rights');
+        expect(text).not.toContain('one-time password');
+    });
+
     it('names the host and the missing authority of a strict TLS failure (openccu-lite task 231)', () => {
         const plain = warningText(w('trust-ca', 'api.github.com', {hosts: ['api.github.com'], issuer: 'CN=DigiCert Global Root G2', store: 'occulited', candidate: false}), words);
         expect(plain).toBe('api.github.com: the server presents a certificate from CN=DigiCert Global Root G2, which the occulited trust store does not hold. The call fails until the authority is added.');

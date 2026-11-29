@@ -82,6 +82,7 @@ func ConsoleResetAuth(dir, name string, now time.Time) (password string, removed
 	removed = len(u.WebAuthn)
 	at := now.UTC()
 	u.Hash, u.MustChangePW, u.WebAuthn, u.ConsoleReset = h, true, nil, &at
+	u.ResetVia, u.RecoveryReset = "", false
 	if err := s.save(); err != nil {
 		return "", 0, err
 	}
@@ -97,6 +98,9 @@ func ConsoleResetAuth(dir, name string, now time.Time) (password string, removed
 type ConsoleReset struct {
 	User string    `json:"user"`
 	At   time.Time `json:"at"`
+	// Via is "" for the console's reset-auth, "recovery" for the recovery system's reset of
+	// every administrator (openccu-lite task 519)
+	Via string `json:"via,omitempty"`
 }
 
 // ConsoleResets lists the console resets after since, oldest first.
@@ -107,7 +111,7 @@ func (s *Store) ConsoleResets(since time.Time) []ConsoleReset {
 	var out []ConsoleReset
 	for _, u := range s.users {
 		if u.ConsoleReset != nil && u.ConsoleReset.After(since) {
-			out = append(out, ConsoleReset{User: u.Name, At: *u.ConsoleReset})
+			out = append(out, ConsoleReset{User: u.Name, At: *u.ConsoleReset, Via: u.ResetVia})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

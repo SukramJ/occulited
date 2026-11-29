@@ -366,6 +366,24 @@ passkeys removed, a new one-time password printed (to be changed at the next log
 `users.json`, and the Status page shows the notice `console-reset` for a week. Both take
 `--state-dir DIR` (default `/usr/local/etc/occulite`).
 
+**The recovery system's reset** (openccu-lite task 519): its *Reset Admin Passwords* action (a POST
+with the recovery's CSRF check and run lock) creates `/usr/local/.doAdminPasswordReset` and
+reboots. occulited's unit runs `occulited admin recovery-reset` as root before every start
+(`ExecStartPre=-+`); without the flag it does nothing. With it - a regular file of at most 4 KiB;
+a link, a directory, a fifo or a bigger file is only removed and logged - the flag is removed
+first (so it is used once), then **every administrator** goes back to the first-run state: no
+password, no passkeys, its stored sessions ended, `console_reset` with `reset_via: "recovery"` and
+`recovery_reset: true` in `users.json`; **the API tokens with Full access or `auth:admin`** are
+revoked (the others stay); **root's console password** in `/etc/config/shadow` is cleared (as
+upstream does: the console lets root in without one, sshd refuses an empty password, keys stay).
+Accounts at other levels and the identity provider's login are not touched. The welcome page then
+asks for an administrator's new password (`setup_required` and `access_reset` in
+`GET /api/auth/v1/state`): the name of a reset administrator sets its password, a new name makes a
+new administrator; the other reset administrators sign in once an administrator has set theirs.
+One Warn line `auth: administrator access reset through the recovery system` in the journal
+(`admins`, `passkeys_removed`, `tokens_revoked`, `root_password_cleared`), and the Status page's
+notice `console-reset` with `recovery: true` for a week.
+
 Redirect URI to register at the provider: `http(s)://<host>/api/auth/v1/oidc/callback` — the
 scheme follows how the browser reached the system (lighttpd forwards it), so register both if you
 use both.

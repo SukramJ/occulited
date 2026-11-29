@@ -1101,3 +1101,25 @@ func TestBackupUserfsSize(t *testing.T) {
 		t.Fatalf("params %+v", p)
 	}
 }
+
+// occulited task 14 / openccu-lite task 519: the console-reset notice, and its recovery form.
+func TestConsoleResetWarning(t *testing.T) {
+	at := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	var resets []auth.ConsoleReset
+	a := &SystemAPI{ConsoleResets: func(time.Time) []auth.ConsoleReset { return resets }}
+	if ws, ok := a.consoleResetWarning(context.Background()); !ok || len(ws) != 0 {
+		t.Fatalf("none: %v", ws)
+	}
+	resets = []auth.ConsoleReset{{User: "admin", At: at}}
+	ws, _ := a.consoleResetWarning(context.Background())
+	if len(ws) != 1 || ws[0].Params["recovery"] != nil {
+		t.Fatalf("console: %+v", ws)
+	}
+	resets = []auth.ConsoleReset{{User: "admin", At: at, Via: auth.ResetViaRecovery}, {User: "zweit", At: at, Via: auth.ResetViaRecovery}}
+	ws, _ = a.consoleResetWarning(context.Background())
+	list, _ := ws[0].Params["accounts"].([]map[string]any)
+	if len(ws) != 1 || ws[0].Params["recovery"] != true || len(list) != 2 || list[0]["via"] != "recovery" {
+		t.Fatalf("recovery: %+v", ws)
+	}
+}
+

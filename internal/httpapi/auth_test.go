@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hobbyquaker/occulited/internal/auth"
 	"github.com/hobbyquaker/occulited/internal/config"
@@ -1057,5 +1058,42 @@ func TestStatePeek(t *testing.T) {
 	}
 	if _, out, _ := do(t, srv, "GET", "/api/auth/v1/state?peek=1", "", map[string]string{"Authorization": "Bearer " + sid}); out["authenticated"] != false {
 		t.Errorf("peek after the logout: %v", out)
+	}
+}
+
+// openccu-lite task 519: after the recovery's reset the state says access_reset, the setup sets a
+// reset administrator's password and logs in, and is refused again afterwards.
+func TestAuthStateAfterRecoveryReset(t *testing.T) {
+	dir := t.TempDir()
+	store, err := auth.Open(dir, auth.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = store.Setup("admin", "secret123")
+	if _, _, _, err := auth.RecoveryResetAuth(dir, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	a := &AuthAPI{Store: store}
+	a.Register(mux)
+	srv := httptest.NewServer(a.Middleware(mux))
+	t.Cleanup(srv.Close)
+	st, out, _ := do(t, srv, "GET", "/api/auth/v1/state", "", nil)
+	if st != 200 || out["setup_required"] != true || out["access_reset"] != true {
+		t.Fatalf("state: %d %v", st, out)
+	}
+	if st, _, _ := do(t, srv, "POST", "/api/auth/v1/login", `{"username":"admin","password":"secret123"}`, nil); st != 401 {
+		t.Fatalf("old password: %d", st)
+	}
+	st, out, _ = do(t, srv, "POST", "/api/auth/v1/setup", `{"username":"admin","password":"newsecret1"}`, nil)
+	if st != 200 || out["role"] != "admin" {
+		t.Fatalf("setup: %d %v", st, out)
+	}
+	_, out, _ = do(t, srv, "GET", "/api/auth/v1/state", "", nil)
+	if out["setup_required"] != false || out["access_reset"] != nil {
+		t.Fatalf("state after: %v", out)
+	}
+	if st, _, _ := do(t, srv, "POST", "/api/auth/v1/setup", `{"username":"admin","password":"other1234"}`, nil); st != 409 {
+		t.Fatalf("second setup: %d", st)
 	}
 }

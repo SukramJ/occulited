@@ -810,6 +810,12 @@ func (a *AuthAPI) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"setup_required": a.Store.SetupRequired(), "authenticated": false}
+	// openccu-lite task 519: the setup is the recovery's reset of the administrators - the
+	// welcome page says so and sets a reset administrator's password (no names: the page is
+	// public)
+	if pending, _ := a.Store.AccessReset(); pending {
+		out["access_reset"] = true
+	}
 	// occulited task 151: ?peek=1 asks without touching - the session's idle timer is not
 	// refreshed, no cookie is set and no ticket is spent. For a program that asks whether a
 	// user's session still stands (an addon holding a terminal open for it) and must not keep it

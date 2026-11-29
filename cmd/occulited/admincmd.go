@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -36,7 +37,13 @@ var (
 	}
 )
 
-const adminUsage = "usage: occulited admin list | reset-auth <user>   [--state-dir DIR]"
+const adminUsage = "usage: occulited admin list | reset-auth <user> | recovery-reset   [--state-dir DIR]"
+
+// adminRecoveryFlag and adminShadow are recovery-reset's files; the tests replace them.
+var (
+	adminRecoveryFlag = auth.RecoveryResetFlag
+	adminShadow       = "/usr/local/etc/config/shadow"
+)
 
 func adminRun(args []string, stdout, stderr io.Writer, now time.Time) error {
 	fs := flag.NewFlagSet("admin", flag.ContinueOnError)
@@ -60,11 +67,15 @@ func adminRun(args []string, stdout, stderr io.Writer, now time.Time) error {
 	switch {
 	case len(words) == 1 && words[0] == "list":
 	case len(words) == 2 && words[0] == "reset-auth":
+	case len(words) == 1 && words[0] == "recovery-reset":
 	default:
 		return errors.New(adminUsage)
 	}
 	if !adminIsRoot() {
 		return errors.New("only root may do this: run it as root on the system (ssh, or keyboard and display)")
+	}
+	if words[0] == "recovery-reset" {
+		return adminRecoveryReset(*stateDir, stderr, now)
 	}
 	if words[0] == "list" {
 		accounts, err := auth.ConsoleAccounts(*stateDir)
@@ -109,4 +120,80 @@ func adminRun(args []string, stdout, stderr io.Writer, now time.Time) error {
 		return fmt.Errorf("the password is set, but the account's stored sessions could not be ended: %w", err)
 	}
 	return nil
+}
+
+// adminRecoveryReset is the recovery system's reset of the administrators' access (openccu-lite
+// task 519, auth.RecoveryReset): occulited's unit runs it as root before the daemon starts, at
+// every start; without the recovery's flag it does nothing. With it: every administrator back to
+// the first-run state, the account-managing tokens revoked, root's console password cleared (as
+// upstream's resetAdminPasswords does: an empty password lets the console in, sshd refuses it,
+// keys stay). One warning in the journal says what was done; the Status page says it for a week.
+func adminRecoveryReset(stateDir string, stderr io.Writer, now time.Time) error {
+	res, err := auth.RecoveryReset(adminRecoveryFlag, stateDir, now)
+	log := slog.New(adminJournal())
+	if res.Refused != "" {
+		log.LogAttrs(context.Background(), slog.LevelWarn, "auth: the recovery's reset flag was not usable and is removed - nothing was reset",
+			slog.String("flag", adminRecoveryFlag), slog.String("why", res.Refused))
+		fmt.Fprintf(stderr, "%s: %s - removed, nothing reset\n", adminRecoveryFlag, res.Refused)
+	}
+	if !res.Flag {
+		return err
+	}
+	rootCleared, rerr := clearRootPassword(adminShadow)
+	attrs := []slog.Attr{slog.String("admins", strings.Join(res.Admins, ",")), slog.Int("passkeys_removed", res.Passkeys),
+		slog.String("tokens_revoked", strings.Join(res.Tokens, ",")), slog.Bool("root_password_cleared", rootCleared), slog.String("by", "the recovery system")}
+	if err != nil {
+		attrs = append(attrs, slog.String("err", err.Error()))
+	}
+	if rerr != nil {
+		attrs = append(attrs, slog.String("root_password_err", rerr.Error()))
+	}
+	log.LogAttrs(context.Background(), slog.LevelWarn, "auth: administrator access reset through the recovery system - the welcome page asks for a new administrator password", attrs...)
+	fmt.Fprintf(stderr, "administrator access reset through the recovery: %d account(s) (%s), %d passkey(s), %d token(s) revoked, root password cleared: %v\n",
+		len(res.Admins), strings.Join(res.Admins, ", "), res.Passkeys, len(res.Tokens), rootCleared)
+	if err != nil {
+		return err
+	}
+	return rerr
+}
+
+// clearRootPassword empties the password field of shadow's root line, keeping every other line
+// and field, the file's mode and owner. True when a password was there.
+func clearRootPassword(path string) (bool, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	lines := strings.Split(string(b), "\n")
+	had, found := false, false
+	for i, l := range lines {
+		f := strings.Split(l, ":")
+		if f[0] != "root" || len(f) < 2 {
+			continue
+		}
+		found = true
+		had = had || f[1] != ""
+		f[1] = ""
+		lines[i] = strings.Join(f, ":")
+	}
+	if !found {
+		return false, errors.New("no root entry in " + path)
+	}
+	if !had {
+		return false, nil
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return false, err
+	}
+	if err := (priv.Local{}).WriteFile(path, []byte(strings.Join(lines, "\n")), st.Mode().Perm()); err != nil {
+		return false, err
+	}
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		_ = os.Lchown(path, int(sys.Uid), int(sys.Gid))
+	}
+	return true, nil
 }

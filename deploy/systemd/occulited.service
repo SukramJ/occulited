@@ -54,6 +54,11 @@ RuntimeDirectoryPreserve=yes
 # these hooks keep as root around every run, outside the sandbox ("+") and never in the way of a
 # start ("-"). The script needs nothing of this daemon, its helper or the userfs.
 ExecStartPre=-+/usr/libexec/occulited/unit-state start
+# The recovery system's "Reset Admin Passwords" left its flag on the userfs:
+# every administrator back to the first-run state, the account-managing tokens revoked, root's
+# console password cleared, before the daemon reads users.json. As root ("+": the flag and shadow
+# are root's), at every start, a file test without the flag; never in the way of a start ("-").
+ExecStartPre=-+/usr/bin/occulited admin recovery-reset
 ExecStart=/usr/bin/occulited --config /usr/local/etc/occulite/occulited.json --session-dir /run/occulite/sessions
 ExecStartPost=-+/usr/libexec/occulited/unit-state up
 ExecStopPost=-+/usr/libexec/occulited/unit-state stop

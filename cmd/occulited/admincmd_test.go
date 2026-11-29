@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -108,3 +110,79 @@ func TestAdminCmd(t *testing.T) {
 		t.Errorf("resets: %v", r)
 	}
 }
+
+// openccu-lite task 519: `occulited admin recovery-reset`, which occulited's unit runs as root at
+// every start - nothing without the flag; with it the administrators reset, root's console
+// password cleared (the rest of shadow kept), one journal line; an unusable flag only removed.
+func TestAdminRecoveryReset(t *testing.T) {
+	dir := t.TempDir()
+	var journal []slog.Record
+	oldRoot, oldJournal, oldFlag, oldShadow := adminIsRoot, adminJournal, adminRecoveryFlag, adminShadow
+	adminIsRoot = func() bool { return true }
+	adminJournal = func() slog.Handler { return recordHandler{&journal} }
+	adminRecoveryFlag = filepath.Join(dir, ".doAdminPasswordReset")
+	adminShadow = filepath.Join(dir, "shadow")
+	t.Cleanup(func() {
+		adminIsRoot, adminJournal, adminRecoveryFlag, adminShadow = oldRoot, oldJournal, oldFlag, oldShadow
+	})
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	run := func() (string, error) {
+		var out, errOut bytes.Buffer
+		err := adminRun([]string{"recovery-reset", "--state-dir", dir}, &out, &errOut, now)
+		return errOut.String(), err
+	}
+	shadow := "root:$6$abcdefgh$xyz:20000:0:99999:7:::\nsshd:*:20000:0:99999:7:::\n"
+	_ = os.WriteFile(adminShadow, []byte(shadow), 0o640)
+	if err := auth.ConsoleSetPassword(dir, "admin", "secret123"); err != nil {
+		t.Fatal(err)
+	}
+	// no flag: silent, nothing changed
+	if out, err := run(); err != nil || out != "" || len(journal) != 0 {
+		t.Fatalf("without the flag: %v %q %v", err, out, journal)
+	}
+	// unusable: removed, said, nothing reset
+	_ = os.Symlink(adminShadow, adminRecoveryFlag)
+	if out, err := run(); err != nil || !strings.Contains(out, "nothing reset") || len(journal) != 1 {
+		t.Fatalf("a link: %v %q %v", err, out, journal)
+	}
+	if b, _ := os.ReadFile(adminShadow); string(b) != shadow {
+		t.Fatalf("shadow changed by an unusable flag: %q", b)
+	}
+	journal = nil
+	// the recovery's flag
+	_ = os.WriteFile(adminRecoveryFlag, nil, 0o644)
+	out, err := run()
+	if err != nil || !strings.Contains(out, "1 account(s) (admin)") || !strings.Contains(out, "root password cleared: true") {
+		t.Fatalf("reset: %v %q", err, out)
+	}
+	if b, _ := os.ReadFile(adminShadow); string(b) != "root::20000:0:99999:7:::\nsshd:*:20000:0:99999:7:::\n" {
+		t.Errorf("shadow: %q", b)
+	}
+	if st, _ := os.Stat(adminShadow); st.Mode().Perm() != 0o640 {
+		t.Errorf("shadow mode %v", st.Mode())
+	}
+	if len(journal) != 1 || journal[0].Level != slog.LevelWarn || !strings.Contains(journal[0].Message, "through the recovery system") {
+		t.Fatalf("journal: %v", journal)
+	}
+	s, _ := auth.Open(dir, auth.Options{})
+	if !s.SetupRequired() {
+		t.Error("no setup after the reset")
+	}
+	// consumed: the next start does nothing
+	journal = nil
+	if out, err := run(); err != nil || out != "" || len(journal) != 0 {
+		t.Errorf("second start: %v %q %v", err, out, journal)
+	}
+	// clearRootPassword: an empty one stays as it is, no root line is an error
+	if had, err := clearRootPassword(adminShadow); had || err != nil {
+		t.Errorf("already empty: %v %v", had, err)
+	}
+	_ = os.WriteFile(adminShadow, []byte("sshd:*:1:::::\n"), 0o640)
+	if _, err := clearRootPassword(adminShadow); err == nil {
+		t.Error("no root line accepted")
+	}
+	if had, err := clearRootPassword(filepath.Join(dir, "none")); had || err != nil {
+		t.Errorf("no file: %v %v", had, err)
+	}
+}
+

@@ -896,6 +896,12 @@
               }
             ]
           },
+          "recovery_reset": {
+            "type": "boolean"
+          },
+          "reset_via": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
@@ -19732,53 +19738,9 @@
                     },
                     {
                       "properties": {
-                        "account_id": {
-                          "type": "string"
-                        },
-                        "auth_off": {
+                        "access_reset": {
                           "type": "boolean"
                         },
-                        "authenticated": {
-                          "type": "boolean"
-                        },
-                        "legacy_sid": {
-                          "type": "string"
-                        },
-                        "level": {
-                          "type": "string"
-                        },
-                        "must_change_password": {
-                          "type": "boolean"
-                        },
-                        "role": {
-                          "type": "string"
-                        },
-                        "setup_required": {
-                          "type": "boolean"
-                        },
-                        "sid": {
-                          "type": "string"
-                        },
-                        "user": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "account_id",
-                        "auth_off",
-                        "authenticated",
-                        "legacy_sid",
-                        "level",
-                        "must_change_password",
-                        "role",
-                        "setup_required",
-                        "sid",
-                        "user"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
                         "account_id": {
                           "type": "string"
                         },
@@ -19828,6 +19790,53 @@
                       "required": [
                         "authenticated",
                         "setup_required"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "account_id": {
+                          "type": "string"
+                        },
+                        "auth_off": {
+                          "type": "boolean"
+                        },
+                        "authenticated": {
+                          "type": "boolean"
+                        },
+                        "legacy_sid": {
+                          "type": "string"
+                        },
+                        "level": {
+                          "type": "string"
+                        },
+                        "must_change_password": {
+                          "type": "boolean"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "setup_required": {
+                          "type": "boolean"
+                        },
+                        "sid": {
+                          "type": "string"
+                        },
+                        "user": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "account_id",
+                        "auth_off",
+                        "authenticated",
+                        "legacy_sid",
+                        "level",
+                        "must_change_password",
+                        "role",
+                        "setup_required",
+                        "sid",
+                        "user"
                       ],
                       "type": "object"
                     }

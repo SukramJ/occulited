@@ -136,6 +136,12 @@ type User struct {
 	// ConsoleReset is when `occulited admin reset-auth` last reset the account's access on the
 	// console (occulited task 14, consolereset.go): the Status page shows it for a while.
 	ConsoleReset *time.Time `json:"console_reset,omitempty"`
+	// ResetVia is how ConsoleReset was done: "" the console, ResetViaRecovery the recovery
+	// system's action (openccu-lite task 519, recoveryreset.go).
+	ResetVia string `json:"reset_via,omitempty"`
+	// RecoveryReset is set while an administrator reset through the recovery has no new password
+	// yet: the welcome page sets it (Setup), or an administrator does (SetPassword).
+	RecoveryReset bool `json:"recovery_reset,omitempty"`
 }
 
 // assignIDs gives every account without a stable id one, unique among the accounts. The id is
@@ -1029,19 +1035,24 @@ func verifyPassword(hash, pw string) bool {
 
 // --- users ---
 
-// SetupRequired is true while no user exists.
+// SetupRequired is true while no user exists, or while the recovery's reset of the
+// administrators waits for a new password (openccu-lite task 519).
 func (s *Store) SetupRequired() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_ = s.reload()
-	return len(s.users) == 0
+	return len(s.users) == 0 || s.accessResetPending()
 }
 
-// Setup creates the first administrator; refused once any user exists.
+// Setup creates the first administrator; refused once any user exists - except after the
+// recovery's reset, where it sets the password of a reset administrator or creates a new one.
 func (s *Store) Setup(name, pw string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_ = s.reload()
+	if len(s.users) > 0 && s.accessResetPending() {
+		return s.setupAfterReset(name, pw)
+	}
 	if len(s.users) > 0 {
 		return ErrSetupDone
 	}
@@ -1197,7 +1208,7 @@ func (s *Store) SetPassword(name, newPW string, current *string, keepSession str
 		return err
 	}
 	u.Hash = h
-	u.MustChangePW = false
+	u.MustChangePW, u.RecoveryReset = false, false
 	if s.dropSessionsOf(name, keepSession) > 0 {
 		s.saveSessions(true)
 	}

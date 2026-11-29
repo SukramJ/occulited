@@ -10,6 +10,8 @@ import {addonUrl} from './addonurl';
 export interface AuthState {
     loaded: boolean;
     setupRequired: boolean;
+    // openccu-lite task 519: the setup is the recovery's reset of the administrators
+    accessReset: boolean;
     authenticated: boolean;
     user: string;
     role: 'admin' | 'user' | '';
@@ -27,7 +29,7 @@ export interface AuthState {
     public: boolean;
 }
 
-export const auth = $state<AuthState>({loaded: false, setupRequired: false, authenticated: false, user: '', role: '', level: '', accountId: '', sid: '', legacySid: '', mustChangePassword: false, authOff: false, public: false});
+export const auth = $state<AuthState>({loaded: false, setupRequired: false, accessReset: false, authenticated: false, user: '', role: '', level: '', accountId: '', sid: '', legacySid: '', mustChangePassword: false, authOff: false, public: false});
 
 function remember(sid: string) {
     auth.sid = sid;
@@ -50,8 +52,9 @@ export function isTokenSession(): boolean {
 
 export async function refresh(): Promise<void> {
     try {
-        const s = await api.get<{setup_required: boolean; authenticated: boolean; user?: string; role?: 'admin' | 'user'; level?: AuthState['level']; account_id?: string; must_change_password?: boolean; sid?: string; legacy_sid?: string; auth_off?: boolean; public?: boolean}>('/api/auth/v1/state');
+        const s = await api.get<{setup_required: boolean; access_reset?: boolean; authenticated: boolean; user?: string; role?: 'admin' | 'user'; level?: AuthState['level']; account_id?: string; must_change_password?: boolean; sid?: string; legacy_sid?: string; auth_off?: boolean; public?: boolean}>('/api/auth/v1/state');
         auth.setupRequired = s.setup_required;
+        auth.accessReset = s.access_reset === true;
         auth.authenticated = s.authenticated;
         auth.user = s.user ?? '';
         auth.role = s.role ?? '';
@@ -89,6 +92,7 @@ export function finishLogin(r: LoginAnswer, setup = false): void {
     auth.legacySid = '';
     auth.authenticated = true;
     auth.setupRequired = false;
+    auth.accessReset = false;
     auth.user = r.user;
     auth.role = r.role;
     auth.level = r.level ?? (r.role === 'admin' ? 'administer' : 'operate');
