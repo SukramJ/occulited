@@ -33,7 +33,7 @@
     // task 296: backup_key / system_key - which side has a BidCos security key of its own; key_index the backup's
     interface Check { ok: boolean; output: string; backup_version?: string; running_version?: string; needs_key: boolean; has_rega: boolean; backup_key?: boolean; system_key?: boolean; key_index?: number }
     interface RestoreModule { hardware: string; serial: string; sgtin?: string; version?: string }
-    interface RestoreTarget { paired: Record<string, {devices: number; known: boolean; error?: string}>; devices: number; unknown?: string[]; user_key: boolean; importable: boolean; hmip_module?: RestoreModule; bidcos_module?: RestoreModule }
+    interface RestoreTarget { paired: Record<string, {devices: number; known: boolean; error?: string}>; devices: number; unknown?: string[]; user_key: boolean; importable: boolean; not_running?: string[]; down_reason?: string; hmip_module?: RestoreModule; bidcos_module?: RestoreModule }
     // task 275: module_changed - the backup's HmIP identity belongs to another module than this system's;
     // task 278: non_default_key - the backup's BidCos key store is not the factory key and comes along
     // openccu-lite B-289: hmip_firmware - the move onto this system's module is refused (its firmware cannot take the key)
@@ -225,6 +225,13 @@
     // occulited task 142: one line per group - what it is in this backup, for the checkbox and the question
     const addonNames = (g: ImportGroup, here: boolean) => (g.addons ?? []).filter((a) => !!a.here === here).map((a) => a.name + (a.program ? '' : ' (' + t('settings only') + ')')).join(', ');
     const sourcesText = (src: string[]) => src.map((x) => (x === 'local networks' ? t('the local networks') : x === '0/0' ? t('every address (0/0)') : x)).join(', ');
+    // occulited B-199: why hmipserver is down, when the import counted its interfaces from the files
+    function downReason(code?: string): string {
+        if (code === 'no-module') return t('no HmIP radio module');
+        if (code === 'adapter-exchange-rejected') return t('the key server refused the radio module');
+        return t('not started in this radio setup');
+    }
+
     function groupLine(g: ImportGroup): string {
         switch (g.id) {
             case 'addons': return t('The addons with their settings: {names}', {names: addonNames(g, false) || addonNames(g, true)});
@@ -629,6 +636,10 @@
                         </div>
                     {:else}
                         <p class="ol-muted" data-devices-target="free">{t('This system has no paired devices: the import can take over the backup\'s.')}</p>
+                    {/if}
+                    {#if tg.not_running?.length}
+                        <!-- occulited B-199: hmipserver down for a known reason - its files were the answer -->
+                        <p class="ol-muted" data-devices-target="not-running">{t('{list} is not running here ({why}), so its devices were counted from its files.', {list: tg.not_running.join(', '), why: downReason(tg.down_reason)})}</p>
                     {/if}
                     <!-- openccu-lite task 275: the backup's HmIP identity belongs to another module - hmipserver
                          moves it onto this one at the start after the import (the adapter exchange); the user is

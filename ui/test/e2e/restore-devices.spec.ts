@@ -204,3 +204,18 @@ test('a module below firmware 2.8.0: the import and the restore are refused, wit
     await expect(n).toContainText('Das HmIP-Netz dieser Sicherung kann nicht auf das Modul 3014F711A000040000000A01 wechseln');
     await expect(n).toContainText('Seite Updates, Funk-Firmware');
 });
+
+// occulited B-199: HmIP-RF on Automatic without a module - hmipserver is refused for good, so its
+// interfaces were counted from the files; the import is open and the panel says why
+test('an interface counted from its files while hmipserver is down: said in one line, the import enabled', async ({page}) => {
+    const target = {...FREE, paired: {'BidCos-RF': {devices: 0, known: true}, 'HmIP-RF': {devices: 0, known: true, error: 'counted from the device files; the interface is not running'}, VirtualDevices: {devices: 0, known: true, error: 'counted from the device files; the interface is not running'}}, not_running: ['HmIP-RF', 'VirtualDevices'], down_reason: 'no-module', hmip_module: undefined};
+    await page.route('**/api/system/v1/restore/check', (r) => r.fulfill({json: {file: 'restore-ccu.sbk', check: CHECK, encryption: {encrypted: false}, backup: report('ccu', BACKUP), system: THIS}}));
+    await page.route('**/api/system/v1/restore/devices?**', (r) => r.fulfill({json: {backup: BACKUP, target, module_changed: false, non_default_key: false}}));
+    await page.goto('/system/backup');
+    await upload(page);
+    const block = page.locator('[data-restore="devices"]');
+    await expect(block.locator('[data-devices-target="free"]')).toContainText('This system has no paired devices');
+    await expect(block.locator('[data-devices-target="not-running"]')).toHaveText('HmIP-RF, VirtualDevices is not running here (no HmIP radio module), so its devices were counted from its files.');
+    await expect(block.locator('[data-devices-target="unknown"]')).toHaveCount(0);
+    await expect(block.locator('[data-action="import-devices"]')).toBeEnabled();
+});

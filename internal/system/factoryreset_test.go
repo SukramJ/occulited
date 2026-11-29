@@ -162,3 +162,34 @@ func TestPairedFromFiles(t *testing.T) {
 		t.Errorf("counts: %v", got)
 	}
 }
+
+// occulited B-199: the heating group store is hmipserver's 0640 file - read through the helper
+// when the daemon may not open it; without a helper it is not known, never "none"
+func TestHeatingGroupsFromFile(t *testing.T) {
+	root := t.TempDir()
+	r := Root(root)
+	if n, ok := r.HeatingGroupsFromFile(); n != 0 || !ok {
+		t.Fatalf("no store: %d %v", n, ok)
+	}
+	p := filepath.Join(root, HeatingGroupsFile)
+	_ = os.MkdirAll(filepath.Dir(p), 0o755)
+	_ = os.WriteFile(p, []byte(`{"groups":[{"id":"a"},{"id":"b"}]}`), 0o640)
+	if n, ok := r.HeatingGroupsFromFile(); n != 2 || !ok {
+		t.Errorf("two groups: %d %v", n, ok)
+	}
+	if os.Getuid() == 0 {
+		t.Skip("root reads a closed file")
+	}
+	_ = os.Chmod(p, 0o000)
+	t.Cleanup(func() { _ = os.Chmod(p, 0o640) })
+	old := Priv
+	t.Cleanup(func() { Priv = old })
+	Priv = nil
+	if _, ok := r.HeatingGroupsFromFile(); ok {
+		t.Error("a store the daemon cannot read, without the helper, read as known")
+	}
+	Priv = rootReader{}
+	if n, ok := r.HeatingGroupsFromFile(); n != 2 || !ok {
+		t.Errorf("through the helper: %d %v", n, ok)
+	}
+}

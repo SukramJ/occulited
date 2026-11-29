@@ -9185,6 +9185,9 @@
           "devices": {
             "type": "integer"
           },
+          "down_reason": {
+            "type": "string"
+          },
           "hmip_module": {
             "anyOf": [
               {
@@ -9197,6 +9200,15 @@
           },
           "importable": {
             "type": "boolean"
+          },
+          "not_running": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "paired": {
             "additionalProperties": {

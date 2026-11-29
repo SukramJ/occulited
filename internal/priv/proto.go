@@ -731,6 +731,10 @@ func DefaultPolicy(root, stateDir string) Policy {
 			// task 89: the Wi-Fi networks (root 0600, hashed PSKs and SAE passwords); the page lists
 			// the SSIDs, a change keeps the other networks' keys, and no key leaves occulited
 			"/etc/config/wpa_supplicant.conf", "/usr/local/etc/config/wpa_supplicant.conf",
+			// occulited B-199: hmipserver's heating group store (0640 hmipserver), the
+			// VirtualDevices interface's devices, counted for the backup import while hmipserver
+			// is down
+			"/etc/config/groups.gson", "/usr/local/etc/config/groups.gson",
 		},
 		// openccu-lite B-253: hmipserver's data directory is 0700 with 0600 files. The daemon
 		// lists its names (which devices, which modules) and reads the module's three identity

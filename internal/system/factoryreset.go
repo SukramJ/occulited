@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"time"
@@ -113,6 +114,34 @@ func (r Root) PairedFromFiles() map[string]int {
 	count("HmIP-RF", crRFDDataDir, func(id string) bool { return sgtinRe.MatchString(strings.ToUpper(id)) })
 	count("BidCos-Wired", "/etc/config/hs485d", func(string) bool { return true })
 	return out
+}
+
+// HeatingGroupsFile is hmipserver's heating group store (HMServer.conf's groupStorageFilePath):
+// the devices of the VirtualDevices interface.
+const HeatingGroupsFile = "/etc/config/groups.gson"
+
+// HeatingGroupsFromFile counts the heating groups in hmipserver's store, the VirtualDevices
+// interface's devices when hmipserver does not run (occulited B-199). A missing or empty store is
+// none (the prep step writes `{"groups":[]}` before the first start); one that cannot be read or
+// parsed is not known.
+//
+// The store is hmipserver's 0640 file, so it is read through the privilege helper (its ReadPaths)
+// when the daemon may not open it.
+func (r Root) HeatingGroupsFromFile() (n int, known bool) {
+	b, exists, err := readFileErr(r.join(HeatingGroupsFile))
+	if err != nil {
+		return 0, false
+	}
+	if !exists || len(strings.TrimSpace(b)) == 0 {
+		return 0, true
+	}
+	var store struct {
+		Groups []json.RawMessage `json:"groups"`
+	}
+	if err := json.Unmarshal([]byte(b), &store); err != nil {
+		return 0, false
+	}
+	return len(store.Groups), true
 }
 
 // ownEntry is a device the CCU lists for itself: rfd's central "BidCoS-RF" and the virtual

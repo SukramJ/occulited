@@ -64,6 +64,11 @@ type restoreTarget struct {
 	UserKey bool     `json:"user_key"`
 	// Importable: no device paired here and every interface answered
 	Importable bool `json:"importable"`
+	// NotRunning names the interfaces that did not answer because hmipserver is down for a known
+	// reason, and were counted from their files instead (occulited B-199); DownReason is that
+	// reason: the fatal marker's code (no-module, adapter-exchange-rejected) or not-planned
+	NotRunning []string `json:"not_running,omitempty"`
+	DownReason string   `json:"down_reason,omitempty"`
 	// HmIPModule and BidCosModule are the plan's modules (task 275): what the imported identity
 	// lands on; nil without one
 	HmIPModule   *restoreModule `json:"hmip_module,omitempty"`
@@ -124,6 +129,35 @@ func (a *SystemAPI) restoreTargetState(ctx context.Context) restoreTarget {
 		t.Paired[name] = system.PairedDevices{Devices: n, Known: true, Error: "counted from the device files; the interface is not running"}
 		t.Devices += n
 	}
+	// occulited B-199: hmipserver down for a known reason never answers as HmIP-RF or
+	// VirtualDevices, and no moment changes that - with HmIP-RF on Automatic and no module the
+	// prep step refuses HMIPServer.jar for good. Its files are the answer then: HmIP-RF's devices
+	// were counted from crRFD above (none, or it would be known by now), VirtualDevices' are the
+	// heating group store's. A server that is merely starting has no marker and stays unknown, and
+	// so does a store that cannot be read.
+	if reason := a.hmipServerDown(); reason != "" && len(t.Unknown) > 0 {
+		for _, name := range slices.Clone(t.Unknown) {
+			var n int
+			switch name {
+			case "HmIP-RF":
+			case "VirtualDevices":
+				var ok bool
+				if n, ok = a.Root.HeatingGroupsFromFile(); !ok {
+					continue
+				}
+			default:
+				continue
+			}
+			t.Unknown = slices.DeleteFunc(t.Unknown, func(u string) bool { return u == name })
+			t.Paired[name] = system.PairedDevices{Devices: n, Known: true, Error: "counted from the device files; the interface is not running"}
+			t.Devices += n
+			t.NotRunning = append(t.NotRunning, name)
+		}
+		if len(t.NotRunning) > 0 {
+			slices.Sort(t.NotRunning)
+			t.DownReason = reason
+		}
+	}
 	if set, known, err := a.Root.SecurityKeyState(ctx); known && err == nil {
 		t.UserKey = set
 	} else if !known {
@@ -134,6 +168,23 @@ func (a *SystemAPI) restoreTargetState(ctx context.Context) restoreTarget {
 	}
 	t.Importable = t.Devices == 0 && len(t.Unknown) == 0
 	return t
+}
+
+// hmipServerDown names why hmipserver is not running when the radio stack decided so (occulited
+// B-199): the fatal marker's code (the prep step's no-module, a rejected adapter exchange), or
+// not-planned when the plan does not run it and says why. "" when it should be running - starting,
+// or down for a reason nobody wrote down.
+func (a *SystemAPI) hmipServerDown() string {
+	if f := radio.ReadHmIPFatal(string(a.Root)); f != nil {
+		if f.Code != "" {
+			return f.Code
+		}
+		return "fatal"
+	}
+	if p, ok := a.importPlan(); ok && !p.HmIPServer.Run && p.HmIPServer.Reason != "" {
+		return "not-planned"
+	}
+	return ""
 }
 
 // restoreDevicesView: ?file=<the checked upload> → {backup, target}.

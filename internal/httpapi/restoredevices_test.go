@@ -412,3 +412,95 @@ func TestRestoreHmIPFirmwareRefused(t *testing.T) {
 		t.Errorf("same module: %d %v", st, out)
 	}
 }
+
+// occulited B-199: HmIP-RF on Automatic without a module - the prep step refuses HMIPServer.jar
+// (the no-module marker), so HmIP-RF and VirtualDevices never answer. The files are the answer
+// then and the import can go on; without a known reason the silence stays unknown.
+func TestRestoreTargetHmIPServerDown(t *testing.T) {
+	old := system.PairedDevicesTimeout
+	system.PairedDevicesTimeout = 2e9
+	t.Cleanup(func() { system.PairedDevicesTimeout = old })
+	dead := httptest.NewServer(http.NotFoundHandler())
+	deadURL := "xmlrpc://" + strings.TrimPrefix(dead.URL, "http://")
+	dead.Close()
+	rfd := listDevicesStub(t, "HM-RCV-50 BidCoS-RF")
+
+	type ifc = struct{ Name, URL string }
+	cases := []struct {
+		name       string
+		fatal      string // the marker's code, "" for none
+		plan       *radio.Plan
+		groups     string // groups.gson's content, "-" for none
+		hmipDev    bool
+		bidcosDead bool
+		importable bool
+		devices    int
+		unknown    []string
+		notRunning []string
+		reason     string
+	}{
+		{name: "no marker: the server may be starting", groups: "-", unknown: []string{"HmIP-RF", "VirtualDevices"}},
+		{name: "no-module, nothing on the disk", fatal: radio.FatalNoModule, groups: "-", importable: true, notRunning: []string{"HmIP-RF", "VirtualDevices"}, reason: radio.FatalNoModule},
+		{name: "no-module, the prep step's empty store", fatal: radio.FatalNoModule, groups: `{"groups":[]}`, importable: true, notRunning: []string{"HmIP-RF", "VirtualDevices"}, reason: radio.FatalNoModule},
+		{name: "no-module, a heating group in the store", fatal: radio.FatalNoModule, groups: `{"groups":[{"id":"x"}]}`, devices: 1, notRunning: []string{"HmIP-RF", "VirtualDevices"}, reason: radio.FatalNoModule},
+		{name: "no-module, a store that cannot be read", fatal: radio.FatalNoModule, groups: `{"groups":`, unknown: []string{"VirtualDevices"}, notRunning: []string{"HmIP-RF"}, reason: radio.FatalNoModule},
+		{name: "no-module, an HmIP device file", fatal: radio.FatalNoModule, groups: "-", hmipDev: true, devices: 1, notRunning: []string{"VirtualDevices"}, reason: radio.FatalNoModule},
+		{name: "no-module does not speak for rfd", fatal: radio.FatalNoModule, groups: "-", bidcosDead: true, unknown: []string{"BidCos-RF"}, notRunning: []string{"HmIP-RF", "VirtualDevices"}, reason: radio.FatalNoModule},
+		{name: "the plan does not run hmipserver", plan: &radio.Plan{HmIPServer: radio.Daemon{Reason: "LAN-gateway mode"}}, groups: "-", importable: true, notRunning: []string{"HmIP-RF", "VirtualDevices"}, reason: "not-planned"},
+		{name: "the plan runs it", plan: &radio.Plan{HmIPServer: radio.Daemon{Run: true, Reason: "VirtualDevices"}}, groups: "-", unknown: []string{"HmIP-RF", "VirtualDevices"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			_ = os.MkdirAll(root+"/etc/config/crRFD/data", 0o755)
+			if c.fatal != "" {
+				p := radio.FatalPath(root)
+				_ = os.MkdirAll(filepath.Dir(p), 0o755)
+				if err := os.WriteFile(p, []byte(`{"code":"`+c.fatal+`","line":"x"}`), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.groups != "-" {
+				_ = os.WriteFile(root+system.HeatingGroupsFile, []byte(c.groups), 0o640)
+			}
+			if c.hmipDev {
+				_ = os.WriteFile(root+"/etc/config/crRFD/data/3014F711A000010000000A55.dev", []byte("x"), 0o600)
+			}
+			api := &SystemAPI{Root: system.Root(root), RadioInterfaces: func() []interfaces.Interface {
+				bidcos := "xmlrpc://" + strings.TrimPrefix(rfd.URL, "http://")
+				if c.bidcosDead {
+					bidcos = deadURL
+				}
+				return interfaces.FromList([]ifc{{"BidCos-RF", bidcos}, {"HmIP-RF", deadURL}, {"VirtualDevices", deadURL}})
+			}}
+			if c.plan != nil {
+				plan := *c.plan
+				api.ImportRecord = &system.ImportRecord{Root: system.Root(root), Plan: func() (radio.Plan, bool) { return plan, true }}
+			}
+			tg := api.restoreTargetState(context.Background())
+			slices.Sort(tg.Unknown)
+			if tg.Importable != c.importable || tg.Devices != c.devices || !slices.Equal(tg.Unknown, c.unknown) || !slices.Equal(tg.NotRunning, c.notRunning) || tg.DownReason != c.reason {
+				t.Errorf("target: importable %v devices %d unknown %v not running %v reason %q; want %v %d %v %v %q (%+v)", tg.Importable, tg.Devices, tg.Unknown, tg.NotRunning, tg.DownReason, c.importable, c.devices, c.unknown, c.notRunning, c.reason, tg.Paired)
+			}
+			for _, n := range c.notRunning {
+				if p := tg.Paired[n]; !p.Known || p.Error == "" {
+					t.Errorf("%s: %+v", n, p)
+				}
+			}
+		})
+	}
+}
+
+func TestHeatingGroupsFromFileBroken(t *testing.T) {
+	root := t.TempDir()
+	_ = os.MkdirAll(root+"/etc/config", 0o755)
+	_ = os.WriteFile(root+system.HeatingGroupsFile, []byte("  \n"), 0o640)
+	if n, ok := system.Root(root).HeatingGroupsFromFile(); n != 0 || !ok {
+		t.Errorf("empty store: %d %v", n, ok)
+	}
+	_ = os.Remove(root + system.HeatingGroupsFile)
+	_ = os.Mkdir(root+system.HeatingGroupsFile, 0o755)
+	if _, ok := system.Root(root).HeatingGroupsFromFile(); ok {
+		t.Error("a directory is not a store")
+	}
+}
