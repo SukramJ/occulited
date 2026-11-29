@@ -7,8 +7,8 @@ import (
 	"github.com/mdzio/go-hmccu/v2/itf/xmlrpc"
 )
 
-// The method tiers (task 78, D-79, D-116): what a call needs. Reading is rpc:read, setValue
-// and putParamset(VALUES) rpc:operate, the configuration - paramsets, links, install mode,
+// The method tiers (task 78, D-79, D-116): what a call needs. Reading is rpc:read, setValue,
+// putParamset(VALUES) and reportValueUsage rpc:operate, the configuration - paramsets, links, install mode,
 // metadata, teams, the interface assignment - rpc:configure, and what deletes, re-keys, updates
 // firmware or restores a device rpc:admin. A method the table does not know needs rpc:admin:
 // the CCU firmware adds methods, and an unknown one must not slip through as a read. init is
@@ -25,13 +25,14 @@ var tiers = map[string]auth.Scope{
 	"getDeviceStatus": auth.ScopeRPCRead, "getMasterValue": auth.ScopeRPCRead, "clientServerInitialized": auth.ScopeRPCRead,
 	"refreshDeployedDeviceFirmwareList": auth.ScopeRPCRead, "getRFLGWInfoLED": auth.ScopeRPCRead, "getParamsetsInfo": auth.ScopeRPCRead,
 	"listAllDevices": auth.ScopeRPCRead, "getBackgroundBackupState": auth.ScopeRPCRead, "getCurrentDutyCycle": auth.ScopeRPCRead,
-	// operate
-	"setValue": auth.ScopeRPCOperate,
+	// operate; reportValueUsage only tells hmipserver which datapoints a program uses and changes
+	// no device configuration (occulited task 205)
+	"setValue": auth.ScopeRPCOperate, "reportValueUsage": auth.ScopeRPCOperate,
 	// configure
 	"putParamset": auth.ScopeRPCConfigure, "setInstallMode": auth.ScopeRPCConfigure, "addLink": auth.ScopeRPCConfigure,
 	"removeLink": auth.ScopeRPCConfigure, "setLinkInfo": auth.ScopeRPCConfigure, "setMetadata": auth.ScopeRPCConfigure,
 	"deleteMetadata": auth.ScopeRPCConfigure, "setBidcosInterface": auth.ScopeRPCConfigure, "setTeam": auth.ScopeRPCConfigure,
-	"addDevice": auth.ScopeRPCConfigure, "activateLinkParamset": auth.ScopeRPCConfigure, "reportValueUsage": auth.ScopeRPCConfigure,
+	"addDevice": auth.ScopeRPCConfigure, "activateLinkParamset": auth.ScopeRPCConfigure,
 	"abortDeleteDevice": auth.ScopeRPCConfigure, "logLevel": auth.ScopeRPCConfigure, "setRFLGWInfoLED": auth.ScopeRPCConfigure,
 	"setInterfaceClock": auth.ScopeRPCConfigure, "addVirtualDevice": auth.ScopeRPCConfigure, "setMasterValue": auth.ScopeRPCConfigure,
 	"determineParameter": auth.ScopeRPCConfigure, "searchDevices": auth.ScopeRPCConfigure, "setTempKey": auth.ScopeRPCConfigure,

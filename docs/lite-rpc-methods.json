@@ -61,7 +61,7 @@
     "refreshDeployedDeviceFirmwareList": "rpc:read",
     "removeLink": "rpc:configure",
     "replaceDevice": "rpc:admin",
-    "reportValueUsage": "rpc:configure",
+    "reportValueUsage": "rpc:operate",
     "resetDevice": "rpc:admin",
     "restoreConfigToDevice": "rpc:admin",
     "rssiInfo": "rpc:read",
@@ -118,7 +118,6 @@
       "logLevel",
       "putParamset",
       "removeLink",
-      "reportValueUsage",
       "searchDevices",
       "setBidcosInterface",
       "setInstallMode",
@@ -131,6 +130,7 @@
       "setTempKey"
     ],
     "rpc:operate": [
+      "reportValueUsage",
       "setValue"
     ],
     "rpc:read": [

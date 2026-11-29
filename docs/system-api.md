@@ -1112,7 +1112,7 @@ hmipserver restart and deleted; the group device `INT0000001` appears on `Virtua
 
 The interface processes' XML-RPC over the web port with the API's credentials, and their events as a stream instead of a
 callback server at the client. Every route needs **`rpc:read`** in the table; each call the tier its method needs
-(the table in `internal/literpc/tiers.go`: reads `rpc:read`, `setValue` and `putParamset(…, VALUES)` `rpc:operate`,
+(the table in `internal/literpc/tiers.go`: reads `rpc:read`, `setValue`, `putParamset(…, VALUES)` and `reportValueUsage` (it only tells hmipserver which datapoints are in use; occulited task 205) `rpc:operate`,
 paramsets, links, install mode, metadata, teams `rpc:configure`, delete, re-key, firmware, restore `rpc:admin`; an
 **unknown method needs `rpc:admin`**). A `system.multicall` is checked per inner call. **`init` is never forwarded**
 (fault `-1`, *"init is not available remotely on openccu-lite: subscribe to /api/rpc/v1/events - see docs/rpc-remote.md"*).

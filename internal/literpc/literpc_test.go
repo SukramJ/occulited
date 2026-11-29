@@ -280,7 +280,7 @@ func TestCallsInitAndTiers(t *testing.T) {
 	if !IsInit(mc) || IsInit(Call{Method: "getValue"}) || !IsInit(Call{Method: "init"}) {
 		t.Fatal("IsInit")
 	}
-	for m, want := range map[string]auth.Scope{"getValue": auth.ScopeRPCRead, "setValue": auth.ScopeRPCOperate, "setInstallMode": auth.ScopeRPCConfigure, "deleteDevice": auth.ScopeRPCAdmin, "somethingNew": auth.ScopeRPCAdmin, "logLevel": auth.ScopeRPCRead} {
+	for m, want := range map[string]auth.Scope{"getValue": auth.ScopeRPCRead, "setValue": auth.ScopeRPCOperate, "reportValueUsage": auth.ScopeRPCOperate, "setInstallMode": auth.ScopeRPCConfigure, "deleteDevice": auth.ScopeRPCAdmin, "somethingNew": auth.ScopeRPCAdmin, "logLevel": auth.ScopeRPCRead} {
 		if got := Tier(Call{Method: m}); got != want {
 			t.Errorf("Tier(%s) = %s, want %s", m, got, want)
 		}
