@@ -287,6 +287,8 @@ func (a *SystemAPI) warningSources() []warnings.Source {
 		{IDs: []string{"legacy-session"}, Lists: true, Eval: a.legacySessionWarning},
 		// occulited task 14: an account's access was reset on the console
 		{IDs: []string{"console-reset"}, Lists: true, Eval: a.consoleResetWarning},
+		// openccu-lite task 517: the thread watch restarted hmipserver
+		{IDs: []string{"hmipserver-tasks"}, Eval: a.hmipTasksWarning},
 		// openccu-lite task 366: a newer bootloader EEPROM image to install (info)
 		{IDs: []string{"bootloader-update"}, Eval: a.bootloaderWarning},
 		// occulited task 119: the addons' own notices, after the system's
@@ -324,6 +326,24 @@ func (a *SystemAPI) consoleResetWarning(context.Context) ([]warnings.Warning, bo
 		params["recovery"] = true
 	}
 	return []warnings.Warning{{ID: "console-reset", Variant: strings.Join(ids, ","), Severity: warnings.SeverityWarning, Href: "/system/users", Params: params}}, true
+}
+
+// hmipserver-tasks (openccu-lite task 517): the thread watch restarted hmipserver within the last
+// radio.HMIPTasksNotice, because it stood at its unit's TasksMax. The variant is the restart's
+// time, so the next one is a new notice; it clears by itself after the day.
+func (a *SystemAPI) hmipTasksWarning(context.Context) ([]warnings.Warning, bool) {
+	if a.HMIPTasks == nil {
+		return nil, true
+	}
+	last, n := a.HMIPTasks.Last()
+	if last == nil || time.Since(last.At) > radio.HMIPTasksNotice {
+		return nil, true
+	}
+	p := map[string]any{"at": last.At.UTC().Format(time.RFC3339), "tasks": last.Tasks, "max": last.Max, "count": n}
+	if last.Err != "" {
+		p["error"] = last.Err
+	}
+	return []warnings.Warning{{ID: "hmipserver-tasks", Variant: strconv.FormatInt(last.At.Unix(), 10), Severity: warnings.SeverityWarning, Href: "/system/log?unit=hmipserver", Params: p}}, true
 }
 
 // journal-target: the journal was to be persistent or ram-sync and is in RAM, because the boot

@@ -207,7 +207,9 @@ type SystemAPI struct {
 	History *devstate.History
 	// HBRFETH is the network radio board's retry (task 218); HBRFETHClient reads boards (nil: the
 	// LAN); OwnAddresses the system's IPv4 addresses (nil: the interfaces'), both for tests
-	HBRFETH       *radio.HBRFETHWatch
+	HBRFETH *radio.HBRFETHWatch
+	// HMIPTasks is hmipserver's thread watch (openccu-lite task 517): its restarts for the notice
+	HMIPTasks     *radio.HMIPTasksWatch
 	HBRFETHClient *hbrfeth.Client
 	OwnAddresses  func() []string
 	// Groups is task 180's heating groups through hmipserver's group pages; nil = unsupported.

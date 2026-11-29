@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/hobbyquaker/occulited/internal/interfaces"
 	"github.com/hobbyquaker/occulited/internal/radio"
+	"github.com/hobbyquaker/occulited/internal/system"
+	"github.com/hobbyquaker/occulited/internal/unitshow"
 )
 
 // openccu-lite B-218: after the kernel has an HB-RF-ETH back, the daemons on it are asked whether
@@ -98,5 +101,28 @@ func hbrfethRestart(root string, svc serviceControl) func(context.Context) error
 			return fmt.Errorf("%s", strings.Join(errs, "; "))
 		}
 		return nil
+	}
+}
+
+// hmipTasksShow is the thread watch's view of hmipserver.service (openccu-lite task 517): its
+// MainPID, TasksCurrent and TasksMax from systemctl show; "infinity" and "[not set]" are 0.
+func hmipTasksShow(run system.Runner) func(ctx context.Context) (int, uint64, uint64, error) {
+	return func(ctx context.Context) (int, uint64, uint64, error) {
+		out, err := run(ctx, "systemctl", "show", "-p", "MainPID", "-p", "TasksCurrent", "-p", "TasksMax", "hmipserver.service")
+		if err != nil {
+			return 0, 0, 0, err
+		}
+		var props map[string]string
+		if b := unitshow.Blocks(out); len(b) > 0 {
+			props = b[0]
+		}
+		num := func(k string) uint64 {
+			n, err := strconv.ParseUint(props[k], 10, 64)
+			if err != nil {
+				return 0
+			}
+			return n
+		}
+		return int(num("MainPID")), num("TasksCurrent"), num("TasksMax"), nil
 	}
 }

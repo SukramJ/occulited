@@ -186,3 +186,20 @@ func TestAdminRecoveryReset(t *testing.T) {
 	}
 }
 
+// openccu-lite task 517: the thread watch's view of hmipserver.service.
+func TestHMIPTasksShow(t *testing.T) {
+	out := "MainPID=2491\nTasksCurrent=77\nTasksMax=1075\n"
+	var args []string
+	show := hmipTasksShow(func(_ context.Context, name string, a ...string) ([]byte, error) {
+		args = append([]string{name}, a...)
+		return []byte(out), nil
+	})
+	pid, tasks, max, err := show(context.Background())
+	if err != nil || pid != 2491 || tasks != 77 || max != 1075 || strings.Join(args, " ") != "systemctl show -p MainPID -p TasksCurrent -p TasksMax hmipserver.service" {
+		t.Fatalf("%d %d %d %v %v", pid, tasks, max, err, args)
+	}
+	out = "MainPID=0\nTasksCurrent=[not set]\nTasksMax=infinity\n"
+	if pid, tasks, max, _ := show(context.Background()); pid != 0 || tasks != 0 || max != 0 {
+		t.Errorf("stopped: %d %d %d", pid, tasks, max)
+	}
+}

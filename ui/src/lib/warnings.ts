@@ -84,7 +84,7 @@ export interface Warning {
     id: string;
     variant: string;
     severity: Severity;
-    params?: {addon?: string; title?: Record<string, string>; text?: Record<string, string>; posted?: string; expires?: string; addons?: WarnAddon[]; updates?: WarnUpdate[]; account?: string; at?: string; path?: string; days?: number; verdict?: string; reasons?: StorageReason[]; devices?: WarnDevice[]; mode?: string; reason?: string; adapter?: string; cause?: string; line?: string; families?: string[]; unreachable?: number; total?: number; port?: number; addresses?: string; sgtin?: string; address?: string; name?: string; detail?: string; label?: string; dir?: string; target?: string; share?: string; reconnecting?: boolean; interface?: string; kind?: string; since?: string; checked?: boolean; listeners?: StallListener[]; folder?: string; device?: string; running?: string; latest?: string; staged?: boolean; newest?: string; node?: string; drops_off?: boolean; hosts?: string[]; issuer?: string; store?: string; candidate?: boolean; from?: string; module?: string; version?: string; channel?: string; url?: string; minimum?: string; count?: number; bytes?: number; units?: WarnLoopUnit[]; fails?: number; failures?: number; restarts?: number; result?: string; first?: string; last?: string; written?: number; calc?: number; current?: number; offset?: number; wraps_at?: string; clock_state?: string; behind?: boolean; source?: string; duty_cycle?: number; carrier_sense?: number; transfer?: boolean; purpose?: string; host?: string; subject?: string; fingerprint?: string; spki?: string; accounts?: {user: string; at: string; via?: string}[]; recovery?: boolean; way?: string; by?: string; targets?: string; first_boot_journal?: string; first_boot_journal_size?: number; parents?: WarnParent[]; celsius?: number; warn_c?: number; max_c?: number; disks?: WarnHotDisk[]; http_status?: number; client?: string; burst?: boolean; average?: boolean; peak_minute?: number; peak_average?: number; average_minutes?: number; dc_from?: number; dc_to?: number; writes?: number; share_percent?: number; minutes?: number; supply?: string; sticks?: WarnUSBStick[]; fsck?: boolean};
+    params?: {addon?: string; title?: Record<string, string>; text?: Record<string, string>; posted?: string; expires?: string; addons?: WarnAddon[]; updates?: WarnUpdate[]; account?: string; at?: string; path?: string; days?: number; verdict?: string; reasons?: StorageReason[]; devices?: WarnDevice[]; mode?: string; reason?: string; adapter?: string; cause?: string; line?: string; families?: string[]; unreachable?: number; total?: number; port?: number; addresses?: string; sgtin?: string; address?: string; name?: string; detail?: string; label?: string; dir?: string; target?: string; share?: string; reconnecting?: boolean; interface?: string; kind?: string; since?: string; checked?: boolean; listeners?: StallListener[]; folder?: string; device?: string; running?: string; latest?: string; staged?: boolean; newest?: string; node?: string; drops_off?: boolean; hosts?: string[]; issuer?: string; store?: string; candidate?: boolean; from?: string; module?: string; version?: string; channel?: string; url?: string; minimum?: string; count?: number; bytes?: number; units?: WarnLoopUnit[]; fails?: number; failures?: number; restarts?: number; result?: string; error?: string; tasks?: number; max?: number; first?: string; last?: string; written?: number; calc?: number; current?: number; offset?: number; wraps_at?: string; clock_state?: string; behind?: boolean; source?: string; duty_cycle?: number; carrier_sense?: number; transfer?: boolean; purpose?: string; host?: string; subject?: string; fingerprint?: string; spki?: string; accounts?: {user: string; at: string; via?: string}[]; recovery?: boolean; way?: string; by?: string; targets?: string; first_boot_journal?: string; first_boot_journal_size?: number; parents?: WarnParent[]; celsius?: number; warn_c?: number; max_c?: number; disks?: WarnHotDisk[]; http_status?: number; client?: string; burst?: boolean; average?: boolean; peak_minute?: number; peak_average?: number; average_minutes?: number; dc_from?: number; dc_to?: number; writes?: number; share_percent?: number; minutes?: number; supply?: string; sticks?: WarnUSBStick[]; fsck?: boolean};
     href?: string;
     /** this administrator's own silence (D-64) */
     silenced?: Silence;
@@ -163,6 +163,13 @@ export function warningText(w: Warning, words: Words): string {
         case 'occulited-crash-loop':
             // task 283: occulited itself looped; it could not say so until it ran again
             return t('The system service occulited kept failing: {n} failures in a row between {first} and {last}. It runs again; the log of that time says why.', {n: p.fails ?? 0, first: p.first ? words.when(p.first) : '', last: p.last ? words.when(p.last) : ''});
+        case 'hmipserver-tasks':
+            // openccu-lite task 517: the thread watch restarted hmipserver at its unit's limit
+            return [
+                t('hmipserver was restarted {when}: it stood at its thread limit ({tasks} of {max}) for several minutes and would soon have stopped answering.', {when: p.at ? words.when(p.at) : '', tasks: p.tasks ?? 0, max: p.max ?? 0}),
+                p.error ? t('The restart failed: {error}.', {error: p.error}) : '',
+                t('This usually means a client registers again and again and the server keeps its connections; the log names the clients.'),
+            ].filter(Boolean).join(' ');
         case 'meta':
             return t('The metadata store had to be recovered from its backup. The last change before the failure may be lost.');
         case 'trust-ca': {
@@ -587,6 +594,7 @@ const LINK_LABELS: Record<string, string> = {
     'addon-failed': 'Addons',
     'crash-loop': 'Services',
     'occulited-crash-loop': 'Log',
+    'hmipserver-tasks': 'Log',
     'security-key': 'Set security key',
     'hmip-adapter': 'Interfaces',
     'hmip-local-swap': 'Interfaces',

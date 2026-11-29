@@ -1365,6 +1365,15 @@ func run(opts daemonOptions) error {
 		// only when they do not have their module
 		Healthy: hbrfethHealthy(*rootDir, radioIfs), Restart: hbrfethRestart(*rootDir, services)}
 	sysAPI.HBRFETH = hbWatch
+	// openccu-lite task 517: hmipserver restarted before its threads run out (upstream #4614)
+	hmipTasks := &radio.HMIPTasksWatch{Log: area("radio"), Show: hmipTasksShow(run),
+		Restart: func(ctx context.Context) error {
+			if out, err := services.Control(ctx, "hmipserver", "restart"); err != nil {
+				return fmt.Errorf("%v %s", err, out)
+			}
+			return nil
+		}}
+	sysAPI.HMIPTasks = hmipTasks
 	// task 180: the heating groups through hmipserver's group pages, with a session of occulited's own
 	groupSession := hmgroups.NewSession()
 	sysAPI.LAN = &eq3disc.Client{} // task 220: one client, so finds and writes take turns
@@ -1490,7 +1499,8 @@ func run(opts daemonOptions) error {
 			return interfaces.FromList(list)
 		}
 		go devState.RunSweeps(samplerCtx, stateSource{ifs: allIfs}, rpcSub.Publish, 0)
-		go hbWatch.Run(samplerCtx) // task 218
+		go hbWatch.Run(samplerCtx)   // task 218
+		go hmipTasks.Run(samplerCtx) // openccu-lite task 517
 		if crashLoops != nil {
 			go crashLoops.Run(samplerCtx) // task 283
 		}

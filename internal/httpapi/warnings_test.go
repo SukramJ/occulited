@@ -1123,3 +1123,34 @@ func TestConsoleResetWarning(t *testing.T) {
 	}
 }
 
+// openccu-lite task 517: the thread watch's restart as a notice for a day.
+func TestHMIPTasksWarning(t *testing.T) {
+	a := &SystemAPI{}
+	if ws, ok := a.hmipTasksWarning(context.Background()); !ok || ws != nil {
+		t.Fatalf("no watch: %v", ws)
+	}
+	tasks := uint64(1000)
+	w := &radio.HMIPTasksWatch{Cycles: 1, Show: func(context.Context) (int, uint64, uint64, error) { return 1, tasks, 1000, nil },
+		Restart: func(context.Context) error { return nil }}
+	a.HMIPTasks = w
+	if ws, _ := a.hmipTasksWarning(context.Background()); ws != nil {
+		t.Fatalf("before a restart: %v", ws)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	w.Every = 10 * time.Millisecond
+	go w.Run(ctx)
+	for {
+		if last, _ := w.Last(); last != nil {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("no restart")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	ws, _ := a.hmipTasksWarning(context.Background())
+	if len(ws) != 1 || ws[0].ID != "hmipserver-tasks" || ws[0].Params["max"] != uint64(1000) || ws[0].Href != "/system/log?unit=hmipserver" {
+		t.Fatalf("notice: %+v", ws)
+	}
+}

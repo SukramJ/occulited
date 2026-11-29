@@ -72,6 +72,15 @@ describe('the Status page warnings (task 81)', () => {
         expect(warningLink(w('console-reset', 'admin@1700000000', {}, '/system/users'), t)).toEqual({href: '/system/users', label: 'Users'});
     });
 
+    it('says that the thread watch restarted hmipserver (openccu-lite task 517)', () => {
+        const text = warningText(w('hmipserver-tasks', '1764417600', {at: '2026-11-29T12:00:00Z', tasks: 1022, max: 1075, count: 1}, '/system/log?unit=hmipserver'), words);
+        expect(text).toContain('hmipserver was restarted at 2026-11-29T12:00:00Z');
+        expect(text).toContain('(1022 of 1075)');
+        expect(text).not.toContain('The restart failed');
+        expect(warningText(w('hmipserver-tasks', '1', {at: '2026-11-29T12:00:00Z', tasks: 1, max: 1, error: 'refused'}), words)).toContain('The restart failed: refused.');
+        expect(warningLink(w('hmipserver-tasks', '1', {}, '/system/log?unit=hmipserver'), t)).toEqual({href: '/system/log?unit=hmipserver', label: 'Log'});
+    });
+
     it('says that the recovery system reset the administrators (openccu-lite task 519)', () => {
         const text = warningText(w('console-reset', 'admin@1700000000', {recovery: true, accounts: [{user: 'admin', at: '2026-11-29T12:00:00Z', via: 'recovery'}]}), words);
         expect(text).toContain('Administrator access reset through the recovery system: admin (at 2026-11-29T12:00:00Z).');
