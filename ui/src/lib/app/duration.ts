@@ -26,7 +26,7 @@ export function durationText(ms: number, lang: string): string {
 
 /** Whether a tile of this model shows how long it is in its state. */
 export function hasDuration(m: Model | undefined): boolean {
-    return !!m && (m.widget === 'contact' || m.widget === 'motion');
+    return !!m && (m.widget === 'contact' || m.widget === 'motion' || m.widget === 'state');
 }
 
 /** A motion detector that reports no motion says when it last did ("zuletzt vor 14 Min"). */

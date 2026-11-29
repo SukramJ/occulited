@@ -10,7 +10,7 @@
  */
 import {isProgram, isVariable, programModel, programText, truth, varKind, variableModel, variableText} from './variables';
 
-export type Widget = 'switch' | 'dimmer' | 'blind' | 'thermostat' | 'color' | 'lock' | 'door' | 'button' | 'contact' | 'motion' | 'reading' | 'power' | 'smoke' | 'signal' | 'variable' | 'program' | 'none';
+export type Widget = 'switch' | 'dimmer' | 'blind' | 'thermostat' | 'color' | 'lock' | 'door' | 'button' | 'contact' | 'motion' | 'reading' | 'power' | 'smoke' | 'signal' | 'variable' | 'program' | 'state' | 'none';
 export type TileKind = 'act-open' | 'act' | 'read';
 
 export interface Datapoint {
@@ -36,13 +36,22 @@ export interface Model {
     locked?: boolean;
 }
 
-// the order decides when a channel carries several kinds: the richer control first
-const KINDS: {kind: RegExp; widget: Widget; state: string; command: string; tile: TileKind}[] = [
+// the order decides when a channel carries several kinds: the richer control first. An entry with `control` matches a
+// datapoint's whole CONTROL (GDS.OPENER) rather than its kind: occulited task 201's homebrew garage door names its three
+// channels - the opener, the door's state, the climate - with the one kind GDS.
+const KINDS: {kind?: RegExp; control?: RegExp; widget: Widget; state: string; command: string; tile: TileKind}[] = [
+    // occulited task 201: the homebrew garage door (HB-GD-Sw1-TH-TS): its opener is a door opener, its state a contact,
+    // its temperature and humidity a reading
+    {control: /^GDS\.OPENER$/, widget: 'door', state: 'STATE', command: 'STATE', tile: 'act'},
+    {control: /^GDS\.STATE$/, widget: 'contact', state: 'STATE', command: '', tile: 'read'},
+    {control: /^GDS\.(TEMPERATURE|HUMIDITY)$/, widget: 'reading', state: 'TEMPERATURE|HUMIDITY', command: '', tile: 'read'},
     {kind: /^(TEMP|HEATING_CONTROL(_HMIP)?|CLIMATE_TRANSCEIVER|CLIMATECONTROL_FLOOR(_PUMP)?_TRANSCEIVER)$/, widget: 'thermostat', state: 'SET_POINT_TEMPERATURE|SET_TEMPERATURE|SETPOINT', command: 'SET_POINT_TEMPERATURE|SET_TEMPERATURE|SETPOINT', tile: 'act-open'},
     {kind: /^(RGBW_COLOR|RGB_COLOR|RGBW_AUTOMATIC|COLORTEMP|DUAL_WHITE_BRIGHTNESS|DUAL_WHITE_COLOR)$/, widget: 'color', state: 'LEVEL', command: 'LEVEL', tile: 'act-open'},
-    // an analog output and a servo are a level 0..1 too: the dimmer's controls fit them
-    {kind: /^(DIMMER|DIMMER_REAL|BACKLIGHTING_RECEIVER|DIGITAL_ANALOG_OUTPUT|ANALOG_OUTPUT_TRANSMITTER|SERVO_TRANSMITTER|SERVO_VIRTUAL_RECEIVER)$/, widget: 'dimmer', state: 'LEVEL', command: 'LEVEL', tile: 'act-open'},
-    {kind: /^(BLIND|BLIND_TRANSMITTER|BLIND_VIRTUAL_RECEIVER|SHUTTER_TRANSMITTER|SHUTTER_VIRTUAL_RECEIVER|JALOUSIE|WINDOW_DRIVE_RECEIVER)$/, widget: 'blind', state: 'LEVEL', command: 'STOP', tile: 'act-open'},
+    // an analog output and a servo are a level 0..1 too: the dimmer's controls fit them (occulited task 201: the
+    // homebrew fan, servo and air flap, FAN, SERVO and AIRFLAP, as well)
+    {kind: /^(DIMMER|DIMMER_REAL|BACKLIGHTING_RECEIVER|DIGITAL_ANALOG_OUTPUT|ANALOG_OUTPUT_TRANSMITTER|SERVO_TRANSMITTER|SERVO_VIRTUAL_RECEIVER|FAN|SERVO|AIRFLAP)$/, widget: 'dimmer', state: 'LEVEL', command: 'LEVEL', tile: 'act-open'},
+    // occulited task 201: the homebrew window opener (JPWND: LEVEL and STOP) moves like a blind
+    {kind: /^(BLIND|BLIND_TRANSMITTER|BLIND_VIRTUAL_RECEIVER|SHUTTER_TRANSMITTER|SHUTTER_VIRTUAL_RECEIVER|JALOUSIE|WINDOW_DRIVE_RECEIVER|JPWND)$/, widget: 'blind', state: 'LEVEL', command: 'STOP', tile: 'act-open'},
     {kind: /^(LOCK|DOOR_LOCK_STATE_TRANSCEIVER|DOOR_LOCK_STATE_TRANSMITTER|DOOR_LOCK_TRANSCEIVER|AUTO_RELOCK_TRANSCEIVER)$/, widget: 'lock', state: 'LOCK_STATE|STATE', command: 'LOCK_TARGET_LEVEL|OPEN|STATE', tile: 'act-open'},
     {kind: /^(DOOROPENER|DOOR_RECEIVER|DOOR_STATE_TRANSCEIVER|SIMPLE_SWITCH_RECEIVER|ACCESS_RECEIVER|ACCESS_TRANSCEIVER)$/, widget: 'door', state: 'STATE|DOOR_STATE', command: 'OPEN|STATE', tile: 'act'},
     // the sirens' and the MP3 player's sound and light: a selection, a duration and a trigger, in the sheet
@@ -57,8 +66,15 @@ const KINDS: {kind: RegExp; widget: Widget; state: string; command: string; tile
     {kind: /^(MOTIONDETECTOR(_TRANSCEIVER)?|PASSAGE_DETECTOR_DIRECTION_TRANSMITTER|ACCELERATION_TRANSCEIVER)$/, widget: 'motion', state: 'MOTION|PRESENCE_DETECTION_STATE|PASSAGE_COUNTER_VALUE|MOTION_DETECTION_ACTIVE', command: '', tile: 'read'},
     {kind: /^(DOOR_SENSOR|WIN_SC|WIN_SC_SECURE|WIN_SC_SENSOR|RHS|WINDOW)$/, widget: 'contact', state: 'STATE', command: '', tile: 'read'},
     {kind: /^POWERMETER/, widget: 'power', state: 'POWER', command: '', tile: 'read'},
+    // occulited task 201: the homebrew USB power meter reports voltage and current, no power
+    {kind: /^HB_PW_METER$/, widget: 'reading', state: 'VOLTAGE|CURRENT', command: '', tile: 'read'},
+    // occulited task 201: the homebrew devices' enum states - a pet flap, threshold switches on light, charge, a
+    // condition and the supply - read as their value's name
+    {kind: /^(PFS|LDRSC|CRGSC|CONDSC|PWRSC)$/, widget: 'state', state: 'STATE', command: '', tile: 'read'},
     {kind: /^(WEATHER_TRANSMIT|TEMP_HUM_PARTICLE_MATTER_TRANSMITTER|CARBON_DIOXIDE_RECEIVER|BRIGHTNESS_TRANSMITTER|SOIL_MOISTURE_TRANSMITTER|RAIN_DETECTION_TRANSMITTER|WATER_DETECTION_TRANSMITTER|DISTANCE_TRANSMITTER|GENERIC_INPUT_TRANSMITTER|GENERIC_MEASURING_TRANSMITTER|ANALOG_INPUT|FLOW_METER_TRANSMITTER|CAPACITIVE_FILLING_LEVEL_SENSOR|COND_SWITCH_TRANSMITTER_TEMPERATURE)$/, widget: 'reading', state: 'ACTUAL_TEMPERATURE|TEMPERATURE|HUMIDITY|ILLUMINATION|STATE', command: '', tile: 'read'},
-    {kind: /^(BUTTON|BUTTON_NO_FUNCTION|BTN_SHORT_ONLY)$/, widget: 'button', state: 'PRESS_SHORT', command: 'PRESS_SHORT', tile: 'read'},
+    // occulited task 201: the homebrew IR, RFID and iButton receivers' keys are keys (their LEARN_STATE is device
+    // configuration, Homematic Manager's)
+    {kind: /^(BUTTON|BUTTON_NO_FUNCTION|BTN_SHORT_ONLY|IRRCBTN|RFIDBTN|IBTN)$/, widget: 'button', state: 'PRESS_SHORT', command: 'PRESS_SHORT', tile: 'read'},
 ];
 
 /** OPERATIONS bit 2: the datapoint takes a setValue. */
@@ -70,6 +86,13 @@ function writable(desc: Description | undefined, key: string): boolean {
 function first(alts: string, desc: Description): string {
     for (const k of alts.split('|')) if (k && k in desc) return k;
     return '';
+}
+
+/** The whole CONTROL values its datapoints name (`GDS.OPENER`), NONE left out. */
+export function controlsOf(desc: Description | undefined): Set<string> {
+    const out = new Set<string>();
+    for (const dp of Object.values(desc ?? {})) if (dp?.CONTROL && dp.CONTROL !== 'NONE') out.add(dp.CONTROL);
+    return out;
 }
 
 /** The channel kinds its datapoints name in CONTROL (`DIMMER.LEVEL` -> DIMMER). */
@@ -93,10 +116,13 @@ export function classify(desc: Description | undefined, type?: string): Model {
     if (isVariable(desc, type)) return variableModel(desc);
     if (isProgram(desc, type)) return programModel(desc);
     const kinds = kindsOf(desc);
+    const controls = controlsOf(desc);
     for (const k of KINDS) {
         if (k.widget === 'smoke' && type !== undefined && !SMOKE_TYPES.test(type)) continue;
-        for (const kind of kinds) {
-            if (k.kind.test(kind)) {
+        const names = k.control ? controls : kinds;
+        const re = (k.control ?? k.kind)!;
+        for (const kind of names) {
+            if (re.test(kind)) {
                 const m: Model = {widget: k.widget, tile: k.tile, stateKey: first(k.state, desc), commandKey: first(k.command, desc)};
                 // a key: a virtual key (the central's, the HmIP-RCV-1's) takes a press over setValue
                 // and acts; a remote's own key only reports presses. Every channel with a writable
@@ -286,6 +312,7 @@ export function isOn(m: Model, values: Values, desc?: Description): boolean {
         case 'motion': return v === true;
         case 'contact': return v !== false && v !== 0 && v !== undefined; // open or tilted
         case 'smoke': return v === true || (num(v) ?? 0) > 0; // an alarm
+        case 'state': return v === true || (num(v) ?? 0) > 0; // task 201: past the list's first value (closed, off, below)
         case 'variable': return ['bool', 'alarm'].includes(varKind(desc)) && truth(v); // a number, an entry or a text is never "on"
         case 'signal': return values.ACOUSTIC_ALARM_ACTIVE === true || values.OPTICAL_ALARM_ACTIVE === true || v === true || (num(v) ?? 0) > 0;
         default: return false;
@@ -341,6 +368,7 @@ export function stateText(m: Model, values: Values, desc: Description | undefine
             return v === true || v === 1 ? t('Open') : t('Closed');
         }
         case 'motion': return v === true ? t('Motion') : t('No motion');
+        case 'state': return valueWord(desc?.[m.stateKey]?.VALUE_LIST, v, t);
         case 'smoke': {
             const list = desc?.[m.stateKey]?.VALUE_LIST;
             if (list && typeof v === 'number') return t(list[v] === 'IDLE_OFF' ? 'Quiet' : list[v] === 'PRIMARY_ALARM' ? 'Smoke alarm' : list[v] === 'INTRUSION_ALARM' ? 'Alarm' : list[v] === 'SECONDARY_ALARM' ? 'Alarm (secondary)' : 'Alarm');
@@ -354,11 +382,31 @@ export function stateText(m: Model, values: Values, desc: Description | undefine
             if (tmp !== undefined) parts.push(`${tmp.toFixed(1)} °C`);
             const hum = num(values.HUMIDITY);
             if (hum !== undefined) parts.push(`${Math.round(hum)} %`);
-            if (parts.length === 0) parts.push(String(v));
+            if (parts.length === 0) parts.push(withUnit(v, desc?.[m.stateKey]?.UNIT));
             return parts.join(' · ');
         }
     }
     return '';
+}
+
+/** occulited task 201: the words of the homebrew devices' enum values; another value name reads as itself, lower case. */
+const VALUE_WORDS: Record<string, string> = {
+    CLOSED: 'Closed', OPEN: 'Open', TILTED: 'Tilted', OPEN_IN: 'Open inwards', OPEN_OUT: 'Open outwards',
+    LDROFF: 'Dark', LDRON: 'Bright', CRGOFF: 'Not charging', CRGON: 'Charging', CONDBELOW: 'Below the threshold',
+    CONDABOVE: 'Above the threshold', PWROFF: 'No supply', PWRON: 'Supply on',
+};
+
+/** An enum value's word: the value list's name at the index (or the name itself), translated where known. */
+export function valueWord(list: string[] | undefined, v: unknown, t: (k: string) => string): string {
+    const name = typeof v === 'string' && isNaN(Number(v)) ? v : list?.[num(v) ?? -1];
+    if (name === undefined) return v === true ? t('On') : v === false ? t('Off') : v === undefined ? '' : String(v);
+    return VALUE_WORDS[name] ? t(VALUE_WORDS[name]) : name.toLowerCase().replace(/_/g, ' ');
+}
+
+/** A value with the description's unit (none for an empty one, "%" written after a space). */
+export function withUnit(v: unknown, unit: string | undefined): string {
+    const u = (unit ?? '').trim();
+    return u ? `${String(v)} ${u}` : String(v);
 }
 
 /** The main action's next value, or undefined when the widget has none. */

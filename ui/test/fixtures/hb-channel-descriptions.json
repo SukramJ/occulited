@@ -1,0 +1,2921 @@
+{
+ "source": "VALUES paramsets of the homebrew device descriptions (src/devicetypes/rftypes/hb*.xml) of OpenCCU-Base#414 at 6eb475b0 (Apache-2.0 by their authors), as getParamsetDescription shapes them: one entry per distinct channel; written by occulited task 201",
+ "channels": [
+  {
+   "device": "HB-CDL-6",
+   "channel": 1,
+   "type": "KEY",
+   "desc": {
+    "PRESS_SHORT": {
+     "OPERATIONS": 6,
+     "CONTROL": "BUTTON.SHORT",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-DIS-EP-42BW",
+   "channel": 1,
+   "type": "KEY",
+   "desc": {
+    "PRESS_SHORT": {
+     "OPERATIONS": 6,
+     "CONTROL": "BUTTON.SHORT",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG": {
+     "OPERATIONS": 6,
+     "CONTROL": "BUTTON.LONG",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG_RELEASE": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "PRESS_CONT": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-DIS-EP-42BW",
+   "channel": 11,
+   "type": "KEY",
+   "desc": {
+    "SUBMIT": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    }
+   }
+  },
+  {
+   "device": "HB-EPTR-DPM",
+   "channel": 1,
+   "type": "SWITCH",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 7,
+     "CONTROL": "SWITCH.STATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-EPTR-DPM",
+   "channel": 2,
+   "type": "HB_GENERIC",
+   "desc": {
+    "HB_DPM_SET_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 60.0
+    },
+    "HB_DPM_SET_CURRENT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "A",
+     "MIN": 0.0,
+     "MAX": 25.5
+    },
+    "HB_DPM_DSP_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 60.0
+    },
+    "HB_DPM_DSP_CURRENT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "A",
+     "MIN": 0.0,
+     "MAX": 25.5
+    },
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -50.0,
+     "MAX": 120.0
+    },
+    "HB_DPM_OUTPUT_STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "FAULT_REPORTING": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_FAULT",
+      "INVALID_SLAVE_ID",
+      "INVALID_FUNCTION",
+      "RESPONSE_TIMEOUT",
+      "INVALID_CRC",
+      "MB_ILLEGAL_FUNCTION",
+      "MB_ILLEGAL_DATA_ADDRESS",
+      "MB_ILLEGAL_DATA_VALUE",
+      "MB_SLAVE_DEVICE_FAILURE"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-EPTR-DPM",
+   "channel": 3,
+   "type": "HB_GENERIC",
+   "desc": {
+    "HB_BAT_TEMP_INT": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -50.0,
+     "MAX": 120.0
+    },
+    "HB_BAT_TEMP_EXT": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -50.0,
+     "MAX": 120.0
+    },
+    "HB_PV_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 100.0
+    },
+    "HB_PV_CURRENT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "A",
+     "MIN": 0.0,
+     "MAX": 40.95
+    },
+    "HB_PV_POWER": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "W",
+     "MIN": 0.0,
+     "MAX": 1000.0
+    },
+    "HB_BAT_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 60.0
+    },
+    "HB_BAT_CRG_CURRENT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "A",
+     "MIN": 0.0,
+     "MAX": 100.0
+    },
+    "HB_BAT_REMAIN": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 100
+    },
+    "FAULT_REPORTING": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_FAULT",
+      "INVALID_SLAVE_ID",
+      "INVALID_FUNCTION",
+      "RESPONSE_TIMEOUT",
+      "INVALID_CRC",
+      "MB_ILLEGAL_FUNCTION",
+      "MB_ILLEGAL_DATA_ADDRESS",
+      "MB_ILLEGAL_DATA_VALUE",
+      "MB_SLAVE_DEVICE_FAILURE"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-ES-PMSw1-USB",
+   "channel": 2,
+   "type": "HB_PW_METER",
+   "desc": {
+    "CURRENT": {
+     "OPERATIONS": 5,
+     "CONTROL": "HB_PW_METER.CURRENT",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "mA",
+     "MIN": 0,
+     "MAX": 65535
+    },
+    "VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "HB_PW_METER.VOLTAGE",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "mV",
+     "MIN": 0,
+     "MAX": 65535
+    }
+   }
+  },
+  {
+   "device": "HB-ES-PMSw1-USB",
+   "channel": 3,
+   "type": "CONDITION_CURRENT",
+   "desc": {
+    "DECISION_VALUE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    }
+   }
+  },
+  {
+   "device": "HB-ES-PMSw1-USB",
+   "channel": 4,
+   "type": "CONDITION_VOLTAGE",
+   "desc": {
+    "DECISION_VALUE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    }
+   }
+  },
+  {
+   "device": "HB-GD-Sw1-TH-TS",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "CONTROL": "GDS.TEMPERATURE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -40.0,
+     "MAX": 80.0
+    },
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "CONTROL": "GDS.HUMIDITY",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 99
+    }
+   }
+  },
+  {
+   "device": "HB-GD-Sw1-TH-TS",
+   "channel": 2,
+   "type": "ROTARY_HANDLE_SENSOR",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "GDS.STATE",
+     "FLAGS": 1,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "CLOSED",
+      "TILTED",
+      "OPEN"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-GD-Sw1-TH-TS",
+   "channel": 3,
+   "type": "SWITCH",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 7,
+     "CONTROL": "GDS.OPENER",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-IBUT-8",
+   "channel": 1,
+   "type": "KEY",
+   "desc": {
+    "PRESS_SHORT": {
+     "OPERATIONS": 6,
+     "CONTROL": "IBTN.SHORT",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG": {
+     "OPERATIONS": 6,
+     "CONTROL": "IBTN.LONG",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG_RELEASE": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "PRESS_CONT": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "DSTATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "IBTN.DSTATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "STATE": {
+     "OPERATIONS": 7,
+     "CONTROL": "SWIBTN.LEARN_STATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    }
+   }
+  },
+  {
+   "device": "HB-IR-Rcv-RC",
+   "channel": 1,
+   "type": "KEY",
+   "desc": {
+    "PRESS_SHORT": {
+     "OPERATIONS": 6,
+     "CONTROL": "IRRCBTN.SHORT",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG": {
+     "OPERATIONS": 6,
+     "CONTROL": "IRRCBTN.LONG",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG_RELEASE": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "PRESS_CONT": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "STATE": {
+     "OPERATIONS": 7,
+     "CONTROL": "IRRCBTN.LEARN_STATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "SUBMIT": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    }
+   }
+  },
+  {
+   "device": "HB-LC-Bl1-FM-BAT",
+   "channel": 1,
+   "type": "BLIND",
+   "desc": {
+    "LEVEL": {
+     "OPERATIONS": 7,
+     "CONTROL": "BLIND.LEVEL",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "100%",
+     "MIN": 0.0,
+     "MAX": 1.0
+    },
+    "STOP": {
+     "OPERATIONS": 2,
+     "CONTROL": "BLIND.STOP",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NONE",
+      "UP",
+      "DOWN",
+      "UNDEFINED"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-LC-Bl2-RD",
+   "channel": 3,
+   "type": "RAINDETECTOR",
+   "desc": {
+    "RAINING": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    }
+   }
+  },
+  {
+   "device": "HB-LC-Dim5PWM-CV",
+   "channel": 1,
+   "type": "DIMMER",
+   "desc": {
+    "LEVEL_REAL": {
+     "OPERATIONS": 5,
+     "CONTROL": "DIMMER.LEVEL_REAL",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "100%",
+     "MIN": 0.0,
+     "MAX": 1.0
+    },
+    "LEVEL": {
+     "OPERATIONS": 7,
+     "CONTROL": "DIMMER.LEVEL",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "100%",
+     "MIN": 0.0,
+     "MAX": 1.0
+    },
+    "OLD_LEVEL": {
+     "OPERATIONS": 2,
+     "CONTROL": "DIMMER.OLD_LEVEL",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "RAMP_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_STOP": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NONE",
+      "UP",
+      "DOWN",
+      "UNDEFINED"
+     ]
+    },
+    "ERROR_REDUCED": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "BOOL"
+    },
+    "ERROR_OVERHEAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-AF-SEN-TEMP",
+   "channel": 1,
+   "type": "AIRFLAP",
+   "desc": {
+    "LEVEL": {
+     "OPERATIONS": 7,
+     "CONTROL": "AIRFLAP.LEVEL",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "von 100%",
+     "MIN": 0.0,
+     "MAX": 1.0
+    },
+    "OLD_LEVEL": {
+     "OPERATIONS": 2,
+     "CONTROL": "AIRFLAP.OLD_LEVEL",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "RAMP_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_STOP": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NONE",
+      "UP",
+      "DOWN",
+      "UNDEFINED"
+     ]
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "LOAD_FAILURE"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-AF-SEN-TEMP",
+   "channel": 2,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -1.0,
+     "MAX": 1024.0
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "HB_ERROR_MAX6675_FAILURE"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-OU-MOT-FAN-RPM",
+   "channel": 1,
+   "type": "FAN",
+   "desc": {
+    "LEVEL": {
+     "OPERATIONS": 7,
+     "CONTROL": "FAN.LEVEL",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "100%",
+     "MIN": 0.0,
+     "MAX": 1.0
+    },
+    "OLD_LEVEL": {
+     "OPERATIONS": 2,
+     "CONTROL": "FAN.OLD_LEVEL",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "RAMP_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_STOP": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NONE",
+      "UP",
+      "DOWN",
+      "UNDEFINED"
+     ]
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "LOAD_FAILURE"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-MOT-FAN-RPM",
+   "channel": 2,
+   "type": "HB_GENERIC",
+   "desc": {
+    "HB_RPM": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "U/min.",
+     "MIN": 0,
+     "MAX": 65535
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "FAN_RPM_FAIL"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-OU-MOT-SERVO",
+   "channel": 1,
+   "type": "SERVO",
+   "desc": {
+    "LEVEL": {
+     "OPERATIONS": 7,
+     "CONTROL": "SERVO.LEVEL",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "von 180°",
+     "MIN": 0.0,
+     "MAX": 1.0
+    },
+    "OLD_LEVEL": {
+     "OPERATIONS": 2,
+     "CONTROL": "SERVO.OLD_LEVEL",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "RAMP_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_STOP": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NONE",
+      "UP",
+      "DOWN",
+      "UNDEFINED"
+     ]
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "LOAD_FAILURE"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-MOT-WIN",
+   "channel": 1,
+   "type": "JPWNDCTRL",
+   "desc": {
+    "LEVEL": {
+     "OPERATIONS": 7,
+     "CONTROL": "JPWND.LEVEL",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "100%",
+     "MIN": 0.0,
+     "MAX": 1.0
+    },
+    "STOP": {
+     "OPERATIONS": 2,
+     "CONTROL": "JPWND.STOP",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NONE",
+      "UP",
+      "DOWN",
+      "UNDEFINED"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-MP3-LED",
+   "channel": 1,
+   "type": "SIGNAL_LED",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 7,
+     "CONTROL": "SWITCH.STATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "SUBMIT": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-MP3-LED",
+   "channel": 2,
+   "type": "SIGNAL_CHIME",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 7,
+     "CONTROL": "SWITCH.STATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "SUBMIT": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-RGB-TEALIGHT-BAT",
+   "channel": 1,
+   "type": "DIMMER",
+   "desc": {
+    "LEVEL": {
+     "OPERATIONS": 7,
+     "CONTROL": "DIMMER.LEVEL",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "100%",
+     "MIN": 0.0,
+     "MAX": 1.0
+    },
+    "OLD_LEVEL": {
+     "OPERATIONS": 2,
+     "CONTROL": "DIMMER.OLD_LEVEL",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "RAMP_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_STOP": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "WORKING": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "BOOL"
+    },
+    "DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 3,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NONE",
+      "UP",
+      "DOWN",
+      "UNDEFINED"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 2,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-RGB-TEALIGHT-BAT",
+   "channel": 2,
+   "type": "RGBW_COLOR",
+   "desc": {
+    "COLOR": {
+     "OPERATIONS": 7,
+     "CONTROL": "RGBW_COLOR.COLOR",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ON_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_TIME": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ACT_BRIGHTNESS": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ACT_HSV_COLOR_VALUE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ON_TIME_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_TIME_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ACT_BRIGHTNESS_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ACT_HSV_COLOR_VALUE_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "USER_COLOR": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    }
+   }
+  },
+  {
+   "device": "HB-OU-RGB-TEALIGHT-BAT",
+   "channel": 3,
+   "type": "RGBW_AUTOMATIC",
+   "desc": {
+    "PROGRAM": {
+     "OPERATIONS": 7,
+     "CONTROL": "RGBW_AUTOMATIC.PROGRAM",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ON_TIME": {
+     "OPERATIONS": 3,
+     "CONTROL": "RGBW_AUTOMATIC.ON_TIME",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_TIME": {
+     "OPERATIONS": 3,
+     "CONTROL": "RGBW_AUTOMATIC.RAMP_TIME",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ACT_MIN_BOARDER": {
+     "OPERATIONS": 3,
+     "CONTROL": "RGBW_AUTOMATIC.MIN_BOARDER",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ACT_MAX_BOARDER": {
+     "OPERATIONS": 3,
+     "CONTROL": "RGBW_AUTOMATIC.MAX_BOARDER",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ACT_BRIGHTNESS": {
+     "OPERATIONS": 3,
+     "CONTROL": "RGBW_AUTOMATIC.BRIGHTNESS",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ACT_MIN_BORDER_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ACT_MAX_BORDER_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ON_TIME_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "RAMP_TIME_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "FLOAT",
+     "UNIT": "s",
+     "MIN": 0.0,
+     "MAX": 85825945.6
+    },
+    "ACT_BRIGHTNESS_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ACT_COLOR_PROGRAM_STORE": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 3,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "INHIBIT": {
+     "OPERATIONS": 7,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "USER_PROGRAM": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    }
+   }
+  },
+  {
+   "device": "HB-RC-4-Dis-TH-CRG",
+   "channel": 5,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -40.0,
+     "MAX": 80.0
+    },
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 99
+    },
+    "BATTERY_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    }
+   }
+  },
+  {
+   "device": "HB-RC-4-Dis-TH-CRG",
+   "channel": 6,
+   "type": "HB_CRGSC",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "CRGSC.STATE",
+     "FLAGS": 1,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "CRGOFF",
+      "CRGON"
+     ]
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-Sec-RHS-3",
+   "channel": 1,
+   "type": "ROTARY_HANDLE_SENSOR",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "RHS.STATE",
+     "FLAGS": 1,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "CLOSED",
+      "TILTED",
+      "OPEN",
+      "EXTRA"
+     ]
+    },
+    "OPERATING_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": " V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "SABOTAGE"
+     ]
+    },
+    "LOWBAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-Sw1-TH-SC",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -40.0,
+     "MAX": 80.0
+    },
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 99
+    }
+   }
+  },
+  {
+   "device": "HB-Sw1-TH-SC",
+   "channel": 2,
+   "type": "SHUTTER_CONTACT",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "DOOR_SENSOR.STATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "SABOTAGE"
+     ]
+    },
+    "LOWBAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-DMX-Master",
+   "channel": 2,
+   "type": "KEY",
+   "desc": {
+    "PRESS_SHORT": {
+     "OPERATIONS": 6,
+     "CONTROL": "BUTTON.SHORT",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG": {
+     "OPERATIONS": 6,
+     "CONTROL": "BUTTON.LONG",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG_RELEASE": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "PRESS_CONT": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "SUBMIT": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-CAP-MOIST-T",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -150.0,
+     "MAX": 150.0
+    },
+    "OPERATING_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": " V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-CAP-MOIST-T",
+   "channel": 2,
+   "type": "WEATHER",
+   "desc": {
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 100
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-CAP-MOIST",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "OPERATING_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": " V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-CURRENT",
+   "channel": 1,
+   "type": "HB_GENERIC",
+   "desc": {
+    "CURRENT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "A",
+     "MIN": 0.0,
+     "MAX": 655.25
+    },
+    "DECISION_VALUE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "CURRENTSENSOR_FAIL"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-DIST-TOF",
+   "channel": 1,
+   "type": "HB_GENERIC_DIST",
+   "desc": {
+    "DISTANCE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "cm",
+     "MIN": 0.0,
+     "MAX": 1000.0
+    },
+    "BATTERY_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-DUMMY-BEACON-V2",
+   "channel": 1,
+   "type": "SWITCH",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 7,
+     "CONTROL": "SWITCH.STATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-DUMMY-BEACON",
+   "channel": 1,
+   "type": "GENERIC",
+   "desc": {
+    "FD_ENABLED": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-DUST",
+   "channel": 1,
+   "type": "HB_GENERIC_DUST",
+   "desc": {
+    "HB_PM25_AVG": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "µg/m³",
+     "MIN": 0.0,
+     "MAX": 10000.0
+    },
+    "HB_PM10_AVG": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "µg/m³",
+     "MIN": 0.0,
+     "MAX": 10000.0
+    },
+    "HB_PM25_MAX": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "µg/m³",
+     "MIN": 0.0,
+     "MAX": 10000.0
+    },
+    "HB_PM10_MAX": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "µg/m³",
+     "MIN": 0.0,
+     "MAX": 10000.0
+    },
+    "HB_PM25_MIN": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "µg/m³",
+     "MIN": 0.0,
+     "MAX": 10000.0
+    },
+    "HB_PM10_MIN": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "µg/m³",
+     "MIN": 0.0,
+     "MAX": 10000.0
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "ERR_SENSOR_NOT_AVAILABLE",
+      "ERR_INVALID_CHECKSUM",
+      "ERR_INVALID_RESPONSE_ID",
+      "ERR_INVALID_HEAD",
+      "ERR_INVALID_TAIL"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-IAQ",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -50.0,
+     "MAX": 120.0
+    },
+    "AIR_PRESSURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "hPa",
+     "MIN": 500.0,
+     "MAX": 1100.0
+    },
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 1,
+     "MAX": 99
+    },
+    "IAQ_LEVEL": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 100
+    },
+    "IAQ_STATE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "IAQ_GOOD",
+      "IAQ_AVERAGE",
+      "IAQ_LITTLE_BAD",
+      "IAQ_BAD",
+      "IAQ_WORSE",
+      "IAQ_VERY_BAD"
+     ]
+    },
+    "BATTERY_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-LDR-SC",
+   "channel": 1,
+   "type": "HB_LDRSC",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "LDRSC.STATE",
+     "FLAGS": 1,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "LDROFF",
+      "LDRON"
+     ]
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-LEV-TOF",
+   "channel": 1,
+   "type": "CAPACITIVE_FILLING_LEVEL_SENSOR",
+   "desc": {
+    "FILLING_LEVEL": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 100
+    },
+    "FILLING_LITER": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "L",
+     "MIN": 0.0,
+     "MAX": 100000000.0
+    },
+    "BATTERY_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-LEV-US",
+   "channel": 1,
+   "type": "CAPACITIVE_FILLING_LEVEL_SENSOR",
+   "desc": {
+    "FILLING_LEVEL": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 100
+    },
+    "FILLING_LITER": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "L",
+     "MIN": 0.0,
+     "MAX": 100000000.0
+    },
+    "BATTERY_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    },
+    "FILLING_HEIGHT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "cm",
+     "MIN": 0.0,
+     "MAX": 1000.0
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-LEV-US",
+   "channel": 1,
+   "type": "CAPACITIVE_FILLING_LEVEL_SENSOR",
+   "desc": {
+    "FILLING_LEVEL": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 100
+    },
+    "FILLING_LITER": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "L",
+     "MIN": 0.0,
+     "MAX": 100000000.0
+    },
+    "BATTERY_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    },
+    "FILLING_HEIGHT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "cm",
+     "MIN": 0.0,
+     "MAX": 1000.0
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "TEMP_SENSOR_FAIL"
+     ]
+    },
+    "LOWBAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-LEV-US",
+   "channel": 2,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -60.0,
+     "MAX": 125.0
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-PC-WM",
+   "channel": 1,
+   "type": "HB_GENERIC",
+   "desc": {
+    "HB_METER_READING": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "m3",
+     "MIN": 0.0,
+     "MAX": 4294967.295
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "OAPC_ERROR",
+      "FRAM_ERROR"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-PF-SC",
+   "channel": 1,
+   "type": "HB_PETFLAP_SENSOR",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "PFS.STATE",
+     "FLAGS": 1,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "CLOSED",
+      "OPEN_IN",
+      "OPEN_OUT"
+     ]
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "ANGLE_SENSOR_FAIL1",
+      "ANGLE_SENSOR_FAIL2",
+      "ANGLE_SENSOR_FAIL3",
+      "ANGLE_SENSOR_FAIL4",
+      "ANGLE_SENSOR_FAIL"
+     ]
+    },
+    "LOWBAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-PF-SC",
+   "channel": 2,
+   "type": "HB_PETFLAP_SENSOR_VOLT",
+   "desc": {
+    "OPERATING_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": " V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-PH-ORP",
+   "channel": 1,
+   "type": "HB_GENERIC",
+   "desc": {
+    "HB_PH": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "",
+     "MIN": 0.0,
+     "MAX": 14.0
+    },
+    "HB_ORP": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "mV",
+     "MIN": -2000,
+     "MAX": 2000
+    },
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -40.0,
+     "MAX": 80.0
+    },
+    "INFO_MSG": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "HB_OPERATION_NORMAL",
+      "HB_OPERATION_CALIBRATION"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-PH",
+   "channel": 1,
+   "type": "HB_GENERIC",
+   "desc": {
+    "HB_PH": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "",
+     "MIN": 0.0,
+     "MAX": 14.0
+    },
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -40.0,
+     "MAX": 80.0
+    },
+    "INFO_MSG": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "HB_OPERATION_NORMAL",
+      "HB_OPERATION_CALIBRATION"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-POOL",
+   "channel": 1,
+   "type": "HB_GENERIC",
+   "desc": {
+    "HB_PH": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "",
+     "MIN": 0.0,
+     "MAX": 14.0
+    },
+    "HB_ORP": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "mV",
+     "MIN": -2000,
+     "MAX": 2000
+    },
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -40.0,
+     "MAX": 80.0
+    },
+    "UNI_PRESSURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "bar",
+     "MIN": 0.0,
+     "MAX": 100000.0
+    },
+    "HB_FLOW_RATE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "l/min",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "INFO_MSG": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "HB_OPERATION_NORMAL",
+      "HB_OPERATION_CALIBRATION",
+      "HB_CALIBRATION_INVALID"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-POOL",
+   "channel": 2,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -80.0,
+     "MAX": 120.0
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-PRESS-SC",
+   "channel": 1,
+   "type": "GENERIC",
+   "desc": {
+    "UNI_PRESSURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "bar",
+     "MIN": 0.0,
+     "MAX": 100000.0
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-RFID-RC",
+   "channel": 1,
+   "type": "KEY",
+   "desc": {
+    "PRESS_SHORT": {
+     "OPERATIONS": 6,
+     "CONTROL": "RFIDBTN.SHORT",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG": {
+     "OPERATIONS": 6,
+     "CONTROL": "RFIDBTN.LONG",
+     "FLAGS": 1,
+     "TYPE": "ACTION"
+    },
+    "PRESS_LONG_RELEASE": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "PRESS_CONT": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    },
+    "RFID_CHIPID": {
+     "OPERATIONS": 5,
+     "CONTROL": "RFID.CHIPID",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    },
+    "STATE": {
+     "OPERATIONS": 7,
+     "CONTROL": "RFIDBTN.LEARN_STATE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "SUBMIT": {
+     "OPERATIONS": 2,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "STRING"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-TEMP-IR",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -450.0,
+     "MAX": 450.0
+    },
+    "LOWBAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-TEMP-MAX6675-DT",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -1024.0,
+     "MAX": 1024.0
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "HB_ERROR_MAX6675_FAILURE"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-TEMP-MAX6675-DT",
+   "channel": 5,
+   "type": "HB_PETFLAP_SENSOR_VOLT",
+   "desc": {
+    "OPERATING_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": " V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    },
+    "LOWBAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-TEMP-SC",
+   "channel": 1,
+   "type": "HB_PWRSC",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "PWRSC.STATE",
+     "FLAGS": 1,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "PWROFF",
+      "PWRON"
+     ]
+    },
+    "LOWBAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-TEMP-SC",
+   "channel": 2,
+   "type": "HB_CONDSC",
+   "desc": {
+    "STATE": {
+     "OPERATIONS": 5,
+     "CONTROL": "CONDSC.STATE",
+     "FLAGS": 1,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "CONDBELOW",
+      "CONDABOVE"
+     ]
+    },
+    "INSTALL_TEST": {
+     "OPERATIONS": 4,
+     "FLAGS": 3,
+     "TYPE": "ACTION"
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-TEMP-SC",
+   "channel": 3,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -20.0,
+     "MAX": 1024.0
+    },
+    "ERROR": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 9,
+     "TYPE": "ENUM",
+     "VALUE_LIST": [
+      "NO_ERROR",
+      "HB_ERROR_TEMPSENSOR_FAILURE"
+     ]
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-TEMP-DS18B20",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -150.0,
+     "MAX": 150.0
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-VOLT",
+   "channel": 1,
+   "type": "HB_GENERIC_VOLT",
+   "desc": {
+    "HB_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "V",
+     "MIN": 0.0,
+     "MAX": 1000.0
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-WEA",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -50.0,
+     "MAX": 120.0
+    },
+    "AIR_PRESSURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "hPa",
+     "MIN": 500.0,
+     "MAX": 1100.0
+    },
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 1,
+     "MAX": 99
+    },
+    "LUX": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "Lux",
+     "MIN": 0.0,
+     "MAX": 200000.0
+    },
+    "RAIN_COUNTER": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "mm",
+     "MIN": 0.0,
+     "MAX": 9666.265
+    },
+    "WIND_SPEED": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "km/h",
+     "MIN": 0.0,
+     "MAX": 1638.3
+    },
+    "WIND_DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "degree",
+     "MIN": 0,
+     "MAX": 355
+    },
+    "WIND_DIRECTION_RANGE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "degree",
+     "MIN": 0,
+     "MAX": 67
+    },
+    "GUST_SPEED": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "km/h",
+     "MIN": 0.0,
+     "MAX": 1638.3
+    },
+    "UVINDEX": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "",
+     "MIN": 0,
+     "MAX": 11
+    },
+    "LIGHTNING_COUNTER": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "",
+     "MIN": 0,
+     "MAX": 65535
+    },
+    "LIGHTNING_DISTANCE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "km",
+     "MIN": 0,
+     "MAX": 45
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-WEA",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -50.0,
+     "MAX": 120.0
+    },
+    "AIR_PRESSURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "hPa",
+     "MIN": 500.0,
+     "MAX": 1100.0
+    },
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 1,
+     "MAX": 99
+    },
+    "LUX": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "Lux",
+     "MIN": 0.0,
+     "MAX": 200000.0
+    },
+    "RAINING": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "RD_HEATING": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    },
+    "RAIN_COUNTER": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "mm",
+     "MIN": 0.0,
+     "MAX": 32767.0
+    },
+    "WIND_SPEED": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "km/h",
+     "MIN": 0.0,
+     "MAX": 1638.3
+    },
+    "WIND_DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "degree",
+     "MIN": 0,
+     "MAX": 355
+    },
+    "WIND_DIRECTION_RANGE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "degree",
+     "MIN": 0,
+     "MAX": 67
+    },
+    "GUST_SPEED": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "km/h",
+     "MIN": 0.0,
+     "MAX": 3276.7
+    },
+    "UVINDEX": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "",
+     "MIN": 0,
+     "MAX": 11
+    },
+    "LIGHTNING_COUNTER": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "",
+     "MIN": 0,
+     "MAX": 255
+    },
+    "LIGHTNING_DISTANCE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "km",
+     "MIN": 0,
+     "MAX": 45
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-WEA",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -50.0,
+     "MAX": 120.0
+    },
+    "AIR_PRESSURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "hPa",
+     "MIN": 500.0,
+     "MAX": 1100.0
+    },
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 1,
+     "MAX": 99
+    },
+    "LUX": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "Lux",
+     "MIN": 0.0,
+     "MAX": 65535.0
+    },
+    "RAIN_COUNTER": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "mm",
+     "MIN": 0.0,
+     "MAX": 9666.265
+    },
+    "WIND_SPEED": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "km/h",
+     "MIN": 0.0,
+     "MAX": 1638.3
+    },
+    "WIND_DIRECTION": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "degree",
+     "MIN": 0,
+     "MAX": 355
+    },
+    "WIND_DIRECTION_RANGE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "degree",
+     "MIN": 0,
+     "MAX": 67
+    },
+    "GUST_SPEED": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "km/h",
+     "MIN": 0.0,
+     "MAX": 1638.3
+    },
+    "UVINDEX": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "",
+     "MIN": 0,
+     "MAX": 11
+    },
+    "LIGHTNING_COUNTER": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "",
+     "MIN": 0,
+     "MAX": 65535
+    },
+    "LIGHTNING_DISTANCE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "km",
+     "MIN": 0,
+     "MAX": 45
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-WEIGHT-SC",
+   "channel": 2,
+   "type": "HB_GENERIC_WEIGHT",
+   "desc": {
+    "HB_WEIGHT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "g",
+     "MIN": -50000.0,
+     "MAX": 50000.0
+    }
+   }
+  },
+  {
+   "device": "HB-UNI-Sen-WEIGHT",
+   "channel": 1,
+   "type": "HB_GENERIC_WEIGHT",
+   "desc": {
+    "HB_WEIGHT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "g",
+     "MIN": -50000.0,
+     "MAX": 50000.0
+    },
+    "OPERATING_VOLTAGE": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": " V",
+     "MIN": 0.0,
+     "MAX": 25.5
+    },
+    "LOWBAT": {
+     "OPERATIONS": 5,
+     "CONTROL": "NONE",
+     "FLAGS": 1,
+     "TYPE": "BOOL"
+    }
+   }
+  },
+  {
+   "device": "HB-WDS40-THP-O",
+   "channel": 1,
+   "type": "WEATHER",
+   "desc": {
+    "TEMPERATURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "°C",
+     "MIN": -40.0,
+     "MAX": 80.0
+    },
+    "HUMIDITY": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "INTEGER",
+     "UNIT": "%",
+     "MIN": 0,
+     "MAX": 99
+    },
+    "AIR_PRESSURE": {
+     "OPERATIONS": 5,
+     "FLAGS": 1,
+     "TYPE": "FLOAT",
+     "UNIT": "hPa",
+     "MIN": 500.0,
+     "MAX": 1100.0
+    }
+   }
+  }
+ ]
+}

@@ -119,7 +119,7 @@ describe('the state icons (task 75)', () => {
     });
     it('every widget kind of the model has an icon', () => {
         expect(kindsOf({A: {CONTROL: 'X.A'}, B: {CONTROL: 'NONE'}})).toEqual(new Set(['X']));
-        for (const w of ['switch', 'dimmer', 'blind', 'thermostat', 'color', 'lock', 'door', 'button', 'contact', 'motion', 'reading', 'power', 'smoke', 'signal'] as const) {
+        for (const w of ['switch', 'dimmer', 'blind', 'thermostat', 'color', 'lock', 'door', 'button', 'contact', 'motion', 'reading', 'power', 'smoke', 'signal', 'state'] as const) {
             const s = stateIcon({model: {widget: w, tile: 'read', stateKey: 'STATE', commandKey: ''}, values: {}});
             expect(s.svg, w).toMatch(/^<svg/);
         }

@@ -1278,6 +1278,21 @@ const TRACE_LINES = [
 // task 193: lite-rpc's JSON path for the App - the two channels of the store with an interface,
 // their types, descriptions and values; setValue is remembered per stub run
 const liteValuesBy = new Map(); // per test (the cookie stub-app), so the projects do not see each other's setValue
+// occulited tasks 201/202: homebrew channels with their real descriptions (test/fixtures/hb-channel-descriptions.json, from
+// OpenCCU-Base#414) on BidCos-RF. listDevices names them only with the cookie stub-hb=1, so the unassigned lists of the
+// other specs stay as they are; a spec puts them into a room through the snapshot.
+const HB_FIXTURE = JSON.parse(fs.readFileSync(path.join(HERE, '../fixtures/hb-channel-descriptions.json'), 'utf8')).channels;
+const hbDesc = (device, channel) => HB_FIXTURE.find((c) => c.device === device && c.channel === channel).desc;
+export const HB_CHANNELS = {
+    'HBF0000001:1': {type: 'FAN', desc: hbDesc('HB-OU-MOT-FAN-RPM', 1), value: {LEVEL: 0.4}},
+    'HBW0000001:1': {type: 'JPWNDCTRL', desc: hbDesc('HB-OU-MOT-WIN', 1), value: {LEVEL: 0.5, DIRECTION: 0, WORKING: false}},
+    'HBG0000001:2': {type: 'ROTARY_HANDLE_SENSOR', desc: hbDesc('HB-GD-Sw1-TH-TS', 2), value: {STATE: 0}},
+    'HBG0000001:3': {type: 'SWITCH', desc: hbDesc('HB-GD-Sw1-TH-TS', 3), value: {STATE: false}},
+    'HBR0000001:1': {type: 'KEY', desc: hbDesc('HB-IR-Rcv-RC', 1), value: {}},
+    'HBP0000001:1': {type: 'HB_PETFLAP_SENSOR', desc: hbDesc('HB-UNI-Sen-PF-SC', 1), value: {STATE: 1, ERROR: 0, LOWBAT: false}},
+    'HBD0000001:1': {type: 'HB_GENERIC_DIST', desc: hbDesc('HB-UNI-Sen-DIST-TOF', 1), value: {DISTANCE: 1234, BATTERY_VOLTAGE: 2.9}},
+    'HBL0000001:1': {type: 'CAPACITIVE_FILLING_LEVEL_SENSOR', desc: hbDesc('HB-UNI-Sen-LEV-US', 1), value: {FILLING_LEVEL: 63, FILLING_LITER: 1890, BATTERY_VOLTAGE: 3.1, FILLING_HEIGHT: 82}},
+};
 function liteValuesOf(jar) {
     const id = jar['stub-app'] ?? '';
     if (!liteValuesBy.has(id)) liteValuesBy.set(id, {'000ABC:1': {SET_POINT_TEMPERATURE: 21.5, ACTUAL_TEMPERATURE: 20.2, SET_POINT_MODE: 0, BOOST_MODE: false, BOOST_TIME: 0}, '000DD8:3': {LEVEL: 0.6}, 'BidCoS-RF:2': {LEVEL: 0},
@@ -1308,7 +1323,9 @@ function liteValuesOf(jar) {
         '000B10:4': {LEVEL: 0.3, LEVEL_2: 0, ACTIVITY_STATE: 3, PROCESS: 0}, 'LEQ0000001:1': {LEVEL: 0.8, DIRECTION: 0, WORKING: false},
         '000B20:1': {LOCK_STATE: 1, ACTIVITY_STATE: 3, PROCESS: 0}, 'KEQ9999999:1': {STATE: false, DIRECTION: 0, WORKING: false, STATE_UNCERTAIN: false},
         // occulited task 176: the addon interface's variables and programs (LOGIC below)
-        ...Object.fromEntries(Object.entries(LOGIC).map(([a, o]) => [a, {...o.value}]))});
+        ...Object.fromEntries(Object.entries(LOGIC).map(([a, o]) => [a, {...o.value}])),
+        // occulited tasks 201/202: the homebrew channels
+        ...Object.fromEntries(Object.entries(HB_CHANNELS).map(([a, o]) => [a, {...o.value}]))});
     return liteValuesBy.get(id);
 }
 const liteParents = {'HmIP-RCV-1:1': 'HmIP-RCV-50'};
@@ -1323,10 +1340,12 @@ const liteTypes = {'HmIP-RCV-1:1': 'KEY_TRANSCEIVER', '000D40:1': 'SWITCH_TRANSM
     // occulited B-103: the heating group's channel and its member
     '000F04:3': 'SWITCH_VIRTUAL_RECEIVER', 'INT0000011:1': 'HEATING_CLIMATECONTROL_TRANSCEIVER', '000A9D:1': 'HEATING_CLIMATECONTROL_TRANSCEIVER',
     // occulited tasks 113/114: two blinds and two locks
-    '000B10:4': 'BLIND_VIRTUAL_RECEIVER', 'LEQ0000001:1': 'BLIND', '000B20:1': 'DOOR_LOCK_STATE_TRANSMITTER', 'KEQ9999999:1': 'KEYMATIC'};
+    '000B10:4': 'BLIND_VIRTUAL_RECEIVER', 'LEQ0000001:1': 'BLIND', '000B20:1': 'DOOR_LOCK_STATE_TRANSMITTER', 'KEQ9999999:1': 'KEYMATIC',
+    // occulited tasks 201/202: the homebrew channels (HB_CHANNELS)
+    ...Object.fromEntries(Object.entries(HB_CHANNELS).map(([a, o]) => [a, o.type]))};
 // a channel whose description is not its type's in liteDescs (the BidCos smoke detector shares the type's name)
 const liteDescOverride = {'NEQ0123459:1': 'SMOKE_DETECTOR_BIDCOS', '000ABD:1': 'HEATING_CLIMATECONTROL_TRANSCEIVER_WALL'};
-const liteDescOf = (addr) => liteDescs[liteDescOverride[addr] ?? liteTypes[addr]];
+const liteDescOf = (addr) => HB_CHANNELS[addr]?.desc ?? liteDescs[liteDescOverride[addr] ?? liteTypes[addr]];
 const liteDescs = {
     // occulited tasks 113/114: the blinds' and the locks' action datapoints (HmIP ACTIVITY_STATE/PROCESS, BidCos DIRECTION/WORKING)
     BLIND_VIRTUAL_RECEIVER: {LEVEL: {CONTROL: 'BLIND_VIRTUAL_RECEIVER.LEVEL', OPERATIONS: 7, TYPE: 'FLOAT', MIN: 0, MAX: 1}, LEVEL_2: {CONTROL: 'BLIND_VIRTUAL_RECEIVER.LEVEL_2', OPERATIONS: 7, TYPE: 'FLOAT', MIN: 0, MAX: 1}, STOP: {CONTROL: 'BLIND_VIRTUAL_RECEIVER.STOP', OPERATIONS: 2, TYPE: 'ACTION'},
@@ -1580,7 +1599,7 @@ function liteParamsetsRoute(req, u, res) {
         for (const addr of b.addresses ?? []) {
             const ty = liteTypes[addr];
             if (!ty) { errors[addr] = 'Unknown instance'; continue; }
-            const model = liteDescOverride[addr] ?? ty;
+            const model = HB_CHANNELS[addr] ? addr.split(":")[0] : liteDescOverride[addr] ?? ty;
             const key = `${iface}/${model === ty ? 'STUB-' + ty : 'STUB-' + model}/1.0.0/1/${ty}/${b.paramset ?? 'VALUES'}`;
             keys[addr] = key;
             paramsets[key] = liteDescOf(addr);
@@ -1610,8 +1629,10 @@ function liteRoute(req, u, res) {
             switch (r.method) {
                 case 'listDevices': {
                     // occulited task 183: the whole list - every channel the stub knows, and the devices naming them
-                    const chans = Object.keys(liteTypes).map((a) => ({ADDRESS: a, TYPE: liteTypes[a], PARENT: a.split(':')[0], ...(liteParents[a] ? {PARENT_TYPE: liteParents[a]} : {}), ...(a in liteFlags ? {FLAGS: liteFlags[a]} : {})}));
-                    const devs = [...new Set(Object.keys(liteTypes).map((a) => a.split(':')[0]))].map((d) => ({ADDRESS: d, TYPE: d, CHILDREN: Object.keys(liteTypes).filter((a) => a.startsWith(`${d}:`))}));
+                    const hbOn = cookieJar(req)['stub-hb'] === '1';
+                    const listed = Object.keys(liteTypes).filter((a) => hbOn || !HB_CHANNELS[a]);
+                    const chans = listed.map((a) => ({ADDRESS: a, TYPE: liteTypes[a], PARENT: a.split(':')[0], ...(liteParents[a] ? {PARENT_TYPE: liteParents[a]} : {}), ...(a in liteFlags ? {FLAGS: liteFlags[a]} : {})}));
+                    const devs = [...new Set(listed.map((a) => a.split(':')[0]))].map((d) => ({ADDRESS: d, TYPE: d, CHILDREN: listed.filter((a) => a.startsWith(`${d}:`))}));
                     return {jsonrpc: '2.0', result: [...devs, ...chans], id: r.id};
                 }
                 case 'getDeviceDescription':

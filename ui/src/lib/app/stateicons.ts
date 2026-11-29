@@ -232,6 +232,9 @@ export function stateIcon({model: m, values, desc, parent = '', pressed = false,
             return knx(icon && knxSVG(icon) !== undefined ? icon : autoIcon(m, desc), pressed ? 'on' : '');
         case 'reading':
             return readingIcon(values, desc);
+        case 'state':
+            // occulited task 201: a homebrew device's enum state - the notice, lit past the list's first value
+            return knx('message_notice', on ? 'on' : '');
     }
     return knx('weather_station_generic');
 }
