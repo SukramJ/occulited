@@ -307,12 +307,14 @@ func (a *SystemAPI) restoreImportDevices(w http.ResponseWriter, r *http.Request)
 	}
 	withCaller(r, a.trustLog()).Info("restore: paired devices imported, rebooting", "file", body.File, "bidcos_rf", res.Backup.BidCosRF.Devices, "hmip", res.Backup.HmIP.Devices, "wired", res.Backup.BidCosWired.Devices, "non_default_key", res.NonDefaultKey, "key_check", keyCheck, "target_key_replaced", res.TargetKeyReplaced, "hmip_module_changed", rec.HmIP.ModuleChanged, "hmip_from", rec.HmIP.FromSGTIN, "hmip_to", rec.HmIP.ToSGTIN, "aside", res.Aside)
 	if a.Manager == nil {
+		a.kickImportedHBRFETH(groups)
 		writeJSON(w, 200, map[string]any{"ok": true, "imported": res, "record": rec, "names": names, "groups": groups, "key_check": keyCheck, "rebooting": false, "message": "imported; reboot to apply it"})
 		return
 	}
 	a.markBoot(bootexpect.KindRestore)
 	if err := a.Manager.Reboot(context.Background()); err != nil {
 		a.unmarkBoot()
+		a.kickImportedHBRFETH(groups)
 		writeJSON(w, 200, map[string]any{"ok": true, "imported": res, "record": rec, "names": names, "groups": groups, "key_check": keyCheck, "rebooting": false, "message": "imported, but the reboot did not start: " + err.Error()})
 		return
 	}
@@ -382,6 +384,27 @@ func (a *SystemAPI) radioImportDismiss(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// kickHBRFETH asks the HB-RF-ETH watch for a connect now; the tests' seam.
+var kickHBRFETH = func(w *radio.HBRFETHWatch) { w.Kick() }
+
+// kickImportedHBRFETH connects the board an import's hb_rf_eth group set, where the system stays
+// up (no reboot follows: no manager, or the reboot did not start).
+//
+// openccu-lite B-198 (occulited, openccu-lite#26): never before the import's reboot. The kick
+// starts the radio hotplug at once, and with a board that is not connected yet - a system set up
+// afresh, whose HB-RF-ETH address comes with the backup - that hotplug connects the board, resets
+// and probes its module and re-plans the radio stack on the files just imported, while the reboot
+// a second later stops it somewhere on the way; its note for a fresh connect
+// (radio.HBRFETHReconnectFile) is on the userfs and outlives the reboot. After such an import the
+// first boot brought BidCos-RF up and not HmIP-RF; a second reboot did. A board that was connected
+// already (the import of B-190's lab run) gave the hotplug nothing to do. The boot's detection
+// connects the board from the written address as at every boot, so the reboot needs no kick.
+func (a *SystemAPI) kickImportedHBRFETH(groups map[string]importGroupResult) {
+	if g, ok := groups[system.GroupHBRFETH]; ok && g.OK && a.HBRFETH != nil {
+		kickHBRFETH(a.HBRFETH)
+	}
+}
+
 // importGroupResult is what became of one chosen group.
 type importGroupResult struct {
 	OK    bool   `json:"ok"`
@@ -412,12 +435,10 @@ func (a *SystemAPI) importGroups(ctx context.Context, r *http.Request, path stri
 	for _, id := range asked {
 		switch id {
 		case system.GroupHBRFETH:
+			// written only: the import reboots, and the boot's detection connects the board (B-198,
+			// see kickImportedHBRFETH)
 			v := rep.Settings[id].Value
-			err := a.Root.ImportHBRFETH(v)
-			if err == nil && a.HBRFETH != nil {
-				a.HBRFETH.Kick()
-			}
-			done(id, importGroupResult{Value: v}, err)
+			done(id, importGroupResult{Value: v}, a.Root.ImportHBRFETH(v))
 		case system.GroupHostname:
 			v := rep.Settings[id].Value
 			old := a.Root.Hostname()

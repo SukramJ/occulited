@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/hobbyquaker/occulited/internal/firewall"
 	"github.com/hobbyquaker/occulited/internal/interfaces"
 	"github.com/hobbyquaker/occulited/internal/priv"
+	"github.com/hobbyquaker/occulited/internal/radio"
 	"github.com/hobbyquaker/occulited/internal/system"
 )
 
@@ -210,6 +212,60 @@ func TestRestoreImportSettingsAlone(t *testing.T) {
 		if _, err := os.Stat(string(rig2.root) + p); err == nil {
 			t.Errorf("%s exists after an import without groups", p)
 		}
+	}
+}
+
+// TestRestoreImportHBRFETHNoKickBeforeReboot (occulited B-198, openccu-lite#26): the hb_rf_eth
+// group writes the address and starts no radio hotplug when the import reboots - the boot's
+// detection connects the board; a kick a second before the reboot connected and probed the board
+// and re-planned the radio stack on the imported files while the system went down. Where no reboot
+// follows (it failed to start, or there is no manager) the board is connected at once, as before.
+func TestRestoreImportHBRFETHNoKickBeforeReboot(t *testing.T) {
+	kicks := 0
+	old := kickHBRFETH
+	kickHBRFETH = func(*radio.HBRFETHWatch) { kicks++ }
+	t.Cleanup(func() { kickHBRFETH = old })
+	for _, tc := range []struct {
+		name      string
+		rebootErr error
+		noManager bool
+		group     bool
+		kicks     int
+		rebooting bool
+	}{
+		{name: "rebooting", group: true, kicks: 0, rebooting: true},
+		{name: "the reboot did not start", group: true, rebootErr: errors.New("no reboot command"), kicks: 1},
+		{name: "no manager", group: true, noManager: true, kicks: 1},
+		{name: "group not chosen", group: false, rebootErr: errors.New("no reboot command"), kicks: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kicks = 0
+			rig, api := importRig(t)
+			api.HBRFETH = &radio.HBRFETHWatch{Root: string(rig.root)}
+			if tc.noManager {
+				api.Manager = nil
+			}
+			rig.m.setErr(tc.rebootErr)
+			writeSBK(t, rig.root, "restore-move.sbk", movingBackup())
+			groups := `[]`
+			if tc.group {
+				groups = `["hb_rf_eth"]`
+			}
+			st, _, out := rig.do(t, "POST", "/restore/import-devices", `{"confirm":true,"file":"restore-move.sbk","groups":`+groups+`}`)
+			if st != 200 {
+				t.Fatalf("import: %d %v", st, out)
+			}
+			if out["rebooting"] != tc.rebooting {
+				t.Errorf("rebooting %v, want %v", out["rebooting"], tc.rebooting)
+			}
+			if kicks != tc.kicks {
+				t.Errorf("HB-RF-ETH kicks %d, want %d", kicks, tc.kicks)
+			}
+			b, _ := os.ReadFile(string(rig.root) + "/etc/config/hb_rf_eth")
+			if tc.group && string(b) != "192.168.1.50\n" {
+				t.Errorf("hb_rf_eth %q", b)
+			}
+		})
 	}
 }
 
