@@ -249,6 +249,9 @@ func (a *SystemdAddons) Install(ctx context.Context, archive io.Reader) (*Instal
 	if m != nil {
 		imgs.Images, imgs.Missing, imgs.Err = addonimage.FromArchiveFile(staged.Path, m.UI)
 	}
+	// occulited task 200: the devices block's files too, into a staging directory the helper places
+	// them from once the manifest is applied
+	devSrc, devErr := stageDeviceData(a.Scripts.Root, m, staged.Path)
 	archive = staged
 	before := a.rcdSnapshot()
 	// B-98: what ran before the installer did. An update script stops its addon, and when its own
@@ -267,6 +270,9 @@ func (a *SystemdAddons) Install(ctx context.Context, archive io.Reader) (*Instal
 		// the installer did not run
 		for _, id := range premarked {
 			a.clearFullWalk(id)
+		}
+		if devSrc != "" {
+			_ = os.RemoveAll(devSrc) // occulited task 200: nothing to place
 		}
 		a.journalAddonRun(addonRun{action: "install", id: addonIDFrom(ctx), err: err})
 		return nil, err
@@ -552,6 +558,9 @@ func (a *SystemdAddons) Install(ctx context.Context, archive io.Reader) (*Instal
 	// addon that declares it (a failed installer left the manifest of the version before), removed
 	// for one whose new version no longer does
 	res.Output += a.syncProfilesAfterChange(append(append([]string{}, fresh...), touched...)...)
+	// occulited task 200: the package's devices placed as root after the checks, rfd restarted for
+	// changed descriptions
+	res.Output += a.deviceDataAfterInstall(ctx, m, devSrc, devErr, append(append([]string{}, fresh...), touched...))
 	a.journalAddonRun(addonRun{action: "install", id: installedID(ctx, fresh, touched), output: res.Output, ran: true, exit: res.Exit, meaning: res.Meaning})
 	// openccu-lite task 406: an addon's web ingress exists once its manifest is stored and its group
 	// made, both after the installer's own drop-in sync - rendered now, lighttpd reloaded when new
@@ -766,6 +775,12 @@ func (a *SystemdAddons) Uninstall(ctx context.Context, id string) (UninstallResu
 	syncIngressAfterChange(ctx, a.Scripts.Root)
 	// occulited task 136: and its profile snippet (runtime.bin) with its rc.d entry
 	a.syncProfilesAfterChange()
+	// occulited task 200: and its device data (the devices block), with its stored manifest
+	if dd := a.syncDeviceDataAfterUninstall(ctx); dd != "" {
+		for _, l := range strings.Split(strings.TrimPrefix(dd, "\n"), "\n") {
+			out.SystemRemoved = append(out.SystemRemoved, strings.TrimPrefix(l, "[system] "))
+		}
+	}
 	// occulited B-160: and the names it gave the devices of its interface, once the addon is gone
 	// and the interface is no addon's any more - after the journal's lines above, so the answer
 	// carries it and the log line below says it
@@ -912,7 +927,8 @@ func (a *SystemdAddons) RemoveRCEntry(ctx context.Context, id string, withTarget
 	}
 	res.Removed = append(res.Removed, a.Systemd.RemoveAddonTimers(ctx, id)...)
 	res.Removed = append(res.Removed, a.Scripts.Root.removeAddonPolicyFiles(id)...)
-	a.syncProfilesAfterChange() // occulited task 136
+	a.syncProfilesAfterChange()         // occulited task 136
+	a.syncDeviceDataAfterUninstall(ctx) // occulited task 200
 	a.regenerateFirewall(ctx)
 	a.Tokens.forget(a.Scripts.Root, id)
 	a.Daemons.Forget(id)

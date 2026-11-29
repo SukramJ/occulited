@@ -188,6 +188,17 @@
         "technical": {"$ref": "#/$defs/text", "description": "What the addon reads, which ports it opens, what it contacts outside the system and where its data lives (occulited task 188, D-90). Shown behind the card's Details and in the install question."}
       }
     },
+    "devices": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "device data for devices the image does not know (occulited task 200; openccu-lite after 2.1.0-dev.0): paths from the package root like ui.icon - rftypes a directory of device descriptions (*.xml) for rfd, images a directory with 50/ and 250/ of device pictures (*.png), devdb a file of DEVDB.tcl's shape (array set DEV_PATHS {...}). The install takes them out of the archive, the system checks them and copies them as root into /firmware/rftypes, /www/config/img/devices/{50,250} and a DEVDB fragment, restarts rfd, and removes them at the uninstall.",
+      "properties": {
+        "rftypes": {"allOf": [{"$ref": "#/$defs/relpath"}, {"not": {"pattern": "(^|/)\\.(/|$)|//|/$"}}]},
+        "images": {"allOf": [{"$ref": "#/$defs/relpath"}, {"not": {"pattern": "(^|/)\\.(/|$)|//|/$"}}]},
+        "devdb": {"allOf": [{"$ref": "#/$defs/relpath"}, {"not": {"pattern": "(^|/)\\.(/|$)|//|/$"}}]}
+      }
+    },
     "backup": {
       "type": "object",
       "additionalProperties": false,

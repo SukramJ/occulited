@@ -317,6 +317,11 @@ type Ops interface {
 	// renders the text itself and writes only for a bin that is a directory inside home, given to
 	// root and found clean; adopt (the install and an update) gives entries of another owner to root.
 	AddonProfile(path, home, bin string, adopt bool) error
+	// AddonDeviceData places the device data the install staged in src for an addon, or removes the
+	// addon's device data when src is "" (occulited task 200, devicedata.go): root is the filesystem
+	// root, which the helper checks is its own; src must lie in a staging directory; the targets and
+	// the record the helper derives from the id.
+	AddonDeviceData(root, id, src string) (DeviceDataResult, error)
 }
 
 // SmartDeviceRe is the one device shape the SMART read admits: a whole SCSI/SATA/USB disk

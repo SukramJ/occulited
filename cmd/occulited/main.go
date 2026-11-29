@@ -892,6 +892,10 @@ func run(opts daemonOptions) error {
 		if changed := sa.SyncAddonProfiles(); len(changed) > 0 {
 			log.Info("addon profiles: PATH snippets renewed", "changes", changed)
 		}
+		// occulited task 200: the device data of addons that went while this binary did not run
+		if lines := sa.PruneAddonDeviceData(context.Background()); len(lines) > 0 {
+			log.Info("addon device data: left-overs removed", "lines", lines)
+		}
 	}
 	if catSvc != nil && *rootDir == "/" {
 		go catSvc.Run(context.Background()) // the daily GitHub refresh of the latest releases (conditional requests)
@@ -1410,7 +1414,7 @@ func run(opts daemonOptions) error {
 		return o.Name, o.Enums, true
 	}
 	// task 39: the device pictures of the CCU's catalogue, for the service messages
-	devImages := &devimg.Catalog{Path: filepath.Join(*rootDir, devimg.DefaultPath)}
+	devImages := &devimg.Catalog{Path: filepath.Join(*rootDir, devimg.DefaultPath), FragmentDir: filepath.Join(*rootDir, devimg.DefaultFragmentDir)}
 	sysAPI.DeviceImage = devImages.Image
 	sysAPI.NodeName = func(path string) (string, bool) {
 		n, err := store.NodeName(path)

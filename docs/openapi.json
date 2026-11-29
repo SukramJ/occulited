@@ -3062,6 +3062,16 @@
               "null"
             ]
           },
+          "devices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManifestDevices"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "error": {
             "type": "string"
           },
@@ -6969,6 +6979,20 @@
         ],
         "type": "object"
       },
+      "ManifestDevices": {
+        "properties": {
+          "devdb": {
+            "type": "string"
+          },
+          "images": {
+            "type": "string"
+          },
+          "rftypes": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ManifestPortInfo": {
         "properties": {
           "label": {
@@ -10279,6 +10303,38 @@
         ],
         "type": "object"
       },
+      "SystemAddonDeviceData": {
+        "properties": {
+          "device_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "entries": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pictures": {
+            "type": "integer"
+          },
+          "rftypes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "id",
+          "pictures",
+          "rftypes"
+        ],
+        "type": "object"
+      },
       "SystemAddonPolicy": {
         "properties": {
           "data_dirs": {
@@ -11437,6 +11493,15 @@
           "added": {
             "type": "integer"
           },
+          "addons": {
+            "items": {
+              "$ref": "#/components/schemas/SystemAddonDeviceData"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "available": {
             "type": "boolean"
           },
@@ -11451,6 +11516,9 @@
           },
           "path": {
             "type": "string"
+          },
+          "pictures": {
+            "type": "boolean"
           },
           "removed": {
             "type": "integer"
@@ -11472,6 +11540,7 @@
           "image",
           "mode",
           "path",
+          "pictures",
           "removed",
           "replaced",
           "state"

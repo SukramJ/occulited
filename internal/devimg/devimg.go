@@ -5,25 +5,38 @@
 //
 // The file is Tcl: `array set DEV_PATHS {<type> {{50 <path>} {250 <path>}} ...}`, a type with a
 // space in braces. It is read once and again when its modification time changes.
+//
+// Beside it, the fragments of addons that bring device data (occulited task 200: the manifest's devices block,
+// placed by the privilege helper as <id>.devdb.tcl in FragmentDir, the same DEV_PATHS form) add the
+// types the image does not know; a type of the image's catalogue is never taken from a fragment.
 package devimg
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
-	"time"
 )
 
 // DefaultPath is the catalogue on the image.
 const DefaultPath = "/www/config/devdescr/DEVDB.tcl"
 
+// DefaultFragmentDir is where the addons' fragments are (priv.DeviceDataDir).
+const DefaultFragmentDir = "/usr/local/etc/config/addon-devicedata"
+
+// FragmentSuffix names a fragment in the fragment directory.
+const FragmentSuffix = ".devdb.tcl"
+
 // Catalog answers a type's picture.
 type Catalog struct {
 	Path string
+	// FragmentDir is where the addons' fragments are; "" is DefaultFragmentDir, "-" none.
+	FragmentDir string
 
 	mu    sync.Mutex
-	mtime time.Time
-	size  int64
+	sig   string            // the files' names, sizes and times when last read
 	paths map[string]string // type -> the 50 px picture's URL path
 	lower map[string]string // lower-case type -> the same
 }
@@ -43,35 +56,88 @@ func (c *Catalog) Image(typ string) string {
 	return c.lower[strings.ToLower(typ)]
 }
 
-func (c *Catalog) loadLocked() {
+// files are the catalogue and the fragments, the catalogue first, the fragments by name.
+func (c *Catalog) files() []string {
 	p := c.Path
 	if p == "" {
 		p = DefaultPath
 	}
-	fi, err := os.Stat(p)
+	out := []string{p}
+	dir := c.FragmentDir
+	if dir == "" {
+		dir = DefaultFragmentDir
+	}
+	if dir == "-" {
+		return out
+	}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		c.paths, c.lower, c.mtime, c.size = nil, nil, time.Time{}, 0
+		return out
+	}
+	var frags []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), FragmentSuffix) && e.Type().IsRegular() {
+			frags = append(frags, filepath.Join(dir, e.Name()))
+		}
+	}
+	sort.Strings(frags)
+	return append(out, frags...)
+}
+
+func (c *Catalog) loadLocked() {
+	files := c.files()
+	var sig strings.Builder
+	any := false
+	for _, f := range files {
+		if fi, err := os.Stat(f); err == nil {
+			any = true
+			fmt.Fprintf(&sig, "%s %d %d\n", f, fi.Size(), fi.ModTime().UnixNano())
+		}
+	}
+	if !any {
+		c.paths, c.lower, c.sig = nil, nil, ""
 		return
 	}
-	if c.paths != nil && fi.ModTime().Equal(c.mtime) && fi.Size() == c.size {
+	if c.paths != nil && sig.String() == c.sig {
 		return
 	}
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return
+	paths := map[string]string{}
+	for i, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		for k, v := range Parse(string(b)) {
+			if _, taken := paths[k]; taken && i > 0 {
+				continue // a fragment never replaces the image's picture, nor an earlier fragment's
+			}
+			paths[k] = v
+		}
 	}
-	c.paths = Parse(string(b))
+	c.paths = paths
 	c.lower = make(map[string]string, len(c.paths))
 	for k, v := range c.paths {
 		c.lower[strings.ToLower(k)] = v
 	}
-	c.mtime, c.size = fi.ModTime(), fi.Size()
+	c.sig = sig.String()
 }
 
 // Parse reads DEV_PATHS out of the catalogue's text: type -> the 50 px picture's path. Only paths
 // under /config/img/devices/ are taken.
 func Parse(text string) map[string]string {
 	out := map[string]string{}
+	for typ, sizes := range ParseAll(text) {
+		if p, ok := sizes["50"]; ok {
+			out[typ] = p
+		}
+	}
+	return out
+}
+
+// ParseAll reads DEV_PATHS out of the catalogue's text with every size: type -> size -> path. Only
+// paths under /config/img/devices/ without a ".." are taken; a type without one is left out.
+func ParseAll(text string) map[string]map[string]string {
+	out := map[string]map[string]string{}
 	i := strings.Index(text, "array set DEV_PATHS")
 	if i < 0 {
 		return out
@@ -90,8 +156,11 @@ func Parse(text string) map[string]string {
 		typ := strings.Join(strings.Fields(items[k]), " ")
 		for _, pair := range list(items[k+1]) {
 			f := list(pair)
-			if len(f) == 2 && f[0] == "50" && strings.HasPrefix(f[1], "/config/img/devices/") && !strings.Contains(f[1], "..") {
-				out[typ] = f[1]
+			if len(f) == 2 && strings.HasPrefix(f[1], "/config/img/devices/") && !strings.Contains(f[1], "..") {
+				if out[typ] == nil {
+					out[typ] = map[string]string{}
+				}
+				out[typ][f[0]] = f[1]
 			}
 		}
 	}

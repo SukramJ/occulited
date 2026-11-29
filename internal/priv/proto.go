@@ -1442,6 +1442,9 @@ func (s *Server) do(ctx context.Context, req request) response {
 	if res, ok := s.doAddonProfile(req); ok {
 		return res
 	}
+	if res, ok := s.doAddonDeviceData(req); ok {
+		return res
+	}
 	ops := s.ops()
 	fail := func(err error) response {
 		if err != nil {

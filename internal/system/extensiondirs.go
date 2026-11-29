@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/hobbyquaker/occulited/internal/priv"
 )
 
 // The writable extension directories of the image (D-66): /firmware/rftypes, where addons link
@@ -51,12 +53,22 @@ type DeviceDescriptions struct {
 	State string `json:"state"`
 	// Restarted (the reset's answer only): rfd was restarted afterwards.
 	Restarted bool `json:"restarted,omitempty"`
+	// Addons are the addons whose devices block the system placed (occulited task 200): how
+	// many descriptions, pictures and device database entries each, and the device types.
+	Addons []AddonDeviceData `json:"addons,omitempty"`
+	// Pictures says whether the image's picture directories are writable extension directories, so
+	// an addon's device pictures can be added (images after 2.1.0-dev.0).
+	Pictures bool `json:"pictures"`
 }
 
 // DeviceDescriptions reads the state of RFTypesDir. Nothing needs root: the layers are root's but
 // world-readable, the mount table is /proc/self/mountinfo.
 func (r Root) DeviceDescriptions() DeviceDescriptions {
-	return r.extensionDir(RFTypesDir)
+	d := r.extensionDir(RFTypesDir)
+	d.Addons = r.AddonDeviceDataList()
+	mi := readFile(r.join("/proc/self/mountinfo"))
+	d.Pictures = mountedType(mi, priv.DeviceDataPictureDirs["50"]) != "" && mountedType(mi, priv.DeviceDataPictureDirs["250"]) != ""
+	return d
 }
 
 func (r Root) extensionDir(dir string) DeviceDescriptions {

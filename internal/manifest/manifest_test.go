@@ -686,3 +686,33 @@ func TestUnknownRuntimeKeyIgnored(t *testing.T) {
 		t.Fatalf("%v %+v", err, m)
 	}
 }
+
+// devices (occulited task 200): relative paths inside the package, at least one declared.
+func TestDevices(t *testing.T) {
+	base := `{"format":1,"id":"hb","name":"HB","runtime":{},"devices":%s}`
+	good := []string{
+		`{"rftypes":"homebrew/rftypes"}`,
+		`{"rftypes":"homebrew/rftypes","images":"homebrew/img/devices","devdb":"homebrew/devdb.tcl"}`,
+	}
+	for _, g := range good {
+		m, err := Parse([]byte(fmt.Sprintf(base, g)))
+		if err != nil || m.Devices == nil {
+			t.Errorf("%s: %v", g, err)
+		}
+	}
+	bad := map[string]string{
+		`{}`:                      "declares none",
+		`{"rftypes":"/firmware"}`: "rftypes",
+		`{"images":"../x"}`:       "images",
+		`{"devdb":"a//b"}`:        "devdb",
+		`{"devdb":"a/./b"}`:       "devdb",
+	}
+	for b, want := range bad {
+		if _, err := Parse([]byte(fmt.Sprintf(base, b))); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", b, err, want)
+		}
+	}
+	if (*Devices)(nil).Validate() != nil {
+		t.Error("nil")
+	}
+}

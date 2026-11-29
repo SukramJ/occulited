@@ -398,6 +398,16 @@
             {#if dd.replaced > 0 || dd.removed > 0}
                 <dt>{t('Changed image files')}</dt><dd class="ol-warn">{t('{replaced} replaced, {removed} removed by addons. The next boot restores the removed ones; the reset restores both.', {replaced: dd.replaced, removed: dd.removed})}</dd>
             {/if}
+            <!-- occulited task 200: what the system placed for addons whose manifest declares devices -->
+            {#if dd.addons?.length}
+                <dt>{t('Device data of addons')}</dt>
+                <dd data-dd-addons>
+                    {#each dd.addons as a (a.id)}
+                        <div data-dd-addon={a.id} title={a.device_types?.join(', ') ?? ''}>{t('{id}: {rftypes} descriptions, {pictures} pictures', {id: a.id, rftypes: a.rftypes, pictures: a.pictures})}</div>
+                    {/each}
+                    {#if !dd.pictures}<div class="ol-muted">{t('This image cannot add device pictures: an addon brings its descriptions, but its pictures are left out.')}</div>{/if}
+                </dd>
+            {/if}
         </dl>
     {/if}
     <!-- task 150: the radio load (duty cycle, carrier sense) is the Status page's alone -->

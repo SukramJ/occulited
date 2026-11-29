@@ -401,6 +401,10 @@ export interface DeviceDescriptions {
     removed: number;
     state: string;
     restarted?: boolean;
+    /** occulited task 200: what each addon's devices block placed */
+    addons?: {id: string; rftypes: number; pictures: number; entries: number; device_types?: string[]}[];
+    /** the picture directories are writable extension directories too (images after 2.1.0-dev.0) */
+    pictures?: boolean;
 }
 export interface Radio {
     mode: string;

@@ -107,9 +107,43 @@ type Manifest struct {
 	// backup's tar, which takes the staging like any other content of /usr/local. Absent: the addon's
 	// tree is backed up as it lies, as always.
 	Backup *Backup `json:"backup,omitempty"`
+	// Devices (occulited task 200): device descriptions, pictures and device database entries the
+	// addon brings for devices the image does not know (homebrew devices). The install takes them out
+	// of the package archive before any of its code runs, and the system copies them as root - the
+	// descriptions into rfd's /firmware/rftypes, the pictures to the CCU's /config/img/devices/{50,250},
+	// the entries beside DEVDB.tcl - after checking them, restarts rfd, and removes them at the
+	// uninstall. The addon writes nothing outside its own tree and needs no process for it.
+	Devices *Devices `json:"devices,omitempty"`
 	// Warnings are what Parse put right instead of refusing (a summary cut to SummaryMax): for the
 	// log and the catalogue's check, never part of the manifest.
 	Warnings []string `json:"-"`
+}
+
+// Devices is the manifest's devices block (occulited task 200): paths relative to the package root
+// (the archive's root, where openccu-lite.json lies), like ui.icon; each optional, at least one.
+type Devices struct {
+	// RFTypes is a directory of device description files, <name>.xml, for rfd.
+	RFTypes string `json:"rftypes,omitempty"`
+	// Images is a directory with the device pictures in 50/ and 250/, <name>.png.
+	Images string `json:"images,omitempty"`
+	// DevDB is a file of DEVDB.tcl's shape: `array set DEV_PATHS {<type> {{50 <path>} {250 <path>}} …}`.
+	DevDB string `json:"devdb,omitempty"`
+}
+
+// Validate is the rule for the devices block: paths inside the package (ValidRelPath), at least one.
+func (d *Devices) Validate() error {
+	if d == nil {
+		return nil
+	}
+	if d.RFTypes == "" && d.Images == "" && d.DevDB == "" {
+		return errors.New("devices declares none of rftypes, images and devdb")
+	}
+	for _, k := range []struct{ key, p string }{{"rftypes", d.RFTypes}, {"images", d.Images}, {"devdb", d.DevDB}} {
+		if k.p != "" && validRelPath(k.p) != nil {
+			return fmt.Errorf("devices.%s %q is not a relative path inside the package", k.key, k.p)
+		}
+	}
+	return nil
 }
 
 // SummaryMax is the most characters (Unicode code points) a summary keeps per language (occulited
@@ -685,6 +719,9 @@ func (m *Manifest) Validate() error {
 		return fmt.Errorf("ui.regadom_import_url %q is not a path under /addons/", u)
 	}
 	if err := m.Runtime.validate(); err != nil {
+		return err
+	}
+	if err := m.Devices.Validate(); err != nil {
 		return err
 	}
 	return m.Backup.validate()

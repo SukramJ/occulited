@@ -2077,6 +2077,9 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'a copy on the userfs (this kernel has no overlayfs)': {de: 'eine Kopie auf dem Userfs (dieser Kernel hat kein overlayfs)'},
     'not writable: the directory is the image\'s alone': {de: 'nicht beschreibbar: das Verzeichnis ist allein das des Images'},
     'Changed image files': {de: 'Geänderte Image-Dateien'},
+    'Device data of addons': {de: 'Gerätedaten von Zusatzsoftware'},
+    '{id}: {rftypes} descriptions, {pictures} pictures': {de: '{id}: {rftypes} Beschreibungen, {pictures} Bilder'},
+    'This image cannot add device pictures: an addon brings its descriptions, but its pictures are left out.': {de: 'Dieses Image kann keine Gerätebilder hinzufügen: Eine Zusatzsoftware bringt ihre Beschreibungen mit, ihre Bilder bleiben aber weg.'},
     '{replaced} replaced, {removed} removed by addons. The next boot restores the removed ones; the reset restores both.': {
         de: '{replaced} ersetzt, {removed} entfernt durch Zusatzsoftware. Der nächste Start stellt die entfernten wieder her, das Zurücksetzen beide.',
     },

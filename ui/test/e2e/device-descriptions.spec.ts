@@ -34,3 +34,26 @@ test('a refused remount is a hint beside the addon on the Services and Addons pa
     await page.goto('/addons');
     await expect(page.getByText('remount refused')).toHaveCount(1);
 });
+
+// occulited task 200: what the system placed for addons that declare runtime.device_data, per addon; the device types in
+// the line's tooltip; a hint where the image cannot add pictures
+test('the device data of addons: one line per addon, and the hint without picture directories', async ({page}) => {
+    const base = {path: '/firmware/rftypes', available: true, mode: 'overlay', entries: 216, image: 129, added: 87, replaced: 0, removed: 0, state: '/usr/local/etc/config/extensions/rftypes'};
+    const addons = [{id: 'homebrew', rftypes: 87, pictures: 136, entries: 86, device_types: ['HB-UNI-Sen-DIST-US', 'HB-OU-MOT-FAN']}];
+    let pictures = true;
+    await page.route('**/api/system/v1/radio/device-descriptions', (r) => r.fulfill({json: {...base, addons, pictures}}));
+    await page.goto('/radio');
+    const dl = page.locator('dl.ol-dd');
+    await expect(dl.locator('dt')).toHaveText(['Source', 'Writable through', 'Device data of addons']);
+    const line = dl.locator('[data-dd-addon="homebrew"]');
+    await expect(line).toHaveText('homebrew: 87 descriptions, 136 pictures');
+    await expect(line).toHaveAttribute('title', 'HB-UNI-Sen-DIST-US, HB-OU-MOT-FAN');
+    await expect(dl.locator('[data-dd-addons] .ol-muted')).toHaveCount(0);
+
+    pictures = false;
+    await page.evaluate(() => localStorage.setItem('ol.language', 'de'));
+    await page.reload();
+    await expect(page.locator('dl.ol-dd dt').nth(2)).toHaveText('Gerätedaten von Zusatzsoftware');
+    await expect(page.locator('[data-dd-addon="homebrew"]')).toHaveText('homebrew: 87 Beschreibungen, 136 Bilder');
+    await expect(page.locator('[data-dd-addons] .ol-muted')).toContainText('Dieses Image kann keine Gerätebilder hinzufügen');
+});
