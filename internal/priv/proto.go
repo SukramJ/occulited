@@ -679,6 +679,10 @@ func DefaultPolicy(root, stateDir string) Policy {
 			"journalctl"},
 		ProgramDirs: []string{"/etc/init.d", "/usr/local/etc/config/rc.d"},
 		Paths: []string{"/etc/config/", "/usr/local/etc/config/", "/usr/local/tmp/", "/usr/local/.firmwareUpdate", "/usr/local/.recoveryMode", "/usr/local/.doFactoryReset",
+			// occulited B-201: upstream's marker for the radio module's reset after a factory reset,
+			// removed by a device import (system.ImportRadio) - the module goes on with the backup's
+			// data; exact, like the factory reset's own marker
+			"/usr/local/.doCoproFactoryReset",
 			// an addon's monit file, removed at its uninstall (system.RemoveAddon)
 			"/usr/local/etc/monit-*.cfg", "/etc/hostname", "/etc/hosts",
 			// B-53: on the image the two are links into /var/etc; a write resolves through them

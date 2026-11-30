@@ -185,10 +185,17 @@ func TestImportRadio(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(cfg, p), []byte(body), 0o644)
 	}
 	_ = os.MkdirAll(filepath.Join(cfg, "rfd"), 0o755)
+	// B-201: a factory reset's pending reset of the radio module
+	marker := filepath.Join(root, "usr/local/.doCoproFactoryReset")
+	_ = os.MkdirAll(filepath.Dir(marker), 0o755)
+	_ = os.WriteFile(marker, nil, 0o644)
 	sbk := sbkFixture(t, ccuFiles(), "2")
 	res, err := r.ImportRadio(context.Background(), sbk)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) || !res.CoproResetDropped {
+		t.Errorf("the pending module reset stayed: %v %v", res.CoproResetDropped, err)
 	}
 	// task 278: the backup's key store (key_index 2) comes along and is said so; the target had
 	// no key store of its own
@@ -244,12 +251,22 @@ func TestImportRadio(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(root2, "etc/config/ids")); string(b) != "x" {
 		t.Error("the target's ids moved for an empty backup")
 	}
+	// B-201: a refused import keeps the pending module reset; one without a marker says so
+	marker2 := filepath.Join(root2, "usr/local/.doCoproFactoryReset")
+	_ = os.MkdirAll(filepath.Dir(marker2), 0o755)
+	_ = os.WriteFile(marker2, nil, 0o644)
+	if _, err := Root(root2).ImportRadio(context.Background(), sbkFixture(t, map[string]string{"usr/local/etc/config/netconfig": "x"}, "0")); err == nil {
+		t.Error("an empty backup went through")
+	}
+	if _, err := os.Lstat(marker2); err != nil {
+		t.Error("a refused import took the pending module reset")
+	}
 	// a target with a key store of its own: the import says it was replaced (set aside)
 	root4 := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(root4, "etc/config"), 0o755)
 	_ = os.WriteFile(filepath.Join(root4, "etc/config/keys"), []byte("the target's own store"), 0o600)
 	res4, err := Root(root4).ImportRadio(context.Background(), sbkFixture(t, ccuFiles(), "1"))
-	if err != nil || !res4.TargetKeyReplaced || !res4.NonDefaultKey {
+	if err != nil || !res4.TargetKeyReplaced || !res4.NonDefaultKey || res4.CoproResetDropped {
 		t.Fatalf("target with a key: %+v %v", res4, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(root4, res4.Aside, "keys")); string(b) != "the target's own store" {

@@ -356,7 +356,7 @@ func (a *SystemAPI) restoreImportDevices(w http.ResponseWriter, r *http.Request)
 			a.trustLog().Warn("restore: the import record was not written", "err", err)
 		}
 	}
-	withCaller(r, a.trustLog()).Info("restore: paired devices imported, rebooting", "file", body.File, "bidcos_rf", res.Backup.BidCosRF.Devices, "hmip", res.Backup.HmIP.Devices, "wired", res.Backup.BidCosWired.Devices, "non_default_key", res.NonDefaultKey, "key_check", keyCheck, "target_key_replaced", res.TargetKeyReplaced, "hmip_module_changed", rec.HmIP.ModuleChanged, "hmip_from", rec.HmIP.FromSGTIN, "hmip_to", rec.HmIP.ToSGTIN, "aside", res.Aside)
+	withCaller(r, a.trustLog()).Info("restore: paired devices imported, rebooting", "file", body.File, "bidcos_rf", res.Backup.BidCosRF.Devices, "hmip", res.Backup.HmIP.Devices, "wired", res.Backup.BidCosWired.Devices, "non_default_key", res.NonDefaultKey, "key_check", keyCheck, "target_key_replaced", res.TargetKeyReplaced, "copro_reset_dropped", res.CoproResetDropped, "hmip_module_changed", rec.HmIP.ModuleChanged, "hmip_from", rec.HmIP.FromSGTIN, "hmip_to", rec.HmIP.ToSGTIN, "aside", res.Aside)
 	if a.Manager == nil {
 		a.kickImportedHBRFETH(groups)
 		writeJSON(w, 200, map[string]any{"ok": true, "imported": res, "record": rec, "names": names, "groups": groups, "key_check": keyCheck, "rebooting": false, "message": "imported; reboot to apply it"})

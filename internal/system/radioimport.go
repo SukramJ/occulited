@@ -314,6 +314,11 @@ type RadioImportResult struct {
 	// is (task 278); TargetKeyReplaced: this system had a key store of its own, now aside.
 	NonDefaultKey     bool `json:"non_default_key"`
 	TargetKeyReplaced bool `json:"target_key_replaced"`
+	// CoproResetDropped: a factory reset's pending reset of the radio module
+	// (/usr/local/.doCoproFactoryReset) was taken away - the module goes on with the backup's
+	// data, and a reset at its first boot after the import would wipe what the import set up
+	// (occulited B-201).
+	CoproResetDropped bool `json:"copro_reset_dropped"`
 }
 
 // asideDir is where the target's own radio files are moved before the import: under /etc/config
@@ -455,6 +460,18 @@ func (r Root) ImportRadio(ctx context.Context, sbk string) (RadioImportResult, e
 		if ids, ok := lookup(radioOwners[strings.TrimSuffix(name, ".conf")]); ok {
 			_ = Priv.Chown(p, 0, ids[1], false)
 		}
+	}
+	// occulited B-201: the factory reset leaves upstream's marker for the radio module's reset,
+	// done at the first boot that finds a module. Without a module at the reset (an HB-RF-ETH whose
+	// address only the backup brings, a stick that was unplugged) that boot is the one after this
+	// import, and the reset would come after the module's data was put in place. The module gets
+	// the backup's data, so the pending reset goes. Last, so a failed import keeps the marker.
+	marker := r.join(radio.FactoryResetMarker)
+	if _, err := os.Lstat(marker); err == nil {
+		if err := Priv.Remove(marker); err != nil {
+			return res, fmt.Errorf("the pending reset of the radio module: %w", err)
+		}
+		res.CoproResetDropped = true
 	}
 	sort.Strings(res.Written)
 	return res, nil

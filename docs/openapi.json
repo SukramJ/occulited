@@ -14133,6 +14133,9 @@
           "backup": {
             "$ref": "#/components/schemas/SystemRadioBackup"
           },
+          "copro_reset_dropped": {
+            "type": "boolean"
+          },
           "non_default_key": {
             "type": "boolean"
           },
@@ -14151,6 +14154,7 @@
         },
         "required": [
           "backup",
+          "copro_reset_dropped",
           "non_default_key",
           "target_key_replaced",
           "written"
