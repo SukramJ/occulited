@@ -17769,6 +17769,9 @@
                     "account_id": {
                       "type": "string"
                     },
+                    "first_run": {
+                      "type": "boolean"
+                    },
                     "level": {
                       "type": "string"
                     },
@@ -19751,6 +19754,9 @@
                   "properties": {
                     "account_id": {
                       "type": "string"
+                    },
+                    "first_run": {
+                      "type": "boolean"
                     },
                     "level": {
                       "type": "string"

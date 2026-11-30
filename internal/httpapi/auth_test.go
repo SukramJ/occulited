@@ -1086,7 +1086,8 @@ func TestAuthStateAfterRecoveryReset(t *testing.T) {
 		t.Fatalf("old password: %d", st)
 	}
 	st, out, _ = do(t, srv, "POST", "/api/auth/v1/setup", `{"username":"admin","password":"newsecret1"}`, nil)
-	if st != 200 || out["role"] != "admin" {
+	// occulited B-200: the accounts were there - no first run, no welcome page
+	if st != 200 || out["role"] != "admin" || out["first_run"] != false {
 		t.Fatalf("setup: %d %v", st, out)
 	}
 	_, out, _ = do(t, srv, "GET", "/api/auth/v1/state", "", nil)
@@ -1094,6 +1095,32 @@ func TestAuthStateAfterRecoveryReset(t *testing.T) {
 		t.Fatalf("state after: %v", out)
 	}
 	if st, _, _ := do(t, srv, "POST", "/api/auth/v1/setup", `{"username":"admin","password":"other1234"}`, nil); st != 409 {
+		t.Fatalf("second setup: %d", st)
+	}
+}
+
+// occulited B-200: the setup of an empty user store (a fresh or factory-reset system) says it was
+// the first run - the shell opens the welcome page on it, whatever the browser remembers - and a
+// login never carries the field.
+func TestAuthSetupFirstRun(t *testing.T) {
+	store, err := auth.Open(t.TempDir(), auth.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	a := &AuthAPI{Store: store}
+	a.Register(mux)
+	srv := httptest.NewServer(a.Middleware(mux))
+	t.Cleanup(srv.Close)
+	st, out, _ := do(t, srv, "POST", "/api/auth/v1/setup", `{"username":"admin","password":"secret123"}`, nil)
+	if st != 200 || out["first_run"] != true || out["user"] != "admin" {
+		t.Fatalf("setup: %d %v", st, out)
+	}
+	st, out, _ = do(t, srv, "POST", "/api/auth/v1/login", `{"username":"admin","password":"secret123"}`, nil)
+	if _, has := out["first_run"]; st != 200 || has {
+		t.Fatalf("login: %d %v", st, out)
+	}
+	if st, _, _ := do(t, srv, "POST", "/api/auth/v1/setup", `{"username":"other","password":"secret123"}`, nil); st != 409 {
 		t.Fatalf("second setup: %d", st)
 	}
 }

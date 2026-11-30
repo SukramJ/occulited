@@ -241,7 +241,6 @@
             }
             busy = '';
         }
-        try { localStorage.setItem('ol.welcomed', '1'); } catch { /* ignore */ }
         navigate(to);
     }
 </script>

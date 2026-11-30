@@ -59,7 +59,6 @@ test('install from the welcome page: one click, the progress, then installed and
 
     await button.click();
     await expect(page).toHaveURL(/\/nav\/mh$/);
-    expect(await page.evaluate(() => localStorage.getItem('ol.welcomed'))).toBe('1');
 });
 
 test('already installed (a restored backup): shown as installed, nothing to install', async ({page}) => {

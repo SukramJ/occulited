@@ -1180,11 +1180,12 @@ func (a *AuthAPI) setup(w http.ResponseWriter, r *http.Request) {
 		badBody(w, err)
 		return
 	}
-	if err := a.Store.Setup(c.Username, c.Password); err != nil {
+	firstRun, err := a.Store.SetupDetail(c.Username, c.Password)
+	if err != nil {
 		authErr(w, err)
 		return
 	}
-	a.loginWith(w, r, c)
+	a.loginWith(w, r, c, &firstRun)
 }
 
 func (a *AuthAPI) login(w http.ResponseWriter, r *http.Request) {
@@ -1200,10 +1201,13 @@ func (a *AuthAPI) login(w http.ResponseWriter, r *http.Request) {
 		passwordLoginDisabled(w)
 		return
 	}
-	a.loginWith(w, r, c)
+	a.loginWith(w, r, c, nil)
 }
 
-func (a *AuthAPI) loginWith(w http.ResponseWriter, r *http.Request, c credentials) {
+// loginWith opens the password session of a login or a setup. firstRun is the setup's: whether it
+// created the first account of an empty user store (occulited B-200) - the answer's first_run,
+// on which the shell opens the welcome page; nil for a login, whose answer has no such field.
+func (a *AuthAPI) loginWith(w http.ResponseWriter, r *http.Request, c credentials, firstRun *bool) {
 	// a failed login costs the client a little time: argon2 already does, this keeps it uniform
 	start := time.Now()
 	// occulited task 14: an account's passkeys do not touch the password login - there is no
@@ -1225,7 +1229,11 @@ func (a *AuthAPI) loginWith(w http.ResponseWriter, r *http.Request, c credential
 	a.logLogin(sess, auth.MethodPassword)
 	a.clearStale(w, r, a.cookieName(r))
 	a.setCookie(w, r, sess.ID)
-	writeJSON(w, 200, map[string]any{"sid": sess.ID, "user": sess.User, "role": sess.Role, "level": sess.Level, "account_id": sess.AccountID, "must_change_password": a.Store.MustChangePassword(sess.User)})
+	out := map[string]any{"sid": sess.ID, "user": sess.User, "role": sess.Role, "level": sess.Level, "account_id": sess.AccountID, "must_change_password": a.Store.MustChangePassword(sess.User)}
+	if firstRun != nil {
+		out["first_run"] = *firstRun
+	}
+	writeJSON(w, 200, out)
 }
 
 // logout ends every session the request carries (the cookies, the Bearer; not a `?sid=`, which

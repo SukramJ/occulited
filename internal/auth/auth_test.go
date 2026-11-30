@@ -691,3 +691,20 @@ func TestPeekDoesNotTouch(t *testing.T) {
 		t.Fatal("a token is not a session")
 	}
 }
+
+// occulited B-200: SetupDetail says whether the setup created the first account of an empty store.
+func TestSetupDetailFirstRun(t *testing.T) {
+	s, err := Open(t.TempDir(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first, err := s.SetupDetail("x", "short"); err == nil || first {
+		t.Fatalf("a refused setup: %v %v", first, err)
+	}
+	if first, err := s.SetupDetail("admin", "secret123"); err != nil || !first {
+		t.Fatalf("first setup: %v %v", first, err)
+	}
+	if first, err := s.SetupDetail("admin2", "secret123"); err != ErrSetupDone || first {
+		t.Fatalf("second setup: %v %v", first, err)
+	}
+}

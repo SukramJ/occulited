@@ -110,6 +110,8 @@ export interface LoginAnswer {
     level?: 'read' | 'operate' | 'configure' | 'administer';
     account_id?: string;
     must_change_password: boolean;
+    /** the setup's answer (occulited B-200): it created the first account of an empty user store */
+    first_run?: boolean;
 }
 
 /**

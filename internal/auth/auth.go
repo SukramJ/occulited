@@ -1047,16 +1047,29 @@ func (s *Store) SetupRequired() bool {
 // Setup creates the first administrator; refused once any user exists - except after the
 // recovery's reset, where it sets the password of a reset administrator or creates a new one.
 func (s *Store) Setup(name, pw string) error {
+	_, err := s.SetupDetail(name, pw)
+	return err
+}
+
+// SetupDetail is Setup that also says whether it created the first account of an empty user
+// store - a fresh system, or one whose user partition a factory reset wiped. That is the first
+// run, and the shell opens the welcome page after it (occulited B-200: the system says so, not a
+// mark in the browser, which outlives a factory reset). The setup after the recovery's reset of
+// the administrators is not a first run: the accounts are still there.
+func (s *Store) SetupDetail(name, pw string) (firstRun bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_ = s.reload()
 	if len(s.users) > 0 && s.accessResetPending() {
-		return s.setupAfterReset(name, pw)
+		return false, s.setupAfterReset(name, pw)
 	}
 	if len(s.users) > 0 {
-		return ErrSetupDone
+		return false, ErrSetupDone
 	}
-	return s.createLocked(name, &pw, LevelAdminister, false)
+	if err := s.createLocked(name, &pw, LevelAdminister, false); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // CreateUser adds an account (admin only, enforced by the caller) by the older role: admin is

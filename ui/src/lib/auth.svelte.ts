@@ -98,16 +98,13 @@ export function finishLogin(r: LoginAnswer, setup = false): void {
     auth.level = r.level ?? (r.role === 'admin' ? 'administer' : 'operate');
     auth.accountId = r.account_id ?? '';
     auth.mustChangePassword = r.must_change_password;
-    if (setup) {
-        // first boot: the welcome flow (firmware download switch, names from an old CCU, the catalogue)
-        try {
-            if (!localStorage.getItem('ol.welcomed')) {
-                history.replaceState(null, '', '/welcome');
-                window.dispatchEvent(new PopStateEvent('popstate'));
-            }
-        } catch {
-            /* ignore */
-        }
+    // first boot: the welcome flow (the system's name, outbound switches, names from an old CCU,
+    // the catalogue). The system says whether this setup was its first run (occulited B-200): a mark
+    // in the browser's storage outlived a factory reset, and the same browser never saw the welcome
+    // page again; the setup after the recovery's reset of the administrators is not a first run.
+    if (setup && r.first_run === true) {
+        history.replaceState(null, '', '/welcome');
+        window.dispatchEvent(new PopStateEvent('popstate'));
     }
 }
 
