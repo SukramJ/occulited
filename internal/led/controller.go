@@ -25,11 +25,16 @@ import (
 
 // The controller's timing.
 const (
-	tickEvery      = time.Second
-	refreshEvery   = 10 * time.Second // units, files, warnings, updates
-	probeEvery     = time.Minute      // the hardware, once the detection has run
-	readBackEvery  = 10 * time.Second
-	errorHold      = 15 * time.Second // an error state must hold this long: a unit restarted by hand is not red
+	tickEvery     = time.Second
+	refreshEvery  = 10 * time.Second // units, files, warnings, updates
+	probeEvery    = time.Minute      // the hardware, once the detection has run
+	readBackEvery = 10 * time.Second
+	errorHold     = 15 * time.Second // an error state must hold this long: a unit restarted by hand is not red
+	// stuckStart: a radio unit not up for this long - activating, or between a failed start and
+	// the next - is radio-down, not interfaces-starting (occulited task 206; openccu-lite task
+	// 523's hmipserver stall stayed activating up to the unit's 420 s start timeout). Well past a
+	// slow but healthy start on a Pi 3.
+	stuckStart     = 180 * time.Second
 	bootLimit      = 15 * time.Minute // uptime after which the box counts as up whatever the files say
 	framesPerSec   = 5
 	requestsPerSec = 2
@@ -199,6 +204,9 @@ type Controller struct {
 	// unitsStirred: one of interfaceUnits has left inactive - the fallback for leaving booting on
 	// a box whose radio run leaves no radioKnown (task 158)
 	unitsStirred bool
+	// notUpSince: when each interface unit was last seen leave active (activating or waiting for
+	// its restart), kept across the restarts in between - for stuckStart (task 206)
+	notUpSince map[string]time.Time
 
 	shown      Shown
 	shownSince time.Time
@@ -741,20 +749,34 @@ func (c *Controller) evaluate(now time.Time, rows []system.UnitRow, unitsOK bool
 		for _, u := range interfaceUnits {
 			r, ok := byUnit[u+".service"]
 			if !ok || r.Load != "loaded" {
+				delete(c.notUpSince, u)
 				continue // not on this box, or switched off on the Services page (masked)
 			}
 			if r.Active != "inactive" {
 				c.unitsStirred = true
 			}
 			if planned && !c.exists(radioRunDir, u+".enabled") {
+				delete(c.notUpSince, u)
 				continue // not needed by the radio configuration (B-149)
+			}
+			if r.Active != "activating" {
+				delete(c.notUpSince, u)
 			}
 			switch r.Active {
 			case "active", "reloading":
 			case "activating":
 				// a unit waiting to be restarted is down; one that is starting is interfaces-starting,
-				// at the boot and after (a restart on the Services page, a changed configuration)
-				if strings.HasPrefix(r.Sub, "auto-restart") {
+				// at the boot and after (a restart on the Services page, a changed configuration) -
+				// until it has not been up for stuckStart, across its restarts (task 206)
+				if c.notUpSince == nil {
+					c.notUpSince = map[string]time.Time{}
+				}
+				since, seen := c.notUpSince[u]
+				if !seen {
+					since = now
+					c.notUpSince[u] = now
+				}
+				if strings.HasPrefix(r.Sub, "auto-restart") || now.Sub(since) >= stuckStart {
 					down = append(down, u)
 				} else {
 					starting = append(starting, u)

@@ -1674,3 +1674,42 @@ func TestControllerNoReadBackAtShutdown(t *testing.T) {
 		t.Fatalf("fought at shutdown: frames %d → %d, conflict %v", n, r.frameCount(), r.c.State().Conflict)
 	}
 }
+
+// occulited task 206: a radio unit that stays activating for minutes (openccu-lite task 523's
+// hmipserver stall, up to its 420 s start timeout) is radio-down; a normal start stays
+// interfaces-starting; the time counts across the restarts in between and starts anew once the
+// unit was up.
+func TestControllerStuckStartIsRadioDown(t *testing.T) {
+	blue := Look{Color: Blue, Pattern: Solid}
+	red := Look{Color: Red, Pattern: Solid}
+	r := upRig(t, charly())
+	r.expectShown(blue, StateNormal)
+	r.setUnit("hmipserver.service", "activating", "start")
+	r.steps(1)
+	r.expectShownOver(startingLook, Blue, StateInterfacesStarting)
+	// two and a half minutes: a slow start, still starting
+	r.steps(15)
+	r.expectShownOver(startingLook, Blue, StateInterfacesStarting)
+	// past three minutes (and the error hold): radio-down, naming the unit
+	r.steps(5)
+	r.expectShown(red, StateRadioDown)
+	if st := r.c.State(); st.Shown.Detail != "hmipserver" {
+		t.Errorf("detail %q", st.Shown.Detail)
+	}
+	// the start timeout's restart: waiting, then activating again - still down, the clock not reset
+	r.setUnit("hmipserver.service", "activating", "auto-restart")
+	r.steps(1)
+	r.setUnit("hmipserver.service", "activating", "start")
+	r.steps(1)
+	r.expectShown(red, StateRadioDown)
+	// up: normal; the next start counts from zero again
+	r.setUnit("hmipserver.service", "active", "running")
+	r.steps(1)
+	r.expectShown(blue, StateNormal)
+	r.setUnit("hmipserver.service", "activating", "start")
+	r.steps(10)
+	r.expectShownOver(startingLook, Blue, StateInterfacesStarting)
+	r.setUnit("hmipserver.service", "active", "running")
+	r.steps(1)
+	r.expectShown(blue, StateNormal)
+}
