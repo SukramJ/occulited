@@ -18,6 +18,12 @@ func TestUpdateAvailable(t *testing.T) {
 		{"2.1.2+1", "2.1.2+1", false},
 		{"3.5.2-beta", "3.5.2", true},
 		{"2026-09-05", "2026-09-06", true},
+		// four parts (lite-addon-homebrew: the OpenCCU-Base tag, a repackaging takes a fourth part)
+		{"3.89.14", "3.89.14.1", true},
+		{"3.89.14.1", "3.89.15", true},
+		{"3.89.14.1", "3.89.14", false},
+		{"3.89.15", "3.89.14.1", false},
+		{"v3.89.14.1", "3.89.14.10", true},
 		// a prerelease on the release side is not an update (B-22)
 		{"3.6.0", "3.6.0-beta", false},
 		{"3.8.0", "3.7.0-rc1", false}, // an older core, prerelease or not, is a downgrade
@@ -54,6 +60,8 @@ func TestVersionAtLeast(t *testing.T) {
 		{"10.0.0", "9.7.3", true},
 		{"v9.7.3", "9.7.3", true}, // the leading v is noise, as for the update check
 		{"9.7", "9.7.0", true},    // a missing segment is zero
+		{"3.89.14.1", "3.89.14", true},
+		{"3.89.14", "3.89.14.1", false},
 		{"3.0.0-beta.16", "3.0.0-beta.16", true},
 		{"3.0.0-beta.15", "3.0.0-beta.16", false},
 		{"3.0.0-beta.17", "3.0.0-beta.16", true},
