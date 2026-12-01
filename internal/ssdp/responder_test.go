@@ -2,6 +2,7 @@ package ssdp
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"strings"
@@ -28,6 +29,37 @@ func pair(t *testing.T) (server net.PacketConn, client net.PacketConn) {
 	return server, client
 }
 
+// run starts the responder and stops it when the test ends (occulited B-156): the context is cancelled and Run is
+// waited for - it returns once its goodbye has gone out and its socket is shut - before pair's client socket closes
+// (t.Cleanup runs the last registered first). A responder that outlived its test sent its byebye to a closed port the
+// kernel could hand to the next test's client, whose first read then got another test's goodbye. stop does the same
+// at once, for a test that wants the goodbye or Run's error; it is safe to call more than once.
+func run(t *testing.T, r *Responder) (stop func() error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- r.Run(ctx) }()
+	var once sync.Once
+	var err error
+	stop = func() error {
+		once.Do(func() {
+			cancel()
+			select {
+			case err = <-done:
+			case <-time.After(10 * time.Second):
+				err = errors.New("the responder did not stop within 10 s")
+			}
+		})
+		return err
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+	return stop
+}
+
 func read(t *testing.T, c net.PacketConn) string {
 	t.Helper()
 	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -52,9 +84,7 @@ func TestResponderAnswersASearch(t *testing.T) {
 		Delay:  func(int) time.Duration { return 0 },
 		Every:  time.Hour,
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- r.Run(ctx) }()
+	stop := run(t, r)
 
 	to := server.LocalAddr()
 	if _, err := client.WriteTo(search("M-SEARCH * HTTP/1.1", `MAN: "ssdp:discover"`, "ST: upnp:rootdevice", "MX: 2"), to); err != nil {
@@ -82,8 +112,7 @@ func TestResponderAnswersASearch(t *testing.T) {
 		t.Errorf("nothing should have been answered, got %d bytes", n)
 	}
 
-	cancel()
-	if err := <-done; err != nil {
+	if err := stop(); err != nil {
 		t.Errorf("Run: %v", err)
 	}
 }
@@ -105,9 +134,7 @@ func TestResponderWaitsTheSearchersMX(t *testing.T) {
 		},
 		Every: time.Hour,
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go func() { _ = r.Run(ctx) }()
+	run(t, r)
 
 	start := time.Now()
 	if _, err := client.WriteTo(search("M-SEARCH * HTTP/1.1", `MAN: "ssdp:discover"`, "ST: ssdp:all", "MX: 3"), server.LocalAddr()); err != nil {
@@ -139,20 +166,20 @@ func TestResponderAnnouncesAndSaysGoodbye(t *testing.T) {
 		Every:      time.Hour,
 		group:      client.LocalAddr(),
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- r.Run(ctx) }()
+	stop := run(t, r)
 
 	alive := read(t, client)
 	if !strings.Contains(alive, "NTS: ssdp:alive") || !strings.Contains(alive, "LOCATION: http://192.168.1.5"+DescriptionPath) {
 		t.Fatalf("the announcement is wrong:\n%s", alive)
 	}
-	cancel()
+	// Run returns once the goodbye has gone out: it is waiting on the client by then
+	if err := stop(); err != nil {
+		t.Errorf("Run: %v", err)
+	}
 	bye := read(t, client)
 	if !strings.Contains(bye, "NTS: ssdp:byebye") {
 		t.Errorf("the goodbye is wrong:\n%s", bye)
 	}
-	<-done
 }
 
 // An address that changes - a DHCP renewal, a cable plugged in - is announced again with the new
@@ -174,9 +201,7 @@ func TestResponderAnnouncesAgainWhenTheAddressChanges(t *testing.T) {
 		Recheck: 20 * time.Millisecond,
 		group:   client.LocalAddr(),
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go func() { _ = r.Run(ctx) }()
+	run(t, r)
 	if first := read(t, client); !strings.Contains(first, "http://192.168.1.5") {
 		t.Fatalf("the first announcement:\n%s", first)
 	}
@@ -240,10 +265,8 @@ func TestResponderFollowsTheIdentity(t *testing.T) {
 		Repeat:          100 * time.Millisecond,
 		group:           client.LocalAddr(),
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	start := time.Now()
-	go func() { _ = r.Run(ctx) }()
+	run(t, r)
 
 	// the detection writes the serial inside the hold: the first alive already carries it
 	time.Sleep(100 * time.Millisecond)
@@ -298,10 +321,8 @@ func TestResponderHoldRunsOut(t *testing.T) {
 		Hold:       150 * time.Millisecond,
 		group:      client.LocalAddr(),
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	start := time.Now()
-	go func() { _ = r.Run(ctx) }()
+	run(t, r)
 	alive := read(t, client)
 	if !strings.Contains(alive, "USN: "+dev.UDN()+"::upnp:rootdevice") {
 		t.Fatalf("the alive after the hold:\n%s", alive)
