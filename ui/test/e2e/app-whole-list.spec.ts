@@ -18,7 +18,9 @@ test('the unassigned list: one listDevices per interface, no getDeviceDescriptio
     await page.context().addCookies([{name: 'stub-app', value: `whole-${Math.random().toString(36).slice(2)}`, url: baseURL!}]);
     const seen = methods(page);
     await page.goto('/app/unassigned');
-    await expect(page.locator('[data-app-tile]').first()).toBeVisible();
+    // occulited B-195: a tile can be there before its description (a room's tile always is): wait for the widget the
+    // description gives it - then the description has been read, and the methods that read it have been sent
+    await expect(page.locator('[data-app-tile]').first()).toHaveAttribute('data-app-widget', /./);
     expect(seen).toContain('listDevices');
     expect(seen.filter((m) => m === 'getDeviceDescription')).toEqual([]);
 });
@@ -27,7 +29,7 @@ test('a room: its tiles are described one by one, the whole list is not read', a
     await page.context().addCookies([{name: 'stub-app', value: `room-${Math.random().toString(36).slice(2)}`, url: baseURL!}]);
     const seen = methods(page);
     await page.goto('/app/e/rooms/og/bad');
-    await expect(page.locator('[data-app-tile]').first()).toBeVisible();
+    await expect(page.locator('[data-app-tile]').first()).toHaveAttribute('data-app-widget', /./);
     expect(seen).toContain('getDeviceDescription');
     expect(seen).not.toContain('listDevices');
 });
