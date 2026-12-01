@@ -91,6 +91,13 @@ func TestRepositoryCatalogue(t *testing.T) {
 	if adapters != 1 {
 		t.Errorf("%d adapters", adapters)
 	}
+	// occulited task 207: the lite-addon-* repositories live in the openccu-lite organisation since
+	// 2026-11-13; GitHub redirects the old owner, but the catalogue names where they are
+	for _, it := range v.Addons {
+		if strings.Contains(it.Git, "/lite-addon-") && !strings.HasPrefix(it.Git, "https://github.com/openccu-lite/") {
+			t.Errorf("%s: a lite-addon outside github.com/openccu-lite/", it.Git)
+		}
+	}
 	// B-39: OpenCCU-Loom ships its own manifest and the entry reads it from its repository
 	for _, it := range v.Addons {
 		if it.Git == "https://github.com/SukramJ/openccu-loom" && (it.ManifestPath != "packaging/ccu-addon/ccu/openccu-lite.json" || it.Adapter || it.Untested) {

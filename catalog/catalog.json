@@ -32,32 +32,32 @@
       "tags": ["devices", "monitoring", "history"]
     },
     {
-      "git": "https://github.com/hobbyquaker/lite-addon-forwarder",
+      "git": "https://github.com/openccu-lite/lite-addon-forwarder",
       "manifest": "addon/openccu-lite.json",
       "tags": ["monitoring", "history"]
     },
     {
-      "git": "https://github.com/hobbyquaker/lite-addon-snmp",
+      "git": "https://github.com/openccu-lite/lite-addon-snmp",
       "manifest": "addon/openccu-lite.json",
       "tags": ["monitoring", "history"]
     },
     {
-      "git": "https://github.com/hobbyquaker/lite-addon-nut",
+      "git": "https://github.com/openccu-lite/lite-addon-nut",
       "manifest": "addon/openccu-lite.json",
       "tags": ["monitoring"]
     },
     {
-      "git": "https://github.com/hobbyquaker/lite-addon-wireguard",
+      "git": "https://github.com/openccu-lite/lite-addon-wireguard",
       "manifest": "addon/openccu-lite.json",
       "tags": ["remote"]
     },
     {
-      "git": "https://github.com/hobbyquaker/lite-addon-tailscale",
+      "git": "https://github.com/openccu-lite/lite-addon-tailscale",
       "manifest": "addon/openccu-lite.json",
       "tags": ["remote"]
     },
     {
-      "git": "https://github.com/hobbyquaker/lite-addon-tools",
+      "git": "https://github.com/openccu-lite/lite-addon-tools",
       "manifest": "addon/openccu-lite.json",
       "tags": ["tools"]
     },
