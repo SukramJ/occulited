@@ -17,7 +17,8 @@ import (
 // session to another host go by one-time tickets instead of the session in the URL. Since
 // openccu-lite task 260 the API reads no credential from ?sid= at all - the session id and a
 // token are refused there with 401 and a message that names the header; the addon CGIs' guard
-// keeps the gate's rule (the session id or the alias from ?sid=, never a token).
+// keeps the gate's rule (the alias from ?sid=, never a token, and since openccu-lite task 439
+// never the session id).
 
 // legacyServer is an API with the auth routes, the meta API (a read to guard) and a CGI stand-in
 // under /addons/ behind RequireSession, which answers the session's user.
@@ -123,8 +124,8 @@ func TestLegacyAliasOverHTTP(t *testing.T) {
 		t.Errorf("the cookie beside a ?sid=: %d %v", st, out)
 	}
 
-	// the addon CGIs' guard: the cookie, or the session id or the alias from ?sid= - not the alias
-	// as a cookie, not a token in ?sid= (the gate's rule)
+	// the addon CGIs' guard: the cookie, or the alias from ?sid= - not the alias as a cookie, not a
+	// token in ?sid=, and since openccu-lite task 439 not the session id in ?sid= (the gate's rule)
 	get := func(path string, hdr map[string]string) (int, string) {
 		res, body := fetch(t, srv, path, hdr)
 		return res.StatusCode, body
@@ -132,11 +133,14 @@ func TestLegacyAliasOverHTTP(t *testing.T) {
 	if st, body := get("/addons/hmm/x.cgi", cookie); st != 200 || body != "cgi:bob" {
 		t.Errorf("CGI with the cookie: %d %q", st, body)
 	}
-	if st, body := get("/addons/hmm/x.cgi?sid="+sid, nil); st != 200 || body != "cgi:bob" {
-		t.Errorf("CGI with the session id as ?sid=: %d %q", st, body)
+	if st, body := get("/addons/hmm/x.cgi?sid="+sid, nil); st != 401 {
+		t.Errorf("CGI with the session id as ?sid=: %d %q, want 401", st, body)
 	}
-	if st, body := get("/addons/hmm/x.cgi?sid=@"+sid+"@", nil); st != 200 || body != "cgi:bob" {
-		t.Errorf("CGI with the wrapped session id as ?sid=: %d %q", st, body)
+	if st, body := get("/addons/hmm/x.cgi?sid=@"+sid+"@", nil); st != 401 {
+		t.Errorf("CGI with the wrapped session id as ?sid=: %d %q, want 401", st, body)
+	}
+	if st, body := get("/addons/hmm/x.cgi?sid=@"+sid+"@", cookie); st != 200 || body != "cgi:bob" {
+		t.Errorf("CGI with the cookie beside the session id in ?sid=: %d %q", st, body)
 	}
 	if st, _ := get("/addons/hmm/x.cgi?sid=olt_"+strings.Repeat("0", 32), nil); st != 401 {
 		t.Errorf("CGI with a token as ?sid=: %d", st)

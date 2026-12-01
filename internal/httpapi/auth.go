@@ -52,7 +52,8 @@ import (
 // parse (task 125, D-77) - is not a credential here: the API refuses it as a cookie, as Bearer and
 // as `?sid=`, from anywhere. It is accepted by lighttpd's gate and the tclrega shim for /addons/,
 // and by RequireSession, which guards the addon CGIs by the gate's rule: the full session id from
-// a gate cookie or from `?sid=`, the alias from `?sid=` alone, never a token in the query.
+// a gate cookie (never from `?sid=`, openccu-lite task 439), the alias from `?sid=` alone, never a
+// token in the query.
 const (
 	// CookieName is the session cookie set by a login over HTTP.
 	CookieName = "occulite_session"
@@ -419,15 +420,6 @@ func queryCredential(r *http.Request) bool {
 	return ok
 }
 
-// querySID is the full session id `?sid=` carries, with or without the CCU's `@` wrapping, for
-// RequireSession alone: lighttpd's gate takes a session id from the gate cookie or from `?sid=`
-// under /addons/ (the shells from before task 125 put it there), and occulited's guard of the
-// addon CGIs follows the gate's rule. A token in `?sid=` is no credential there either, as at
-// the gate.
-func querySID(r *http.Request) (string, bool) {
-	return bareSID(r.URL.Query().Get("sid"))
-}
-
 // open lists the paths that need no session: feature detection, health, the auth flow itself,
 // and the HTTP-01 challenge (task 35) - a CA fetches its token there, and the handler answers
 // only tokens of an order in flight.
@@ -529,9 +521,10 @@ func (a *AuthAPI) Middleware(mux *http.ServeMux) http.Handler {
 }
 
 // RequireSession guards a non-API handler (the addon CGIs): any live account session, whatever
-// its role - the same rule as lighttpd's gate, which also takes the session id and the session's
-// legacy alias from ?sid= there (task 125: the CCU convention the CGIs live by; the alias not from
-// a cookie, and neither from the query on the API, openccu-lite task 260) - and a token with system:read (the daemon's own update check goes through here,
+// its role - the same rule as lighttpd's gate, which also takes the session's legacy alias from
+// ?sid= there (task 125: the CCU convention the CGIs live by; the alias not from a cookie, and
+// neither from the query on the API, openccu-lite task 260; the full session id no longer from
+// ?sid=, openccu-lite task 439) - and a token with system:read (the daemon's own update check goes through here,
 // B-2) or with the ingress scope of the addon behind the path (openccu-lite task 307: the gate
 // let the Bearer token through for /addons/<segment>/, and the CGI or static file is served here).
 // Browsers get the login page, API callers 401.
@@ -548,11 +541,9 @@ func (a *AuthAPI) RequireSession(next http.Handler) http.Handler {
 			}
 		}
 		if sess == nil && !a.Off {
-			// the gate's rule for ?sid= (task 125, openccu-lite task 260): the full session id
-			// of a shell from before task 125, or the CCU convention's alias; never a token
-			if id, ok := querySID(r); ok {
-				sess = a.Store.ValidateFrom(id, remote(r))
-			} else if alias, ok := bareAlias(r.URL.Query().Get("sid")); ok {
+			// the gate's rule for ?sid= (task 125, openccu-lite tasks 260 and 439): the CCU
+			// convention's alias only; never the full session id, never a token
+			if alias, ok := bareAlias(r.URL.Query().Get("sid")); ok {
 				sess = a.Store.ValidateLegacy(alias)
 			}
 		}

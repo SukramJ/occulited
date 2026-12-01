@@ -109,7 +109,8 @@ accepted in the query string (?sid=): send the session id or the token as Author
 cannot set a header: the shell's streams ride on the session cookie, a program on another origin reads the stream
 with `fetch` and the `Authorization` header, as [occulite-client](https://github.com/openccu-lite/occulite-client)
 does. `?sid=` lives on **under `/addons/` alone**, where lighttpd's gate and occulited's guard of the addon CGIs take
-the session id (the shells from before task 125) and the legacy alias (below) by the CCU convention — never a token.
+the legacy alias (below) by the CCU convention — never a token, and since openccu-lite task 439 never the session id
+(the shells from before task 125 put it there; nothing sends it any more).
 
 **Two cookies per scheme** (openccu-lite task 259, D-78): a login sets the **session cookie** `occulite_session` (over
 HTTPS `__Secure-occulite_session`, Secure) with **`Path=/api`** - it reaches the API and nothing else - and the **gate

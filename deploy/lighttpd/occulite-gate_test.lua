@@ -86,9 +86,9 @@ want(cookie_sid("occulite_gate=" .. STALE .. "; occulite_gate=" .. LIVEHTTP, liv
 want(cookie_sid("occulite_gate=" .. STALE .. "; __Secure-occulite_gate=STALEBBBBBBBBBBBBBBBBBBBBB", live), nil, "only stale cookies")
 want(cookie_sid("x_occulite_gate=" .. LIVEHTTP, live), nil, "a live sid under a look-alike name")
 want(cookie_sid("occulite_session=" .. LIVEHTTP, live), nil, "a live sid under the API cookie's name (task 259)")
-want(shape(query_sid("sid=@" .. ID .. "@")), ID, "query, first parameter")
-want(shape(query_sid("x=1&sid=@" .. ID .. "@")), ID, "query, later parameter")
-want(alias_shape(query_sid("x=1&sid=@AbCd012345@")), "AbCd012345", "query, an alias")
+want(alias_shape(query_sid("sid=@AbCd012345@")), "AbCd012345", "query, an alias, first parameter")
+want(alias_shape(query_sid("x=1&sid=@AbCd012345@")), "AbCd012345", "query, an alias, later parameter")
+want(alias_shape(query_sid("sid=@" .. ID .. "@")), nil, "query, a session id is no alias (task 439)")
 want(query_sid("mysid=@" .. ID .. "@"), nil, "a query parameter ending in sid (B-21)")
 want(shape("../../etc/passwd"), nil, "a traversal never survives the shape check")
 want(alias_shape("../../etc/passwd"), nil, "nor the alias's")
@@ -242,6 +242,7 @@ local function case(what, headers, query, want_rc, want_seen, broken, live, ligh
   end
 end
 local FORGED_HDR = { "X-Occulite-Session", FORGED }
+local HC_LIVE_EARLY = { { "Cookie", "occulite_gate=" .. LIVEHTTP } }
 case("no credential, a browser", { { "Accept", "text/html" } }, nil, 302)
 case("no credential, forged header, a browser", { { "Accept", "text/html" }, FORGED_HDR }, nil, 302)
 case("no credential, forged header, an API caller", { FORGED_HDR }, nil, 401)
@@ -258,9 +259,13 @@ case("a live cookie, the forged header in lower case", { { "x-occulite-session",
 case("a live cookie, forged under both cases", { { "X-OCCULITE-SESSION", FORGED }, { "x-occulite-session", "FORGEDBBBBBBBBBBBBBBBBBBBB" }, { "Cookie", "occulite_gate=" .. LIVEHTTP } }, nil, 0, "X-OCCULITE-SESSION=" .. LIVEHTTP)
 case("a live cookie, forged as X_Occulite_Session and x.occulite.session", { { "X_Occulite_Session", FORGED }, { "x.occulite.session", "FORGEDBBBBBBBBBBBBBBBBBBBB" }, { "Cookie", "occulite_gate=" .. LIVEHTTP } }, nil, 0, "X-Occulite-Session=" .. LIVEHTTP)
 case("a header that only resembles it stays", { { "X-Occulite-Sessions", "keep" }, { "Cookie", "occulite_gate=" .. LIVEHTTP } }, nil, 0, "X-Occulite-Session=" .. LIVEHTTP)
-case("?sid=@..@ with the session id", {}, "sid=@" .. LIVEQUERY .. "@", 0, "X-Occulite-Session=" .. LIVEQUERY)
-case("?sid= and a forged header", { FORGED_HDR }, "x=1&sid=" .. LIVEQUERY, 0, "X-Occulite-Session=" .. LIVEQUERY)
-case("a stale cookie beside a live ?sid=", { { "Cookie", "occulite_gate=" .. STALE }, FORGED_HDR }, "sid=@" .. LIVEQUERY .. "@", 0, "X-Occulite-Session=" .. LIVEQUERY)
+-- openccu-lite task 439: the full session id in ?sid= (the shells from before task 125) is no
+-- credential any more, @-wrapped or bare, first or later parameter; only the alias is
+case("?sid=@..@ with a live session id", { { "Accept", "text/html" } }, "sid=@" .. LIVEQUERY .. "@", 302)
+case("?sid=@..@ with a live session id, an API caller", {}, "sid=@" .. LIVEQUERY .. "@", 401)
+case("a bare live session id as a later ?sid=, forged header", { FORGED_HDR }, "x=1&sid=" .. LIVEQUERY, 401)
+case("a stale cookie beside a live session id in ?sid=", { { "Cookie", "occulite_gate=" .. STALE }, FORGED_HDR }, "sid=@" .. LIVEQUERY .. "@", 401)
+case("a live cookie beside a live session id in ?sid=: the cookie's", HC_LIVE_EARLY, "sid=@" .. LIVEQUERY .. "@", 0, "X-Occulite-Session=" .. LIVEHTTP)
 case("a stale HTTPS cookie before a live HTTP one", { { "Cookie", "__Secure-occulite_gate=" .. STALE .. "; occulite_gate=" .. LIVEHTTP } }, nil, 0, "X-Occulite-Session=" .. LIVEHTTP)
 -- fail closed: a lighttpd that does not remove or does not set the header
 case("the removal does not take, with a live cookie", { FORGED_HDR, { "Cookie", "occulite_gate=" .. LIVEHTTP } }, nil, 500, nil, "remove")
@@ -332,7 +337,7 @@ case("a session id whose file is in the alias directory is no alias", {}, "sid=@
 case("a file named by the alias itself is no alias", {}, "sid=@aliasLive1@", 401, nil, nil, nil, nil, { aliasLive1 = true })
 case("an alias outside /addons/", {}, "sid=@aliasLive1@", 401, nil, nil, nil, nil, nil, "/api/auth/v1/state")
 case("an alias on a path that only starts like /addons/", {}, "sid=@aliasLive1@", 401, nil, nil, nil, nil, nil, "/addonsx/y")
-case("the session id outside /addons/ still passes", {}, "sid=@" .. LIVEQUERY .. "@", 0, "X-Occulite-Session=" .. LIVEQUERY, nil, nil, nil, nil, "/api/auth/v1/state")
+case("the session id outside /addons/ is no credential either (task 439)", {}, "sid=@" .. LIVEQUERY .. "@", 401, nil, nil, nil, nil, nil, "/api/auth/v1/state")
 case("an alias under an addon's CGI path", {}, "sid=@aliasLive1@", 0, "X-Occulite-Session=aliasLive1", nil, nil, nil, nil, "/addons/mosquitto/settings.cgi")
 do -- an alias that ends with its session
   local aliases = { [key("aliasLive1")] = true }
@@ -374,10 +379,10 @@ xs("no Sec-Fetch-Site nor Origin, a foreign Referer", { { "Referer", "https://ev
 xs("no Sec-Fetch-Site nor Origin, this system's Referer", { { "Referer", "https://box.lan:443/addons/hmm/" } }, "PUT", nil, 0)
 xs("no header at all (curl with the cookie)", {}, "POST", nil, 0)
 xs("no header at all, a GET", {}, "GET", "cmd=config", 0)
-do -- ?sid= passes from anywhere: another site cannot know it
+do -- ?sid= passes from anywhere: another site cannot know the alias
   local logged = {}
   NEXT = { method = "POST", authority = "box.lan", print = function(l) logged[#logged + 1] = l end }
-  local rc = run_gate({ SFS("cross-site") }, "sid=@" .. LIVEQUERY .. "@", LIVE, nil, nil, ALIASES)
+  local rc = run_gate({ SFS("cross-site") }, "sid=@aliasLive1@", LIVE, nil, nil, ALIASES)
   NEXT = {}
   want(rc, 0, "?sid= from another site: answer")
 end

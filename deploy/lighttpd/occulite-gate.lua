@@ -11,7 +11,9 @@
 -- session id as the API's cookie, but scoped to Path=/addons/, while the API's cookie
 -- occulite_session is scoped to Path=/api and never reaches an addon; a session cookie that
 -- still arrives here, from a browser that has not loaded the shell since the change, is no
--- credential at the gate) - or ?sid= with the session id, with or without the CCU's @ wrapping.
+-- credential at the gate) - or ?sid= with the session's legacy alias (below). The full session id
+-- in ?sid=, which the shells from before task 125 put there, is no credential any more (openccu-lite
+-- task 439): nothing sends it since, and an id in a URL ends up in histories, logs and Referer.
 --
 -- The legacy alias (task 125, D-77): the CCU's addon convention passes the session as
 -- ?sid=@xxxxxxxxxx@, ten alphanumerics, and the addons' CGIs parse exactly that shape. occulited
@@ -38,7 +40,7 @@
 -- document), which opens the addon's page but without its query string (a link cannot carry a
 -- state change in it: a 302 to the bare path) - and, from a browser without Sec-Fetch-Site, a
 -- state-changing method whose Origin (else Referer) is not this system. Sec-Fetch-Site none (a
--- typed URL, a bookmark) and same-origin pass; so does ?sid=, which another site cannot know. Each
+-- typed URL, a bookmark) and same-origin pass; so does ?sid=, whose alias another site cannot know. Each
 -- refusal is a line in lighttpd's error log (the journal) with the addon's id. occulited's API and
 -- its addon CGIs apply the same rule (internal/httpapi/crosssite.go).
 --
@@ -392,14 +394,15 @@ if cookie ~= nil then
     end
 end
 
--- 2. ?sid= in the query string: the session id, or the legacy alias the addon pages themselves pass
--- on (?sid=@xxxxxxxxxx@). uri.query carries no leading "?", so the parameter is either the first
--- one or preceded by "&" - anchoring both ways keeps a parameter that merely ends in "sid"
--- (RedMatic's pages carry several) from being read as the session (B-21).
+-- 2. ?sid= in the query string: the legacy alias the addon pages themselves pass on
+-- (?sid=@xxxxxxxxxx@), never the session id (openccu-lite task 439). uri.query carries no leading
+-- "?", so the parameter is either the first one or preceded by "&" - anchoring both ways keeps a
+-- parameter that merely ends in "sid" (RedMatic's pages carry several) from being read as the
+-- session (B-21).
 local query = r.req_attr["uri.query"]
 if query ~= nil then
     local sid = query:match("^sid=([%w@]+)") or query:match("&sid=([%w@]+)")
-    local live = live_sid(sid) or live_alias(sid)
+    local live = live_alias(sid)
     if live ~= nil then return accept(live, "session") end
 end
 
