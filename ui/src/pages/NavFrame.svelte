@@ -43,5 +43,5 @@
 
 <!-- 28.4: no bar above the page; the new-tab link is in the Addons dropdown -->
 {#if !keep && !needsAlias}
-    <iframe class="ol-frame" data-addon={entry.addon ?? entry.id} src={url} title={label} onload={(e) => postLook((e.currentTarget as HTMLIFrameElement).contentWindow)}></iframe>
+    <iframe class="ol-frame" data-addon={entry.addon ?? entry.id} src={url} allow="geolocation" title={label} onload={(e) => postLook((e.currentTarget as HTMLIFrameElement).contentWindow)}></iframe>
 {/if}

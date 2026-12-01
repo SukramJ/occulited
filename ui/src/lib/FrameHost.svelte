@@ -60,7 +60,7 @@
         {#if !f.blocked}
             <!-- data-addon: B-132 names the addon in the console when its frame comes back as the
                  shell's own page, and the frame is found by its contentWindow (App.svelte) -->
-            <iframe class="ol-frame ol-kept-frame" class:ol-kept-shown={f.key === active} data-addon={f.addon} src={f.src} title={f.title} inert={f.key !== active} onload={(e) => loaded(f, e)}></iframe>
+            <iframe class="ol-frame ol-kept-frame" class:ol-kept-shown={f.key === active} data-addon={f.addon} src={f.src} allow="geolocation" title={f.title} inert={f.key !== active} onload={(e) => loaded(f, e)}></iframe>
         {/if}
     {/each}
 </div>

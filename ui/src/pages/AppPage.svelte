@@ -1375,7 +1375,7 @@
             {/if}
             {#if view.kind === 'appview'}
                 {#if appFrame}
-                    <iframe class="app-view" src={appFrame.src} title={title} onload={(e) => postLook((e.currentTarget as HTMLIFrameElement).contentWindow)} bind:this={appFrameEl} data-app-frame={appFrame.key}></iframe>
+                    <iframe class="app-view" src={appFrame.src} allow="geolocation" title={title} onload={(e) => postLook((e.currentTarget as HTMLIFrameElement).contentWindow)} bind:this={appFrameEl} data-app-frame={appFrame.key}></iframe>
                 {:else}
                     <p class="ol-muted" data-app-view-missing>{t('This view is not available: its addon is not running, or it no longer offers it.')}</p>
                 {/if}

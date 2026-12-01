@@ -57,7 +57,8 @@ func TestShellPolicy(t *testing.T) {
 	if strings.Contains(csp, "unsafe-eval") || strings.Contains(strings.SplitN(csp+";", "style-src", 2)[0], "unsafe-inline") {
 		t.Errorf("scripts must never be inline or evaluated: %s", csp)
 	}
-	if !strings.Contains(Policy["Permissions-Policy"], "camera=(self)") || !strings.Contains(Policy["Permissions-Policy"], "microphone=()") {
+	// occulited task 192: the location for the origin (the addon frames), never for another origin
+	if !strings.Contains(Policy["Permissions-Policy"], "camera=(self)") || !strings.Contains(Policy["Permissions-Policy"], "microphone=()") || !strings.Contains(Policy["Permissions-Policy"], "geolocation=(self)") {
 		t.Errorf("Permissions-Policy: %s", Policy["Permissions-Policy"])
 	}
 	h := Handler()

@@ -31,6 +31,8 @@ test('every page loads without a CSP violation, under the header the system send
     expect(csp).toContain("object-src 'none'");
     expect(csp, 'scripts never inline').not.toMatch(/script-src[^;]*unsafe-inline/);
     expect(home?.headers()['permissions-policy'] ?? '').toContain('camera=(self)');
+    // occulited task 192: the location for this origin alone - the addon frames get it with allow="geolocation"
+    expect(home?.headers()['permissions-policy'] ?? '').toContain('geolocation=(self)');
     for (const p of PAGES) {
         await page.goto(p);
         await page.locator('#app > *').first().waitFor();

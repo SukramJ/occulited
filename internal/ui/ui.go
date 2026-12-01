@@ -25,8 +25,10 @@ var dist embed.FS
 // style="" into its templates; no inline script anywhere), images from itself and data: (the
 // favicon), connections to itself (fetch, EventSource), frames from itself (the addon pages),
 // framed by itself alone (X-Frame-Options' successor), forms to itself, no plugins, no <base>. The
-// camera is the shell's own (the QR scanner for device keys, task 154); microphone and geolocation
-// nobody's.
+// camera is the shell's own (the QR scanner for device keys, task 154); the microphone nobody's.
+// Geolocation (occulited task 192) is the origin's, and the shell hands it to the addon frames alone
+// with allow="geolocation" (an addon page such as Logic's map asks for the browser's location); the
+// shell itself never asks, and a frame of another origin never gets it.
 //
 //go:embed csp.txt
 var policyFile string
