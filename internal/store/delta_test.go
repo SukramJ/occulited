@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"compress/flate"
+	"context"
 	"encoding/binary"
 	"io"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 // ramSyncManager is a ram-sync manager on a fresh file with one ring keeper and one entry keeper,
@@ -55,7 +58,8 @@ func diskRows(t *testing.T, m *Manager) []string {
 }
 
 // The interval appends what is new to the delta and leaves the bbolt file alone; a restart replays
-// the delta; the first write after it writes the file whole and removes the delta.
+// the delta, and the first write after it appends as well (task 208); a full write packs file and
+// delta into a new file and removes the delta.
 func TestRAMSyncAppendsToTheDelta(t *testing.T) {
 	m, k, e, path := ramSyncManager(t)
 	k.add(1)
@@ -107,9 +111,26 @@ func TestRAMSyncAppendsToTheDelta(t *testing.T) {
 	if v := e2.restored["HmIP-RF"]["A:1"]; string(v) != "on" {
 		t.Errorf("restored entry %q", v)
 	}
-	if st := m2.Status("", ""); st.DeltaSize == 0 {
+	st := m2.Status("", "")
+	if st.DeltaSize == 0 || st.LastFull == nil {
 		t.Errorf("status %+v", st)
 	}
+	k2.add(4)
+	size := m2.deltaSize
+	before, _ = os.ReadFile(path)
+	if err := m2.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if m2.wroteFull || m2.gen != gen || m2.deltaSize <= size {
+		t.Errorf("the first write after the start: full %v gen %d (was %d), delta %d (was %d)", m2.wroteFull, m2.gen, gen, m2.deltaSize, size)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Error("the first write after the start changed the bbolt file")
+	}
+	if got := diskRows(t, m2); !reflect.DeepEqual(got, []string{"1", "2", "3", "4"}) {
+		t.Errorf("file and delta after the start's append %v", got)
+	}
+	m2.lastFull = time.Time{} // the week is over
 	if err := m2.Flush(); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +140,7 @@ func TestRAMSyncAppendsToTheDelta(t *testing.T) {
 	if _, err := os.Stat(DeltaPath(path)); !os.IsNotExist(err) {
 		t.Errorf("the delta is still there: %v", err)
 	}
-	if got := fileOnly(t, m2); !reflect.DeepEqual(got, []string{"1", "2", "3"}) {
+	if got := fileOnly(t, m2); !reflect.DeepEqual(got, []string{"1", "2", "3", "4"}) {
 		t.Errorf("the file after the full write %v", got)
 	}
 	m2.mu.Lock()
@@ -171,12 +192,14 @@ func TestDeltaTornTail(t *testing.T) {
 			if m2.deltaSize != int64(second) {
 				t.Errorf("valid length %d, want %d", m2.deltaSize, second)
 			}
-			// an append after it starts at the valid length, not after the garbage
+			// an append after it starts at the valid length, not after the garbage - the first write
+			// after the start is an append (task 208)
 			k2.add(3)
-			m2.full = false
-			m2.lastFull = time.Now()
 			if err := m2.Flush(); err != nil {
 				t.Fatal(err)
+			}
+			if m2.wroteFull {
+				t.Error("the first write after a start with a torn delta was a full one")
 			}
 			if got := diskRows(t, m2); !reflect.DeepEqual(got, []string{"1", "3"}) {
 				t.Errorf("after the append %v", got)
@@ -407,7 +430,7 @@ func TestWriteFreshIsPacked(t *testing.T) {
 	for i := range 20 {
 		series = append(series, Series{Bucket: "history", Name: string(rune('a' + i)), Rows: rows(0, 500)})
 	}
-	if err := WriteFresh(filepath.Join(dir, "f.db"), 7, series, []Entry{{Bucket: "state", Group: "g", Key: "k", Value: []byte("v")}}); err != nil {
+	if err := WriteFresh(filepath.Join(dir, "f.db"), 7, time.Now(), series, []Entry{{Bucket: "state", Group: "g", Key: "k", Value: []byte("v")}}); err != nil {
 		t.Fatal(err)
 	}
 	db, err := Open(filepath.Join(dir, "f.db"))
@@ -426,13 +449,13 @@ func TestWriteFreshIsPacked(t *testing.T) {
 		t.Errorf("entries %v", e)
 	}
 	// a file in the way is replaced; a directory in the way is an error
-	if err := WriteFresh(filepath.Join(dir, "f.db"), 8, nil, nil); err == nil {
+	if err := WriteFresh(filepath.Join(dir, "f.db"), 8, time.Now(), nil, nil); err == nil {
 		// the open file above holds a lock only for bbolt's own flock, which a new inode does not share
 		t.Log("replaced")
 	}
 	os.Mkdir(filepath.Join(dir, "d.db"), 0o700)
 	os.WriteFile(filepath.Join(dir, "d.db", "x"), nil, 0o600)
-	if err := WriteFresh(filepath.Join(dir, "d.db"), 9, nil, nil); err == nil {
+	if err := WriteFresh(filepath.Join(dir, "d.db"), 9, time.Now(), nil, nil); err == nil {
 		t.Error("wrote over a directory")
 	}
 }
@@ -526,4 +549,243 @@ func TestRAMSyncAppendDefersRefreshes(t *testing.T) {
 	m.db.Close()
 	m.db = nil
 	m.mu.Unlock()
+}
+
+// closeManager closes the manager's file as a stop would, without its write.
+func closeManager(m *Manager) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.db != nil {
+		m.db.Close()
+		m.db = nil
+	}
+}
+
+// deltaFile is a ram-sync file of task 196's shape: written whole once (empty), then rows 1 and 2
+// appended to its delta; closed.
+func deltaFile(t *testing.T) (string, uint64) {
+	t.Helper()
+	m, k, _, path := ramSyncManager(t)
+	k.add(1)
+	k.add(2)
+	if err := m.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	gen := m.gen
+	closeManager(m)
+	return path, gen
+}
+
+// putMeta sets (or with nil deletes) a key of the file's _store bucket.
+func putMeta(t *testing.T, path, key string, v []byte) {
+	t.Helper()
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.bolt.Update(func(tx *bolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists([]byte(metaBucket))
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return b.Delete([]byte(key))
+		}
+		return b.Put([]byte(key), v)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func stamp(at time.Time) []byte { return binary.BigEndian.AppendUint64(nil, uint64(at.UnixNano())) }
+
+// Task 208: the first write after a start appends to the delta when memory is exactly what file and
+// delta hold - ram-sync and ram on a file of task 196 or later - and writes the file whole where
+// they may differ or the file is not the delta's.
+func TestFirstWriteAfterAStart(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		mode  string
+		prep  func(t *testing.T, path string, gen uint64)
+		full  bool
+		after []string
+	}{
+		{name: "ram-sync appends", mode: ModeRAMSync, after: []string{"1", "2", "3"}},
+		{name: "ram appends", mode: ModeRAM, after: []string{"1", "2", "3"}},
+		{name: "no delta yet appends", mode: ModeRAMSync, prep: func(t *testing.T, path string, _ uint64) {
+			os.Remove(DeltaPath(path))
+		}, after: []string{"3"}},
+		{name: "persistent commits in place: whole", mode: ModePersistent, full: true, after: []string{"1", "2", "3"}},
+		{name: "a delta of another generation: whole", mode: ModeRAMSync, full: true, prep: func(t *testing.T, path string, gen uint64) {
+			b, _ := os.ReadFile(DeltaPath(path))
+			binary.BigEndian.PutUint64(b[len(deltaMagic):], gen+1)
+			os.WriteFile(DeltaPath(path), b, 0o600)
+		}, after: []string{"3"}},
+		{name: "an unreadable delta: whole", mode: ModeRAMSync, full: true, prep: func(t *testing.T, path string, _ uint64) {
+			os.Remove(DeltaPath(path))
+			os.Mkdir(DeltaPath(path), 0o700)
+		}, after: []string{"3"}},
+		{name: "a file of no full write (before task 196): whole", mode: ModeRAMSync, full: true, prep: func(t *testing.T, path string, _ uint64) {
+			os.Remove(DeltaPath(path))
+			os.Remove(path)
+			db, err := Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Write([]Series{{Bucket: "health", Name: "s", Rows: rows(1, 2)}}, nil, 0); err != nil {
+				t.Fatal(err)
+			}
+			db.Close()
+		}, after: []string{"1", "2", "3"}},
+		{name: "an unreadable file: whole", mode: ModeRAMSync, full: true, prep: func(t *testing.T, path string, _ uint64) {
+			os.WriteFile(path, []byte("not a bbolt file"), 0o600)
+		}, after: []string{"3"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, gen := deltaFile(t)
+			if tc.prep != nil {
+				tc.prep(t, path, gen)
+			}
+			k := &fakeKeeper{}
+			m := &Manager{Path: path, Platform: "rpi3"}
+			m.Register(k)
+			m.Start(tc.mode, "")
+			defer closeManager(m)
+			before, _ := os.ReadFile(path)
+			k.add(3)
+			if err := m.Flush(); err != nil {
+				t.Fatal(err)
+			}
+			if m.wroteFull != tc.full {
+				t.Errorf("full write %v, want %v", m.wroteFull, tc.full)
+			}
+			if !tc.full {
+				if after, _ := os.ReadFile(path); !bytes.Equal(before, after) || m.gen != gen {
+					t.Error("an append changed the bbolt file")
+				}
+			} else if m.gen == 0 || m.gen == gen {
+				t.Errorf("gen %d after a full write (was %d)", m.gen, gen)
+			}
+			closeManager(m)
+			if got := fileRows(t, path); !reflect.DeepEqual(got, tc.after) {
+				t.Errorf("on disk %v, want %v", got, tc.after)
+			}
+		})
+	}
+}
+
+// Task 208: "only at shutdown" (ram) appends at the stop instead of writing the file whole; the
+// next start replays it.
+func TestRAMStopAppends(t *testing.T) {
+	path, gen := deltaFile(t)
+	k := &fakeKeeper{}
+	m := &Manager{Path: path, Platform: "rpi3"}
+	m.Register(k)
+	m.Start(ModeRAM, "")
+	before, _ := os.ReadFile(path)
+	k.add(3)
+	ctx, cancel := context.WithCancel(context.Background())
+	go m.Run(ctx)
+	cancel()
+	<-m.Done()
+	if m.wroteFull || m.gen != gen {
+		t.Errorf("the stop wrote the file whole (gen %d, was %d)", m.gen, gen)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Error("the stop changed the bbolt file")
+	}
+	k2 := &fakeKeeper{}
+	m2 := &Manager{Path: path, Platform: "rpi3"}
+	m2.Register(k2)
+	m2.Start(ModeRAM, "")
+	defer closeManager(m2)
+	if got := values(k2.restored["s"]); !reflect.DeepEqual(got, []string{"1", "2", "3"}) {
+		t.Errorf("restored %v", got)
+	}
+}
+
+// Task 208: the weekly full write counts from the file's last one, across restarts: the time the
+// full write stored, or the file's mtime for a file of task 196's first versions; one stamped ahead
+// of the clock is due at once.
+func TestFullWriteCountsAcrossRestarts(t *testing.T) {
+	week := DefaultFullEvery
+	for _, tc := range []struct {
+		name string
+		prep func(t *testing.T, path string)
+		full bool
+	}{
+		{name: "written whole just now", full: false},
+		{name: "written whole 8 days ago", prep: func(t *testing.T, path string) {
+			putMeta(t, path, fullKey, stamp(time.Now().Add(-week-24*time.Hour)))
+		}, full: true},
+		{name: "stamped a day ahead", prep: func(t *testing.T, path string) {
+			putMeta(t, path, fullKey, stamp(time.Now().Add(24*time.Hour)))
+		}, full: true},
+		{name: "no stamp, a recent file", prep: func(t *testing.T, path string) {
+			putMeta(t, path, fullKey, nil)
+		}, full: false},
+		{name: "no stamp, a file of 8 days", prep: func(t *testing.T, path string) {
+			putMeta(t, path, fullKey, nil)
+			old := time.Now().Add(-week - 24*time.Hour)
+			os.Chtimes(path, old, old)
+		}, full: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, _ := deltaFile(t)
+			if tc.prep != nil {
+				tc.prep(t, path)
+			}
+			k := &fakeKeeper{}
+			m := &Manager{Path: path, Platform: "rpi3"}
+			m.Register(k)
+			m.Start(ModeRAMSync, "")
+			defer closeManager(m)
+			if m.full || m.lastFull.IsZero() {
+				t.Fatalf("after the start: full %v, last full write %v", m.full, m.lastFull)
+			}
+			k.add(3)
+			if err := m.Flush(); err != nil {
+				t.Fatal(err)
+			}
+			if m.wroteFull != tc.full {
+				t.Errorf("full write %v, want %v", m.wroteFull, tc.full)
+			}
+			if m.wroteFull {
+				m.mu.Lock()
+				at, ok := m.db.FullAt()
+				m.mu.Unlock()
+				if !ok || time.Since(at) > time.Minute || time.Since(at) < 0 {
+					t.Errorf("the full write stored %v %v", at, ok)
+				}
+			}
+		})
+	}
+}
+
+// FullAt: a file of no full write has none; nor has one whose stamp is missing and whose mtime
+// cannot be read.
+func TestFullAtWithoutGeneration(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "f.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at, ok := db.FullAt(); ok || !at.IsZero() {
+		t.Errorf("%v %v", at, ok)
+	}
+	db.Close()
+	path := filepath.Join(t.TempDir(), "g.db")
+	putMeta(t, path, genKey, binary.BigEndian.AppendUint64(nil, 5))
+	db, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, ok := db.FullAt(); !ok {
+		t.Error("no full write for a file with a generation and an mtime")
+	}
+	os.Remove(path)
+	if at, ok := db.FullAt(); ok || !at.IsZero() {
+		t.Errorf("without the file: %v %v", at, ok)
+	}
 }

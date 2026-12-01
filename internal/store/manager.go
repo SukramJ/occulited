@@ -260,7 +260,7 @@ func (m *Manager) Start(mode, interval string) {
 		d, _ = m.parseInterval("")
 	}
 	m.mode, m.interval = mode, d
-	m.applyLocked()
+	m.applyLocked(true)
 }
 
 // buffered says whether the mode keeps the data in memory and appends to the delta log (task 196):
@@ -268,12 +268,15 @@ func (m *Manager) Start(mode, interval string) {
 func buffered(mode string) bool { return mode == ModeRAMSync || mode == ModeRAM }
 
 // applyLocked opens the file for the mode in force (every mode has one since task 161) and sets
-// the next interval write; ram has none.
-func (m *Manager) applyLocked() {
+// the next interval write; ram has none. start is the open at occulited's start, when memory
+// holds nothing the file has not seen (task 208).
+func (m *Manager) applyLocked(start bool) {
 	eff := m.effective()
 	if m.db == nil {
 		// task 229: a newer snapshot on the USB stick replaces the local file before it is opened
+		loaded := m.ms.loaded
 		m.importLocked()
+		imported := !m.ms.loaded.Equal(loaded)
 		db, err := Open(m.Path)
 		switch {
 		case db == nil:
@@ -318,8 +321,21 @@ func (m *Manager) applyLocked() {
 			replayEntries(groups, k.Bucket(), d.entries)
 			k.RestoreEntries(groups)
 		}
-		m.full = true
-		m.log().Info("store: database open", "path", m.Path, "mode", eff, "size", db.Size(), "delta_records", d.records)
+		// task 208: memory is now exactly the file and its delta, so in ram-sync and ram the first
+		// write after a start appends to the delta like any later one, instead of writing the file
+		// whole (3.5 MB on a production-sized store, at every start - in ram at every stop). The
+		// whole write stays where memory and file may differ or the file is not the delta's: a
+		// file of no full write (older than task 196, or new), one moved aside as unreadable, a
+		// delta that could not be read or is of another generation, a snapshot loaded from the
+		// USB stick, a switch of the file or out of ram at runtime (start false), persistent mode
+		// (it commits in place). The weekly full write counts from the file's last one.
+		m.lastFull = time.Time{}
+		full, fullOK := db.FullAt()
+		m.full = !(start && fullOK && err == nil && derr == nil && !d.stale && !imported && buffered(eff))
+		if !m.full {
+			m.lastFull = full
+		}
+		m.log().Info("store: database open", "path", m.Path, "mode", eff, "size", db.Size(), "delta_records", d.records, "full_write", m.full)
 	}
 	// ram-sync commits everything at the interval; persistent commits what was deferred; ram
 	// writes at a clean stop only
@@ -389,7 +405,7 @@ func (m *Manager) Set(mode, interval, path string) error {
 		m.Path = path
 	}
 	m.mode, m.interval = mode, d
-	m.applyLocked()
+	m.applyLocked(false)
 	if m.db != nil && m.full {
 		m.writeLocked(false) // memory and file agree from here on
 	}
@@ -431,15 +447,16 @@ func (m *Manager) Flush() error {
 // ram-sync's interval append, which leaves them for the full write and the stop (task 196: the state
 // store's timestamp-only refreshes, the bulk of a record's bytes; a power loss can leave an unchanged
 // value's ts as old as the last full write, its value and lc stay exact).
-// ram-sync appends them to the delta log instead (task 196); the first write after an open, and in
-// ram-sync the first after FullEvery or once the delta passed DeltaMax, writes the file whole.
+// ram-sync appends them to the delta log instead (task 196); the first write after an open that
+// needs it (task 208, applyLocked), and in ram-sync the first after FullEvery or once the delta passed
+// DeltaMax, writes the file whole.
 func (m *Manager) writeLocked(urgent bool) error {
 	m.wroteFull = false
 	if m.db == nil {
 		return nil
 	}
 	ramSync := buffered(m.effective())
-	if m.full || ramSync && (time.Since(m.lastFull) >= m.fullEvery() || m.deltaSize >= DeltaMax) {
+	if m.full || ramSync && (m.fullDue() || m.deltaSize >= DeltaMax) {
 		return m.fullWriteLocked()
 	}
 	var all []Series
@@ -514,7 +531,7 @@ func (m *Manager) fullWriteLocked() error {
 		m.log().Warn("store: writing the database whole failed - the old file and the delta stay, the rows stay in memory", "err", err)
 		return err
 	}
-	if err := WriteFresh(tmp, gen, all, ents); err != nil {
+	if err := WriteFresh(tmp, gen, time.Now(), all, ents); err != nil {
 		return fail(err)
 	}
 	if err := m.db.Close(); err != nil {
@@ -550,6 +567,14 @@ func (m *Manager) fullWriteLocked() error {
 	now := time.Now()
 	m.full, m.lastSync, m.lastErr, m.lastFull, m.wroteFull = false, now, "", now, true
 	return nil
+}
+
+// fullDue says whether the weekly full write is due: FullEvery since the last one, or a last one
+// stamped ahead of the clock by more than FutureSlack (a clock that was wrong then), which would
+// otherwise hold the next one off until the clock caught up.
+func (m *Manager) fullDue() bool {
+	now := time.Now()
+	return now.Sub(m.lastFull) >= m.fullEvery() || Future(m.lastFull, now)
 }
 
 // newGen is a random generation other than old and 0.
@@ -669,7 +694,7 @@ type Status struct {
 	NextSync        *time.Time `json:"next_sync"`
 	Error           string     `json:"error,omitempty"`
 	// DeltaSize is the delta log's length in bytes (task 196: what ram-sync appended since the
-	// last full write), LastFull that full write of this run
+	// last full write), LastFull that full write (stored in the file since task 208)
 	DeltaSize int64      `json:"delta_size"`
 	LastFull  *time.Time `json:"last_full_write"`
 	// RadioHistory and SystemHistory say whether the Status page's two histories are recorded

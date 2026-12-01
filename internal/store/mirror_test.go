@@ -107,6 +107,11 @@ func TestSnapshotToTheStick(t *testing.T) {
 	if st := m2.Status("", ""); st.Copy.Loaded == nil {
 		t.Fatalf("%+v", st.Copy)
 	}
+	// task 208: memory came from the stick's snapshot, not from the local file and its delta - the
+	// first write is a whole one
+	if !m2.full {
+		t.Fatal("the first write after loading the stick's snapshot is not a full one")
+	}
 }
 
 // the stick came after the open (it mounts later at boot): before the first copy, its newer

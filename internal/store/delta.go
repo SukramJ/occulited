@@ -20,7 +20,8 @@ import (
 // production for a few kilobytes of new rows. What is new goes to <file>.delta instead: one record
 // per write, appended and synced, holding exactly the rows and entries the keepers handed over.
 // The bbolt file itself is written whole, packed, into a new file that is renamed over the old one
-// (fullWriteLocked): after an open, once a week (DefaultFullEvery; daily with a copy on a USB stick),
+// (fullWriteLocked): after an open where memory may differ from file and delta (task 208, applyLocked),
+// once a week (DefaultFullEvery, counted from the time stored in the file; daily with a copy on a USB stick),
 // when the delta grew past DeltaMax, when ram-sync is left for persistent, and before a copy to the
 // stick. At the open the delta is replayed in memory onto what
 // the file holds, before the keepers get it.
@@ -42,6 +43,9 @@ const (
 	// metaBucket holds the file's generation; no keeper's bucket.
 	metaBucket = "_store"
 	genKey     = "gen"
+	// fullKey: when the file was written whole (task 208), so the weekly full write counts across
+	// restarts
+	fullKey = "full"
 )
 
 var crcTable = crc32.MakeTable(crc32.Castagnoli)

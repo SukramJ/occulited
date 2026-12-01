@@ -196,7 +196,7 @@ func (m *Manager) copyLocked() {
 				m.ms.loaded = time.Now()
 				m.log().Info("store: the snapshot on the USB stick was newer than the local file and was loaded", "snapshot", snap)
 			}
-			m.applyLocked()
+			m.applyLocked(false)
 			if m.db == nil {
 				return
 			}

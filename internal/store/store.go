@@ -251,10 +251,38 @@ func (d *DB) Gen() (gen uint64, err error) {
 	return gen, err
 }
 
+// FullAt is when the file was last written whole (task 208): the time the full write stored, or -
+// for a file of task 196's first versions, which stored none - the file's modification time, as
+// buffered modes change the file only by a full write's rename. ok is false for a file no full
+// write made (generation 0).
+func (d *DB) FullAt() (at time.Time, ok bool) {
+	gen, err := d.Gen()
+	if err != nil || gen == 0 {
+		return time.Time{}, false
+	}
+	_ = d.bolt.View(func(tx *bolt.Tx) error {
+		if b := tx.Bucket([]byte(metaBucket)); b != nil {
+			if v := b.Get([]byte(fullKey)); len(v) == 8 {
+				at = time.Unix(0, int64(binary.BigEndian.Uint64(v)))
+			}
+		}
+		return nil
+	})
+	if at.IsZero() {
+		fi, err := os.Stat(d.path)
+		if err != nil {
+			return time.Time{}, false
+		}
+		at = fi.ModTime()
+	}
+	return at, true
+}
+
 // WriteFresh writes series and entries into a new file at path - packed, in one transaction, with
-// the generation gen - and closes it; a file already at path is replaced. It is the full write of
-// task 196: only the pages the data needs, no free pages, nothing of the old file's history.
-func WriteFresh(path string, gen uint64, series []Series, entries []Entry) (err error) {
+// the generation gen and the time at of the write - and closes it; a file already at path is
+// replaced. It is the full write of task 196: only the pages the data needs, no free pages, nothing
+// of the old file's history.
+func WriteFresh(path string, gen uint64, at time.Time, series []Series, entries []Entry) (err error) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -279,6 +307,11 @@ func WriteFresh(path string, gen uint64, series []Series, entries []Entry) (err 
 		var g [8]byte
 		binary.BigEndian.PutUint64(g[:], gen)
 		if err := meta.Put([]byte(genKey), g[:]); err != nil {
+			return err
+		}
+		var t [8]byte
+		binary.BigEndian.PutUint64(t[:], uint64(at.UnixNano()))
+		if err := meta.Put([]byte(fullKey), t[:]); err != nil {
 			return err
 		}
 		// one transaction: bbolt splits the nodes only at the commit, so full pages whatever the
