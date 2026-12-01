@@ -245,7 +245,7 @@ function readingIcon(values: Values, desc: Description | undefined): StateIcon {
     const kinds = kindsOf(desc);
     const has = (k: string) => (desc ? k in desc : false) || values[k] !== undefined;
     if (kinds.has('WATER_DETECTION_TRANSMITTER')) {
-        const wet = ['MOISTURE_DETECTED', 'WATERLEVEL_DETECTED', 'ALARM_STATE'].some((k) => values[k] === true || values[k] === 1);
+        const wet = ['MOISTURE_DETECTED', 'WATERLEVEL_DETECTED', 'ALARMSTATE'].some((k) => values[k] === true || values[k] === 1);
         return knx('sani_leakage', wet ? 'alarm' : '');
     }
     if (kinds.has('RAIN_DETECTION_TRANSMITTER') || has('RAINING')) return knx('weather_rain', values.RAINING === true ? 'on' : '');

@@ -100,6 +100,15 @@ describe('the state icons (task 75)', () => {
         expect(icon(siren, {ACOUSTIC_ALARM_ACTIVE: true})).toMatchObject({name: 'secur_alarm_alarm', tone: 'alarm'});
         expect(icon(siren, {ACOUSTIC_ALARM_ACTIVE: false})).toMatchObject({name: 'secur_alarm', tone: ''});
     });
+    it('the HmIP-SWD: a readings tile on ALARMSTATE, its icon lit by the alarm alone (occulited B-192)', () => {
+        // the channel's VALUES as hmipserver reports them (hm-simulator data/paramset-descriptions.json, HmIP-SWD 1.0.2)
+        const b = (c: string) => ({CONTROL: `WATER_DETECTION_TRANSMITTER.${c}`, OPERATIONS: 5, FLAGS: 1, TYPE: 'BOOL'});
+        const swd: Description = {ALARMSTATE: b('ALARMSTATE'), MOISTURE_DETECTED: b('MOISTURE_DETECTED'), WATERLEVEL_DETECTED: b('WATERLEVEL_DETECTED')};
+        expect(classify(swd)).toMatchObject({widget: 'readings', stateKey: 'ALARMSTATE'});
+        expect(icon(swd, {ALARMSTATE: true, MOISTURE_DETECTED: false, WATERLEVEL_DETECTED: false})).toMatchObject({name: 'sani_leakage', tone: 'alarm'});
+        expect(icon(swd, {ALARMSTATE: false, MOISTURE_DETECTED: false, WATERLEVEL_DETECTED: false})).toMatchObject({name: 'sani_leakage', tone: ''});
+        expect(icon(swd, {ALARM_STATE: true})).toMatchObject({name: 'sani_leakage', tone: ''});
+    });
     it('readings, power, keys and door openers', () => {
         expect(icon({TEMPERATURE: {}, HUMIDITY: {}}, {TEMPERATURE: 18.5}).name).toBe('thermometer:50');
         expect(icon({HUMIDITY: {CONTROL: 'WEATHER_TRANSMIT.HUMIDITY'}}, {HUMIDITY: 54}).name).toBe('weather_humidity_rel');

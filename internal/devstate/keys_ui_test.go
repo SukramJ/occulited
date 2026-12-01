@@ -41,8 +41,11 @@ func TestEveryTileDatapointIsTracked(t *testing.T) {
 	keys = append(keys,
 		"ACTUAL_TEMPERATURE", "HUMIDITY", "ACTUAL_HUMIDITY", "VALVE_STATE", "VALVE_LEVEL", "WINDOW_STATE", "WINDOW_OPEN",
 		"SET_POINT_MODE", "CONTROL_MODE", "BOOST_MODE", "BOOST_TIME", "BOOST_STATE",
-		"RAINING", "MOISTURE_DETECTED", "WATERLEVEL_DETECTED", "ALARM_STATE",
+		"RAINING",
 	)
+	// the water detector's icon (stateicons.ts readingIcon: const wet = [...]), read from the source so the two cannot
+	// drift apart again (occulited B-192: the list said ALARM_STATE, the HmIP-SWD reports ALARMSTATE)
+	keys = append(keys, waterIconKeys(t)...)
 	if len(keys) < 30 {
 		t.Fatalf("only %d tile datapoints found: the UI's tables moved", len(keys))
 	}
@@ -53,6 +56,48 @@ func TestEveryTileDatapointIsTracked(t *testing.T) {
 		if !Tracked(k) {
 			t.Errorf("the tile datapoint %s is not in the store's set (keys.go): a BidCos tile drawing it stays blank", k)
 		}
+	}
+}
+
+// waterIconKeys are the datapoints the reading tile's water icon lights on (stateicons.ts readingIcon).
+func waterIconKeys(t *testing.T) []string {
+	t.Helper()
+	m := regexp.MustCompile(`const wet = \[([^\]]+)\]`).FindStringSubmatch(readUI(t, "../../ui/src/lib/app/stateicons.ts"))
+	if m == nil {
+		t.Fatal("the water icon's list (const wet = [...]) not found in stateicons.ts")
+	}
+	var keys []string
+	for _, q := range regexp.MustCompile(`'([A-Z_0-9]+)'`).FindAllStringSubmatch(m[1], -1) {
+		keys = append(keys, q[1])
+	}
+	if len(keys) < 3 {
+		t.Fatalf("the water icon's list has %d names: %v", len(keys), keys)
+	}
+	return keys
+}
+
+// occulited B-192: the HmIP-SWD's water detection channel (its VALUES description as hmipserver 1.0.2 reports it, from
+// hm-simulator's data/paramset-descriptions.json) is a readings tile: a reading kind (WATER_DETECTION_TRANSMITTER)
+// without the table's keys, so the tile shows ALARMSTATE and the sheet all three - each carries a CONTROL. The store
+// keeps every one of them, and the icon's list names only datapoints a water detector has.
+func TestTheWaterDetectorsDatapointsAreTracked(t *testing.T) {
+	swd := map[string]string{
+		"ALARMSTATE":          "WATER_DETECTION_TRANSMITTER.ALARMSTATE",
+		"MOISTURE_DETECTED":   "WATER_DETECTION_TRANSMITTER.MOISTURE_DETECTED",
+		"WATERLEVEL_DETECTED": "WATER_DETECTION_TRANSMITTER.WATERLEVEL_DETECTED",
+	}
+	for k := range swd {
+		if !Tracked(k) {
+			t.Errorf("the HmIP-SWD reports %s, the store does not keep it (keys.go): a restart loses the water alarm", k)
+		}
+	}
+	for _, k := range waterIconKeys(t) {
+		if _, ok := swd[k]; !ok {
+			t.Errorf("the water icon lights on %s, which no water detector reports (the HmIP-SWD has ALARMSTATE, MOISTURE_DETECTED, WATERLEVEL_DETECTED)", k)
+		}
+	}
+	if Tracked("ALARM_STATE") {
+		t.Error("ALARM_STATE is no device's datapoint (B-192): the HmIP-SWD's is ALARMSTATE")
 	}
 }
 

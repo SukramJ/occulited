@@ -37,7 +37,7 @@ var cardKeys = []string{
 	"CARBON_DIOXIDE_CONCENTRATION", "MASS_CONCENTRATION_PM_2_5_24H_AVERAGE",
 	"MASS_CONCENTRATION_PM_10_24H_AVERAGE", "SOIL_MOISTURE", "DISTANCE",
 	// the rain and water detectors' state the reading tile's icon shows (stateicons.ts readingIcon; B-110)
-	"RAINING", "MOISTURE_DETECTED", "WATERLEVEL_DETECTED", "ALARM_STATE",
+	"RAINING", "MOISTURE_DETECTED", "WATERLEVEL_DETECTED", "ALARMSTATE",
 	// occulited task 202: the generic readings tile shows a channel's values without a CONTROL - on BidCos only
 	// from the store (B-110). The homebrew devices' (OpenCCU-Base#414) and the stock sensors' common ones; the
 	// homebrew devices' own HB_* names count as a prefix (Tracked)
