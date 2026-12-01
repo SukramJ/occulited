@@ -69,6 +69,8 @@ for (const [order, cookies] of [['the report before the answer', {}], ['the repo
             await expect(tile.locator('[data-app-spin]')).toBeVisible();
             await expect(tile.locator('[data-app-state]')).toHaveText(moving.split('|')[0]!);
             await expect(tile.locator('[data-app-act]')).toHaveAttribute('data-app-disc-action', 'stop');
+            // the device's report ends the pending action (B-159: data-app-pending is what a spec waits for)
+            await expect(tile).not.toHaveAttribute('data-app-pending');
             // STOP ends it and shows the real position
             await tile.locator('[data-app-act]').click();
             await expect(tile.locator('[data-app-spin]')).toHaveCount(0);
@@ -95,6 +97,11 @@ test('the sheet: its buttons show the action at once too', async ({page, baseURL
     await expect(page.locator('[data-sheet="blind"]')).toBeVisible();
     const blind = await record(page, HMIP_BLIND, '[data-sheet-state]');
     await page.locator('[data-sheet="blind"] button', {hasText: 'Up'}).click();
+    await expect(page.locator('[data-sheet-state]')).toHaveText('Moving up · 30 %');
+    // occulited B-159: Stop once the blind has reported its motion (the echo of the target and the activity, 300 ms after
+    // the answer here) - the action is no longer pending then. A Stop before that report let the report arrive after it,
+    // and the list held a late "Moving up · 100 %" when a loaded runner read it later than the stop's own report
+    await expect(page.locator(`[data-app-tile="${HMIP_BLIND}"]`)).not.toHaveAttribute('data-app-pending');
     await expect(page.locator('[data-sheet-state]')).toHaveText('Moving up · 30 %');
     await page.locator('[data-sheet="blind"] button', {hasText: 'Stop'}).click();
     await expect(page.locator('[data-sheet-state]')).toHaveText('30 % open');

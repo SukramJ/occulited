@@ -129,10 +129,13 @@ for (const [label, width] of [['desktop', 1280], ['phone', 390]] as const) {
             }
             expect(await pageWidth(page), variant).toBeLessThanOrEqual(width);
         }
+        // occulited B-193/B-159: the panel grows past its closed height (the gauges' height, checked above). Not past the
+        // first gauge's height read after the click: on the desktop the panel shares its grid row with that gauge, which
+        // stretches with it - read once the opening's motion was over (a loaded runner), the two were equal for good
+        const closed = (await panel(page, 'mmcblk0').boundingBox())!.height;
         await panel(page, 'mmcblk0').locator('[data-details-toggle]').click();
         await expect(panel(page, 'mmcblk0').locator('[data-details]')).toBeVisible();
-        const gauge = (await page.locator('.ol-gauges > .ol-gauge').first().boundingBox())!;
-        await expect.poll(async () => (await panel(page, 'mmcblk0').boundingBox())!.height).toBeGreaterThan(gauge.height);
+        await expect.poll(async () => (await panel(page, 'mmcblk0').boundingBox())!.height).toBeGreaterThan(closed + 1);
     });
 }
 
