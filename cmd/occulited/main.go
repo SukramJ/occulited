@@ -1308,6 +1308,9 @@ func run(opts daemonOptions) error {
 			}
 			return liteSvc.Forward(ctx, i, literpc.Call{Method: method, Params: params})
 		}}
+	// occulited B-207: the state store casts the strings hmipserver's groups report for a datapoint
+	// of another type, by the description's TYPE
+	devState.TypeOf = paramsetCache.TypeOf
 	if err := paramsetCache.Load(); err != nil {
 		log.Warn("paramsets: the description cache could not be read; starting empty", "file", paramsetCache.File, "err", err)
 	} else if n := paramsetCache.Len(); n > 0 {
@@ -1352,6 +1355,13 @@ func run(opts daemonOptions) error {
 					serviceMsgs.Acknowledge(iface, device, keys)
 				}
 				serviceMsgs.RecheckSoon(iface, device, time.Second)
+			}
+			// occulited B-208: a virtual heating group without members sends no event for a write,
+			// so the written channel is read again (where the sweep may read the group at all)
+			if iface == interfaces.GroupsInterface {
+				if addr, ok := literpc.Address(c); ok && strings.Contains(addr, ":") {
+					devState.Reread(iface, addr)
+				}
 			}
 		}})
 	sysAPI.LiteRPC, sysAPI.Revalidate = liteSvc, authAPI.SessionOf
@@ -2605,11 +2615,8 @@ func (s stateSource) find(name string) (interfaces.Interface, error) {
 }
 
 func (s stateSource) Channels(ctx context.Context, iface string) ([]string, error) {
-	i, err := s.find(iface)
-	if err != nil {
-		return nil, err
-	}
-	return interfaces.Channels(ctx, i, 30*time.Second)
+	// B-207: of the virtual heating groups only those a read cannot take on air
+	return interfaces.SweepChannels(ctx, s.ifs(), iface, 30*time.Second)
 }
 
 func (s stateSource) Values(ctx context.Context, iface, channel string) (map[string]any, error) {

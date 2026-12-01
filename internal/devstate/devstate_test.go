@@ -420,9 +420,10 @@ func TestReconcile(t *testing.T) {
 	}
 }
 
-// occulited task 38 (the maintainer, 2026-10-14): the sweep reads HmIP-RF alone - a BidCos read
-// is a status request on air - so BidCos-RF, BidCos-Wired and VirtualDevices coming up or getting
-// devices read nothing, and their restored entries stay unconfirmed until an event
+// occulited task 38 (the maintainer, 2026-10-14): the sweep reads no BidCos interface - a BidCos
+// read is a status request on air - so BidCos-RF and BidCos-Wired coming up or getting devices
+// read nothing, and their restored entries stay unconfirmed until an event. (The virtual heating
+// groups are swept since B-207: TestSweepTheGroups.)
 func TestSweepHmIPOnly(t *testing.T) {
 	s := &Store{}
 	s.RestoreEntries(map[string]map[string][]byte{
@@ -433,7 +434,7 @@ func TestSweepHmIPOnly(t *testing.T) {
 		channels: map[string][]string{"HmIP-RF": {"A:1"}, "BidCos-RF": {"B:1", "B:2"}, "BidCos-Wired": {"W:1"}, "VirtualDevices": {"INT0000001:1"}},
 		values:   map[string]map[string]any{"A:1": {"STATE": true}, "B:1": {"STATE": false}, "B:2": {"STATE": true}, "W:1": {"STATE": true}, "INT0000001:1": {"LEVEL": 0.5}},
 	}
-	for _, i := range []string{"BidCos-RF", "BidCos-Wired", "VirtualDevices"} {
+	for _, i := range []string{"BidCos-RF", "BidCos-Wired"} {
 		if Swept(i) {
 			t.Errorf("%s is swept", i)
 		}

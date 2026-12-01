@@ -787,6 +787,52 @@ func InstallMode(ctx context.Context, i Interface, timeout time.Duration) (int, 
 // without a bus frame, as it does for HmIP radio devices (task 287), is not measured (occulited
 // task 38).
 func Channels(ctx context.Context, i Interface, timeout time.Duration) ([]string, error) {
+	return channels(ctx, i, timeout, func(d *itf.DeviceDescription) bool {
+		return !strings.HasPrefix(strings.ToUpper(d.ParentType), "HMIPW-")
+	})
+}
+
+// GroupsInterface is the name of hmipserver's face of the virtual heating groups (INT000000N).
+const GroupsInterface = "VirtualDevices"
+
+// SweepChannels is the state store's channel list of one interface (Channels), and for the
+// virtual heating groups the list of what a read cannot take on air (occulited B-207): a group is
+// a device of hmipserver's own, its VALUES are what hmipserver keeps for it, and what a group
+// read could reach at most are its members.
+//
+//   - A group of HmIP devices (its type begins with HmIP: HmIP-HEATING): every read of an HmIP
+//     channel is answered from hmipserver's cache, no frame (openccu-lite task 287), so the
+//     group's read is free whatever hmipserver does with it.
+//   - A group of BidCos devices (HM-CC-VG-1): whether hmipserver asks rfd for a member when the
+//     group is read is not measured, and rfd puts a status request on air for a read of a value
+//     channel. So such a group is listed only while rfd has no device at all - then it has no
+//     member a read could reach. With BidCos devices paired, or rfd not answering, it is left out
+//     and its entries wait for the group's events, as BidCos-RF's do.
+func SweepChannels(ctx context.Context, ifs []Interface, name string, timeout time.Duration) ([]string, error) {
+	i, err := Find(ifs, name)
+	if err != nil {
+		return nil, err
+	}
+	if name != GroupsInterface {
+		return Channels(ctx, i, timeout)
+	}
+	bidcos := false
+	for _, o := range ifs {
+		if o.Name != "BidCos-RF" {
+			continue
+		}
+		// rfd's own entries and the central's receiver are not devices (Channels leaves them out)
+		paired, err := Channels(ctx, o, timeout)
+		bidcos = err != nil || len(paired) > 0
+	}
+	return channels(ctx, i, timeout, func(d *itf.DeviceDescription) bool {
+		return !bidcos || strings.HasPrefix(strings.ToUpper(d.ParentType), "HMIP")
+	})
+}
+
+// channels is one interface's channels with a VALUES paramset that keep accepts, sorted; the
+// CCU's own virtual receivers are never among them.
+func channels(ctx context.Context, i Interface, timeout time.Duration, keep func(*itf.DeviceDescription) bool) ([]string, error) {
 	type res struct {
 		d   []*itf.DeviceDescription
 		err error
@@ -811,8 +857,7 @@ func Channels(ctx context.Context, i Interface, timeout time.Duration) ([]string
 	var out []string
 	for _, d := range r.d {
 		if d.Parent == "" || strings.Contains(strings.ToUpper(d.ParentType), "RCV") ||
-			strings.HasPrefix(d.Address, "BidCoS-RF:") || strings.HasPrefix(d.Address, "BidCoS-Wir:") ||
-			strings.HasPrefix(strings.ToUpper(d.ParentType), "HMIPW-") {
+			strings.HasPrefix(d.Address, "BidCoS-RF:") || strings.HasPrefix(d.Address, "BidCoS-Wir:") || !keep(d) {
 			continue
 		}
 		values := len(d.Paramsets) == 0 // an interface that does not say: try it

@@ -373,3 +373,38 @@ func indexOf(s, sub string) int {
 	}
 	return -1
 }
+
+// occulited B-207: a datapoint's TYPE for the state store's cast. Without ask only what the cache
+// holds counts and the process is never called (the event path); with ask the description is
+// fetched once, and the cached answer then serves both.
+func TestTypeOf(t *testing.T) {
+	f := newFake()
+	c := &Cache{Forward: f.forward}
+	ctx := context.Background()
+	if got := c.TypeOf(ctx, "HmIP-RF", "000A1:1", "HUMIDITY", false); got != "" {
+		t.Errorf("an empty cache knew a type: %q", got)
+	}
+	if n := len(f.calls); n != 0 {
+		t.Fatalf("a look without ask called the process %d times", n)
+	}
+	if got := c.TypeOf(ctx, "HmIP-RF", "000A1:1", "HUMIDITY", true); got != "INTEGER" {
+		t.Errorf("asked: %q", got)
+	}
+	calls := len(f.calls)
+	if got := c.TypeOf(ctx, "HmIP-RF", "000A1:1", "SET_POINT_TEMPERATURE", false); got != "FLOAT" {
+		t.Errorf("cached: %q", got)
+	}
+	if got := c.TypeOf(ctx, "HmIP-RF", "000A1:0", "UNREACH", false); got != "" {
+		t.Errorf("a channel not yet described: %q", got)
+	}
+	if got := c.TypeOf(ctx, "HmIP-RF", "000A1:1", "NOPE", false) + c.TypeOf(ctx, "HmIP-RF", "nope:1", "X", false); got != "" {
+		t.Errorf("an unknown datapoint or channel: %q", got)
+	}
+	if len(f.calls) != calls {
+		t.Errorf("looks without ask called the process: %v", f.calls[calls:])
+	}
+	f.fail = true
+	if got := c.TypeOf(ctx, "HmIP-RF", "000B1:1", "LEVEL", true); got != "" {
+		t.Errorf("a process that is down: %q", got)
+	}
+}

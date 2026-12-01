@@ -497,3 +497,76 @@ func TestChannelsLeaveWiredOut(t *testing.T) {
 		t.Fatalf("channels: %v %v", got, err)
 	}
 }
+
+// occulited B-207: the virtual heating groups in the state store's sweep - a group of HmIP devices
+// always (hmipserver answers every HmIP read from its cache), a group of BidCos devices
+// (HM-CC-VG-1) only while rfd has no device a group read could reach
+func TestSweepChannelsOfTheGroups(t *testing.T) {
+	entry := func(addr, parent, parentType, typ string) string {
+		return `<value><struct><member><name>ADDRESS</name><value><string>` + addr + `</string></value></member>
+<member><name>PARENT</name><value><string>` + parent + `</string></value></member>
+<member><name>PARENT_TYPE</name><value><string>` + parentType + `</string></value></member>
+<member><name>TYPE</name><value><string>` + typ + `</string></value></member>
+<member><name>PARAMSETS</name><value><array><data><value><string>MASTER</string></value><value><string>VALUES</string></value></data></array></value></member></struct></value>`
+	}
+	list := func(entries ...string) string {
+		return `<?xml version="1.0"?><methodResponse><params><param><value><array><data>` + strings.Join(entries, "") + `</data></array></value></param></params></methodResponse>`
+	}
+	serve := func(body *string, fail *bool) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if fail != nil && *fail {
+				http.Error(w, "down", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "text/xml")
+			_, _ = w.Write([]byte(*body))
+		}))
+	}
+	groups := list(
+		entry("INT0000001", "", "", "HM-CC-VG-1"), entry("INT0000001:0", "INT0000001", "HM-CC-VG-1", "MAINTENANCE"),
+		entry("INT0000001:1", "INT0000001", "HM-CC-VG-1", "CLIMATECONTROL_RT_TRANSCEIVER"),
+		entry("INT0000002", "", "", "HmIP-HEATING"), entry("INT0000002:0", "INT0000002", "HmIP-HEATING", "MAINTENANCE"),
+		entry("INT0000002:1", "INT0000002", "HmIP-HEATING", "HEATING_CLIMATECONTROL_TRANSCEIVER"))
+	// rfd without a device: its own entries and the central's receiver
+	rfd := list(entry("BidCoS-RF", "", "", "HM-RCV-50"), entry("BidCoS-RF:1", "BidCoS-RF", "HM-RCV-50", "VIRTUAL_KEY"))
+	down := false
+	g, r := serve(&groups, nil), serve(&rfd, &down)
+	defer g.Close()
+	defer r.Close()
+	url := func(s *httptest.Server) string { return "xmlrpc://" + strings.TrimPrefix(s.URL, "http://") }
+	both := FromList([]struct{ Name, URL string }{{"BidCos-RF", url(r)}, {GroupsInterface, url(g)}})
+	sweep := func(ifs []Interface, name string) string {
+		t.Helper()
+		got, err := SweepChannels(t.Context(), ifs, name, 3*time.Second)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return strings.Join(got, ",")
+	}
+	const all, hmip = "INT0000001:0,INT0000001:1,INT0000002:0,INT0000002:1", "INT0000002:0,INT0000002:1"
+	if got := sweep(both, GroupsInterface); got != all {
+		t.Errorf("rfd without a device: %s", got)
+	}
+	// no rfd at all (an HmIP-only system)
+	if got := sweep(both[1:], GroupsInterface); got != all {
+		t.Errorf("no BidCos-RF: %s", got)
+	}
+	// a BidCos device is paired: the BidCos group is not read
+	rfd = list(entry("BidCoS-RF", "", "", "HM-RCV-50"), entry("LEQ0000001", "", "", "HM-CC-RT-DN"), entry("LEQ0000001:4", "LEQ0000001", "HM-CC-RT-DN", "CLIMATECONTROL_RT_TRANSCEIVER"))
+	if got := sweep(both, GroupsInterface); got != hmip {
+		t.Errorf("a BidCos device paired: %s", got)
+	}
+	// rfd does not answer: not known, so the BidCos group is not read
+	down = true
+	if got := sweep(both, GroupsInterface); got != hmip {
+		t.Errorf("rfd down: %s", got)
+	}
+	// every other interface is Channels as before
+	down = false
+	if got := sweep(both, "BidCos-RF"); got != "LEQ0000001:4" {
+		t.Errorf("BidCos-RF: %s", got)
+	}
+	if _, err := SweepChannels(t.Context(), both, "Other", time.Second); err == nil {
+		t.Error("an unknown interface listed")
+	}
+}

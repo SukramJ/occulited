@@ -274,6 +274,33 @@ func (c *Cache) Describe(ctx context.Context, iface, address, paramset string) (
 	return key, d, err
 }
 
+// TypeOf is the TYPE of one datapoint in a channel's VALUES description ("" when not known), for
+// the state store's cast of the strings an interface reports for a datapoint of another type
+// (occulited B-207). ask false looks only at what the cache holds - the device descriptions a list
+// sweep remembered and the descriptions under their keys - and never calls the process: it is the
+// event path's. ask true is Describe, which asks the process once for what the cache lacks.
+func (c *Cache) TypeOf(ctx context.Context, iface, channel, datapoint string, ask bool) string {
+	var d Description
+	if ask {
+		var err error
+		if _, d, err = c.Describe(ctx, iface, channel, "VALUES"); err != nil {
+			return ""
+		}
+	} else {
+		c.mu.Lock()
+		c.init()
+		ch, ok := c.devices[iface+"/"+channel]
+		parent, okParent := c.devices[iface+"/"+ch.Parent]
+		if ok && okParent && ch.Parent != "" {
+			d = c.entries[Key(iface, parent, ch.Type, "VALUES")]
+		}
+		c.mu.Unlock()
+	}
+	p, _ := d[datapoint].(map[string]any)
+	t, _ := p["TYPE"].(string)
+	return t
+}
+
 // fill is the description under key, asked from the process when the cache has none. Two
 // callers asking the same new key at once make one call: the second waits for the first's
 // answer, and asks itself only when the first failed.

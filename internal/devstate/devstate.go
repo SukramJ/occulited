@@ -23,6 +23,7 @@ package devstate
 import (
 	"github.com/hobbyquaker/occulited/internal/addoniface"
 
+	"context"
 	"log/slog"
 	"math"
 	"reflect"
@@ -91,8 +92,12 @@ type Store struct {
 	Kick func()
 	// OnObserve sees every report the store gets, kept or not (task 195's history).
 	OnObserve func(iface, address, datapoint string, value any, at time.Time)
-	Log       *slog.Logger
-	Now       func() time.Time
+	// TypeOf says a datapoint's paramset TYPE ("" when not known), for the cast of the strings an
+	// interface reports for a datapoint of another type (typed.go, occulited B-207). ask: the
+	// description may be asked from the interface process; without it only what is cached counts.
+	TypeOf func(ctx context.Context, iface, channel, datapoint string, ask bool) string
+	Log    *slog.Logger
+	Now    func() time.Time
 
 	mu      sync.Mutex
 	m       map[string]*entry
@@ -273,7 +278,14 @@ func (s *Store) Enrich(m *rpcsub.Message, at time.Time) {
 	if m.Type != "event" {
 		return
 	}
-	o := s.observe(m.Interface, m.Address, m.Key, m.Value, at, SourceEvent)
+	// B-207: a string for a datapoint of another type is cast, in the store and on the stream; one
+	// that is no value of the type goes on as it came and is not kept
+	v, ok := s.typed(context.Background(), m.Interface, m.Address, m.Key, m.Value, false)
+	if !ok {
+		return
+	}
+	m.Value = v
+	o := s.observe(m.Interface, m.Address, m.Key, v, at, SourceEvent)
 	if !o.tracked {
 		return
 	}
@@ -286,7 +298,7 @@ func (s *Store) Enrich(m *rpcsub.Message, at time.Time) {
 func (s *Store) Event(rpcsub.Event) {}
 
 // Interface is the bus handler's: an interface that came up or back is swept for what is not
-// confirmed; one that left the list takes its entries with it.
+// confirmed (the ones the sweep reads, Swept); one that left the list takes its entries with it.
 func (s *Store) Interface(name, state string, _ time.Time) {
 	switch state {
 	case "up", "restarted":
