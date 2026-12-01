@@ -3562,6 +3562,7 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'Show virtual channels': {de: 'Zeige virtuelle Kanäle'},
     'Show virtual keys': {de: 'Zeige virtuelle Taster'},
     'Show invisible variables and programs': {de: 'Zeige unsichtbare Variablen und Programme'},
+    'Show Logic programs and system variables': {de: 'Logic-Programme und Systemvariablen anzeigen'},
     'The service messages are listed on the Status page, where a message whose cause is gone is confirmed.': {de: 'Die Servicemeldungen stehen auf der Status-Seite; dort wird eine Meldung bestätigt, deren Ursache vorbei ist.'},
     'No favorites yet. A channel is added to your favorites from its card.': {de: 'Noch keine Favoriten. Ein Kanal kommt über seine Karte in die Favoriten.'},
     'No channels assigned here.': {de: 'Hier sind keine Kanäle zugeordnet.'},

@@ -29,6 +29,11 @@ interface Opened {
 
 async function open(page: Page, baseURL: string, opt: {path?: string; meta?: Meta; rooms?: string[]; before?: () => Promise<void>} = {}): Promise<Opened> {
     const o: Opened = {meta: {...opt.meta}, patches: [], writes: []};
+    // task 194: the unassigned list shows the variables and programs behind their own checkbox (off by default); here
+    // it is on unless the test chose otherwise
+    await page.addInitScript(() => {
+        if (!localStorage.getItem('ol.app.unassigned')) localStorage.setItem('ol.app.unassigned', JSON.stringify({logic: true}));
+    });
     await page.context().addCookies([{name: 'stub-app', value: `vars-${Math.random().toString(36).slice(2)}`, url: baseURL}]);
     await page.route('**/api/meta/v1/snapshot', async (r) => {
         const res = await r.fetch();
@@ -432,7 +437,7 @@ test('the unassigned list: the objects that are not visible in the addon behind 
     for (const ref of Object.keys(HIDDEN)) await expect(tile(page, ref)).toBeVisible();
     await expect(tile(page, 'Logic.prg-versteckt:1').locator('[data-icon]')).toHaveAttribute('data-icon', 'audio_play');
     // remembered in this browser, beside the virtual channels' and keys' choices
-    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('ol.app.unassigned')))!)).toEqual({channels: false, keys: false, invisible: true});
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('ol.app.unassigned')))!)).toEqual({channels: false, keys: false, invisible: true, logic: true});
     await page.reload();
     await expect(page.locator('[data-app-show-invisible]')).toBeChecked();
     for (const ref of Object.keys(HIDDEN)) await expect(tile(page, ref)).toBeVisible();

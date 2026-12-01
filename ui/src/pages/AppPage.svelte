@@ -434,29 +434,56 @@
     // "sichtbar") is left out of the unassigned list behind its own checkbox; assigned to a room or a function it shows
     // there like any other
     let showInvisible = $state(false);
+    // occulited task 194 (maintainer, 2026-11-28): an interface's system variables and programs (Logic's) are left out
+    // of the unassigned list behind their own checkbox, off by default - hundreds of them buried the channels; the
+    // invisible ones' checkbox applies within them
+    let showLogic = $state(false);
     let deviceTypes = $state.raw<Map<string, Map<number, string>>>(new Map());
     const UNASSIGNED_SHOW = 'ol.app.unassigned';
     onMount(() => {
         try {
-            const v = JSON.parse(localStorage.getItem(UNASSIGNED_SHOW) ?? '{}') as {channels?: unknown; keys?: unknown; invisible?: unknown};
+            const v = JSON.parse(localStorage.getItem(UNASSIGNED_SHOW) ?? '{}') as {channels?: unknown; keys?: unknown; invisible?: unknown; logic?: unknown};
             showVirtualChannels = v.channels === true;
             showVirtualKeys = v.keys === true;
             showInvisible = v.invisible === true;
+            showLogic = v.logic === true;
         } catch {
             /* nothing remembered: both off */
         }
     });
     function rememberUnassignedShow() {
         try {
-            localStorage.setItem(UNASSIGNED_SHOW, JSON.stringify({channels: showVirtualChannels, keys: showVirtualKeys, invisible: showInvisible}));
+            localStorage.setItem(UNASSIGNED_SHOW, JSON.stringify({channels: showVirtualChannels, keys: showVirtualKeys, invisible: showInvisible, logic: showLogic}));
         } catch {
             /* a private window: not remembered */
         }
     }
+    // task 194: the unassigned list's text filter - every word in the tile's name, its metadata name or its address -
+    // in the URL (?q=), so a reload, Back and a copied link keep it; written with replace, so typing adds no history
+    const query = $derived(view.kind === 'unassigned' ? (new URLSearchParams(life.search).get('q') ?? '') : '');
+    const queryWords = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
+    function setQuery(v: string) {
+        if (!life.active) return;
+        const params = new URLSearchParams(router.search);
+        if (v) params.set('q', v);
+        else params.delete('q');
+        const qs = params.toString();
+        replace(router.path + (qs ? '?' + qs : '') + location.hash);
+    }
+    function matchesQuery(ref: string): boolean {
+        if (queryWords.length === 0) return true;
+        const hay = `${nameOf(ref)} ${realOf(ref)} ${ref}`.toLowerCase();
+        return queryWords.every((w) => hay.includes(w));
+    }
+    function isLogicObject(c: Channel): boolean {
+        return c.model.widget === 'variable' || c.model.widget === 'program';
+    }
     function leftOut(ref: string): boolean {
         if (view.kind !== 'unassigned') return false;
+        if (!matchesQuery(ref)) return true;
         const c = channels.get(ref);
         if (!c) return false;
+        if (isLogicObject(c) && !showLogic) return true;
         if (invisible(c)) return !showInvisible;
         if (isVirtualKey(c)) return !showVirtualKeys;
         if (showVirtualChannels || !mayBeVirtualChannel(c.type)) return false;
@@ -474,6 +501,8 @@
     const uiTiles = $derived(tiles.filter((x) => { const c = channels.get(x.ref); return hasUI(c) && !(holding && !c) && !pairs.hidden.has(x.ref) && !leftOut(x.ref); }));
     // task 176: the checkbox for the invisible ones only where the list has some
     const anyInvisible = $derived(view.kind === 'unassigned' && tiles.some((x) => invisible(channels.get(x.ref))));
+    // task 194: the Logic checkbox only where the list has variables or programs (an interface that offers them)
+    const anyLogic = $derived(view.kind === 'unassigned' && tiles.some((x) => { const c = channels.get(x.ref); return !!c && isLogicObject(c); }));
     /** the power meter channel merged into a switch tile, if any */
     function meterOf(ref: string): Channel | undefined {
         const r = pairs.meter.get(ref);
@@ -1337,9 +1366,11 @@
             <h1 class="app-title" data-app-title>{title}{#if view.kind === 'node' && problemNodes.has(`${view.enumId}/${view.path}`)}<span class="app-dot" role="img" aria-label={t('Something in here reports a problem')} title={t('Something in here reports a problem')}></span>{/if}{#if notLive}<span class="app-notlive" data-app-notlive={notLive} title={notLiveWhy}>{t('not live')}: {notLiveReason}</span>{/if}</h1>
             {#if view.kind === 'unassigned'}
                 <div class="app-show" data-app-unassigned-show>
+                    <input class="hmm-input app-filter" type="search" placeholder={t('Filter')} aria-label={t('Filter')} value={query} oninput={(e) => setQuery(e.currentTarget.value)} data-app-filter />
                     <label><input type="checkbox" bind:checked={showVirtualChannels} onchange={rememberUnassignedShow} data-app-show-virtual-channels /> {t('Show virtual channels')}</label>
                     <label><input type="checkbox" bind:checked={showVirtualKeys} onchange={rememberUnassignedShow} data-app-show-virtual-keys /> {t('Show virtual keys')}</label>
-                    {#if anyInvisible}<label><input type="checkbox" bind:checked={showInvisible} onchange={rememberUnassignedShow} data-app-show-invisible /> {t('Show invisible variables and programs')}</label>{/if}
+                    {#if anyLogic}<label><input type="checkbox" bind:checked={showLogic} onchange={rememberUnassignedShow} data-app-show-logic /> {t('Show Logic programs and system variables')}</label>{/if}
+                    {#if anyInvisible}<label class:app-show-off={!showLogic}><input type="checkbox" bind:checked={showInvisible} disabled={!showLogic} onchange={rememberUnassignedShow} data-app-show-invisible /> {t('Show invisible variables and programs')}</label>{/if}
                 </div>
             {/if}
             {#if view.kind === 'appview'}
@@ -1353,6 +1384,8 @@
             {:else if uiTiles.length === 0 && holding && tiles.length > 0}
                 <!-- B-170: the unassigned channels' descriptions are being read -->
                 <Loading />
+            {:else if uiTiles.length === 0 && queryWords.length > 0}
+                <p class="ol-muted" data-app-empty="filter">{t('Nothing matches the filter.')}</p>
             {:else if uiTiles.length === 0}
                 <p class="ol-muted" data-app-empty>{view.kind === 'favorites' ? t('No favorites yet. A channel is added to your favorites from its card.') : t('No channels assigned here.')}</p>
             {:else}
@@ -1520,6 +1553,8 @@
     .app-title { margin: 0 0 12px; font-size: 1.3em; }
     .app-show { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 12px; }
     .app-show label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+    .app-show-off { color: var(--hmm-fg-muted); }
+    .app-filter { width: 16em; max-width: 100%; min-height: 28px; }
     .app-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     /* task 92: one fixed height for every tile (today's), the icon left in a soft disc, the name small
        on top and the state large below; a tile that is on or alarming is tinted (D), and a service
