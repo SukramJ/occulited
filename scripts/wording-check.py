@@ -6,6 +6,9 @@ openccu-lite task 305: the German text says "Netzwerkschlüssel", never "Netzsch
 e.g. "HmIP-Netzschlüssel").
 B-179: the German text writes "Script" (plural "Scripts"), never "Skript", and never the plural
 "Scripte" (compounds too, e.g. "Init-Skript", "Deinstallationsskript").
+Task 186: the Skript check also runs over every tracked text file of the repository (docs, readmes,
+code, tests), not only the UI's German strings, so the spelling cannot come back anywhere; the
+checker, its tests and the e2e spec that asserts the absence are the only exceptions.
 
 Checks four places for the word box/Box as its own word:
 
@@ -167,6 +170,48 @@ def scan_bootbar_catalogue():
     return violations
 
 
+# task 186: files that name the forbidden spelling on purpose (the rule itself and its tests)
+SKRIPT_TREE_EXEMPT = {
+    "scripts/wording-check.py",
+    "scripts/test_wording_check.py",
+    "ui/test/e2e/welcome-logic.spec.ts",
+}
+
+
+def tracked_files():
+    """The repository's tracked files (git ls-files); without git, every file outside .git,
+    node_modules and build output."""
+    import subprocess
+
+    try:
+        out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True)
+        return [n for n in out.stdout.decode("utf-8").split("\0") if n]
+    except (OSError, subprocess.CalledProcessError):
+        skip = {".git", "node_modules", "dist", "test-results", "playwright-report"}
+        return [
+            str(f.relative_to(ROOT))
+            for f in ROOT.rglob("*")
+            if f.is_file() and not skip.intersection(f.relative_to(ROOT).parts)
+        ]
+
+
+def scan_tree_for_skript(names=None):
+    """Task 186: no tracked text file writes Skript or the plural Scripte (B-179's rule, repository-wide)."""
+    violations = []
+    for name in tracked_files() if names is None else names:
+        if name in SKRIPT_TREE_EXEMPT:
+            continue
+        path = ROOT / name
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue  # binary or unreadable: not text a reader sees
+        for i, line in enumerate(text.splitlines(), 1):
+            if has_skript(line):
+                violations.append(f"{name}:{i}: says Skript/Scripte, not Script/Scripts (task 186): {line.strip()[:100]!r}")
+    return violations
+
+
 def scan_plain_text_file(path):
     """Line-by-line box/Box check for a file with no quoting convention of its own (the
     starting page's static HTML, a README). An HTML comment (the starting page's own build
@@ -205,6 +250,7 @@ def main():
     violations += scan_plain_text_file(UI_SRC / "starting" / "template.html")
     violations += scan_plain_text_file(ROOT / "deploy" / "lighttpd" / "occulite-starting.html")
     violations += scan_plain_text_file(ROOT / "README.md")
+    violations += scan_tree_for_skript()
 
     if violations:
         print("user-facing text says \"the box\" (task 160: it must say \"the system\"), \"du\" (B-23: it must say \"Sie\") or \"Netzschlüssel\" (task 305: \"Netzwerkschlüssel\"):")
@@ -212,7 +258,7 @@ def main():
             print("   ", v)
         print(len(violations), "violation(s)")
         sys.exit(1)
-    print("no user-facing \"box\" wording found (task 160), no \"du\" (B-23), no \"Netzschlüssel\" (task 305) and no \"Skript\" (B-179) in German text")
+    print("no user-facing \"box\" wording found (task 160), no \"du\" (B-23), no \"Netzschlüssel\" (task 305) and no \"Skript\" (B-179) in German text or anywhere in the tree (task 186)")
 
 
 if __name__ == "__main__":

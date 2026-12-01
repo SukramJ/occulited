@@ -104,8 +104,26 @@ class SkriptTest(unittest.TestCase):
                 self.assertEqual(wc.has_skript(text), want)
 
 
+class SkriptTreeTest(unittest.TestCase):
+    def test_a_doc_with_skript_is_flagged(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory(dir=wc.ROOT) as d:
+            rel = pathlib.Path(d).relative_to(wc.ROOT)
+            (pathlib.Path(d) / "a.md").write_text("Das Update-Skript läuft.\nok\n", encoding="utf-8")
+            (pathlib.Path(d) / "b.md").write_text("Das Update-Script läuft.\n", encoding="utf-8")
+            (pathlib.Path(d) / "c.bin").write_bytes(b"\xff\xfeSkript")
+            got = wc.scan_tree_for_skript([str(rel / "a.md"), str(rel / "b.md"), str(rel / "c.bin")])
+        self.assertEqual(len(got), 1)
+        self.assertIn("a.md:1:", got[0])
+
+    def test_the_exempt_files_are_skipped(self):
+        self.assertEqual(wc.scan_tree_for_skript(sorted(wc.SKRIPT_TREE_EXEMPT)), [])
+
+
 class TreeTest(unittest.TestCase):
     def test_the_tree_is_clean(self):
+        self.assertEqual(wc.scan_tree_for_skript(), [])
         self.assertEqual(wc.scan_i18n_table(), [])
         self.assertEqual(wc.scan_bootbar_catalogue(), [])
         self.assertEqual(wc.scan_t_calls(), [])
