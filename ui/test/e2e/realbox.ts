@@ -1,7 +1,6 @@
 import {expect, test, type WorkerInfo} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -31,17 +30,6 @@ export function removeBinary(): void {
     binary = '';
 }
 
-export async function freePort(): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const srv = net.createServer();
-        srv.on('error', reject);
-        srv.listen(0, '127.0.0.1', () => {
-            const port = (srv.address() as net.AddressInfo).port;
-            srv.close(() => resolve(port));
-        });
-    });
-}
-
 /** One box: its state directory, its tmpfs mirror, and the occulited running over them. */
 export class Box {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'occulited-box-'));
@@ -55,16 +43,27 @@ export class Box {
         return `http://127.0.0.1:${this.port}`;
     }
 
+    // occulited B-202: the first start lets occulited bind port 0 itself and reads the port it got from its "occulited
+    // started" line; a reboot binds that port again. freePort() before - bind 0, close, hand the number on - left a gap in
+    // which a parallel worker's box was handed the same port: this box's health check was then answered by the other
+    // worker's occulited ("setup already done", and "fetch failed: other side closed" once that box was killed). The
+    // health check also counts only once this process has said it listens, so a box that could not bind fails as such.
     async start() {
-        if (!this.port) this.port = await freePort();
         fs.mkdirSync(path.join(this.dir, 'root'), {recursive: true});
         fs.writeFileSync(path.join(this.dir, 'occulited.json'), JSON.stringify({listen: `127.0.0.1:${this.port}`, state_dir: this.state}));
+        this.log = '';
         const proc = spawn(binary, ['--config', path.join(this.dir, 'occulited.json'), '--root', path.join(this.dir, 'root'), '--session-dir', this.mirror, '--log', 'stderr'], {stdio: ['ignore', 'pipe', 'pipe']});
         proc.stdout!.on('data', (b) => (this.log += b));
         proc.stderr!.on('data', (b) => (this.log += b));
         this.proc = proc;
         for (let i = 0; i < 150; i++) {
             if (proc.exitCode !== null) throw new Error(`occulited exited: ${this.log}`);
+            const bound = /occulited started.*\blisten=127\.0\.0\.1:(\d+)/.exec(this.log);
+            if (!bound) {
+                await new Promise((r) => setTimeout(r, 100));
+                continue;
+            }
+            this.port = Number(bound[1]);
             try {
                 if ((await fetch(`${this.url}/api/system/v1/health`)).ok) return;
             } catch {

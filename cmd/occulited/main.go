@@ -1584,7 +1584,8 @@ func run(opts daemonOptions) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	log.Info("occulited started", "version", version, "commit", commit, "listen", cfg.Listen, "state", cfg.StateDir)
+	// the address bound, not the one asked for: a listen on port 0 (the e2e tests' real boxes) says the port it got
+	log.Info("occulited started", "version", version, "commit", commit, "listen", ln.Addr().String(), "state", cfg.StateDir)
 	bootTiming.MarkListening()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
