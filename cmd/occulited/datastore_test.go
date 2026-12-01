@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/hobbyquaker/occulited/internal/config"
 	"github.com/hobbyquaker/occulited/internal/devstate"
@@ -23,7 +24,8 @@ func TestDataStoreHistorySetting(t *testing.T) {
 	m := &store.Manager{Path: filepath.Join(dir, "data", "occulited.db"), Platform: "rpi4"}
 	m.Register(h)
 	m.Start("ram", "")
-	d := &dataStore{path: path, stateDir: dir, m: m, h: h}
+	var every []time.Duration
+	d := &dataStore{path: path, stateDir: dir, m: m, h: h, applied: func(e time.Duration) { every = append(every, e) }}
 	if err := d.SetHistory([]string{"DOOR_STATE"}, []string{"PRESS_LONG"}); err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +42,16 @@ func TestDataStoreHistorySetting(t *testing.T) {
 	cfg, _ := config.Load(path)
 	if len(cfg.Store.HistoryAdd) != 1 || cfg.Store.SyncInterval != "6h" {
 		t.Errorf("the mode's save lost the list: %+v", cfg.Store)
+	}
+	// occulited task 161: the tokens' last use follows - only at a stop for ram, the interval else
+	if err := d.Set("ram-sync", "5min", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Set("ram-sync", "4min", ""); err == nil {
+		t.Error("4min was taken")
+	}
+	if len(every) != 2 || every[0] != -1 || every[1] != 5*time.Minute {
+		t.Errorf("applied %v", every)
 	}
 }
 

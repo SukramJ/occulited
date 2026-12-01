@@ -193,8 +193,8 @@ test('the settings sheet: the levels, the journal and the history as tabs, Escap
     await gear.click();
     const sheet = page.getByRole('dialog', {name: 'Log settings'});
     const tabs = sheet.getByRole('tab');
-    // task 214: the history's storage is the third tab
-    await expect(tabs).toHaveText(['Log levels', 'Journal', 'History']);
+    // task 214's third tab, the history's storage, moved to System → Storage (occulited task 161)
+    await expect(tabs).toHaveText(['Log levels', 'Journal']);
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
     await expect(sheet.locator('#ol-lv-rfd')).toBeVisible();
     await expect(sheet.getByRole('tabpanel')).toHaveCount(1);
@@ -205,9 +205,6 @@ test('the settings sheet: the levels, the journal and the history as tabs, Escap
     await expect(tabs.nth(1)).toBeFocused();
     await expect(sheet.locator('#ol-jr-storage')).toBeVisible();
     await expect(sheet.locator('#ol-lv-rfd')).toHaveCount(0);
-    await page.keyboard.press('ArrowRight');
-    await expect(tabs.nth(2)).toBeFocused();
-    await expect(sheet.locator('#ol-ds-mode')).toBeVisible();
     await page.keyboard.press('ArrowRight');
     await expect(tabs.nth(0)).toBeFocused();
     await page.keyboard.press('Escape');
@@ -249,7 +246,7 @@ test('German, the dark theme, and nothing wider than a phone', async ({page}, in
     expect(bg).not.toBe(fg);
     if (info.project.name.includes('dark')) expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
     await page.getByRole('button', {name: 'Protokoll-Einstellungen'}).click();
-    await expect(page.getByRole('dialog', {name: 'Protokoll-Einstellungen'}).getByRole('tab')).toHaveText(['Log-Level', 'Journal', 'Verlauf']);
+    await expect(page.getByRole('dialog', {name: 'Protokoll-Einstellungen'}).getByRole('tab')).toHaveText(['Log-Level', 'Journal']);
     await page.keyboard.press('Escape');
     // nothing sticks out of the window
     const vw = page.viewportSize()!.width;

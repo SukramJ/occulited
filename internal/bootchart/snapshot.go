@@ -95,7 +95,7 @@ func (s *Store) SaveNetwork(id string, v any) error {
 	if err := os.MkdirAll(s.Dir, 0o750); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(s.Dir, ".nobackup"), nil, 0o644); err != nil {
+	if err := tagNoBackup(s.Dir); err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(s.Dir, ".net-*.tmp")
@@ -156,7 +156,7 @@ func (s *Store) Save(t *Timeline) error {
 		return err
 	}
 	// the nightly backup (createBackup.sh, tar --exclude-tag=.nobackup) leaves the directory out
-	if err := os.WriteFile(filepath.Join(s.Dir, ".nobackup"), nil, 0o644); err != nil {
+	if err := tagNoBackup(s.Dir); err != nil {
 		return err
 	}
 	snap := snapshot{Timeline: *t, RecordedMS: s.now().UnixMilli()}
@@ -359,4 +359,14 @@ func (s *Store) Record(ctx context.Context, r *Reader, trusted func(context.Cont
 		case <-time.After(interval):
 		}
 	}
+}
+
+// tagNoBackup writes the empty .nobackup into dir unless it is there (occulited task 161: writing
+// it again at every snapshot truncated the file in place, a metadata write on the SD card).
+func tagNoBackup(dir string) error {
+	path := filepath.Join(dir, ".nobackup")
+	if _, err := os.Lstat(path); err == nil {
+		return nil
+	}
+	return os.WriteFile(path, nil, 0o644)
 }

@@ -1,6 +1,7 @@
 package system
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -641,5 +642,25 @@ func TestBackupIdentity(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(data, "3014F711A000040000000A01.ap"), nil, 0o600)
 	if _, err := k.backupIdentity("broken"); err == nil || identityBackup(t, k, "broken") != nil {
 		t.Errorf("an empty file: %v", err)
+	}
+}
+
+// occulited task 161: state.json is not rewritten when its content would stay the same
+func TestLocalKeyStateUnchangedNotWritten(t *testing.T) {
+	dir := t.TempDir()
+	k := &HmIPLocalKey{StateDir: dir}
+	k.update(func(st *localKeyState) {})
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(k.statePath(), old, old); err != nil {
+		t.Fatal(err)
+	}
+	k.update(func(st *localKeyState) {})
+	if st, err := os.Stat(k.statePath()); err != nil || !st.ModTime().Equal(old) {
+		t.Fatalf("rewritten unchanged: %v %v", st.ModTime(), err)
+	}
+	b1, _ := os.ReadFile(k.statePath())
+	k.writeState(localKeyState{Source: "entered"})
+	if b2, _ := os.ReadFile(k.statePath()); bytes.Equal(b1, b2) {
+		t.Fatal("a change was not written")
 	}
 }

@@ -798,6 +798,19 @@ func (s *Store) saveUsage(durable bool) {
 	}
 }
 
+// SetUsageEvery changes how often Sweep writes the times kept in memory (Options.UsageEvery) while
+// the store runs: occulited task 161 lets it follow the data store's write interval (the
+// maintainer, 2026-11-24: one setting for occulited's volatile data). d < 0: never by Sweep, only
+// by FlushStamps and Close; 0: DefaultUsageEvery.
+func (s *Store) SetUsageEvery(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d == 0 {
+		d = DefaultUsageEvery
+	}
+	s.opt.UsageEvery = d
+}
+
 // FlushStamps writes the tokens' use and the login times kept in memory to users.json now, when
 // there are any: before a backup reads the file (task 190).
 func (s *Store) FlushStamps() {
@@ -811,6 +824,9 @@ func (s *Store) FlushStamps() {
 // UsageEvery has passed since the last save, and with a day's interval (the default) at the first
 // sweep of a new day as well, so the nightly backup after midnight finds them.
 func (s *Store) usageDue(now time.Time) bool {
+	if s.opt.UsageEvery < 0 {
+		return false // occulited task 161: only at a clean stop and before a backup
+	}
 	return now.Sub(s.usageSaved) >= s.opt.UsageEvery || (s.opt.UsageEvery >= 24*time.Hour && !sameDay(now, s.usageSaved))
 }
 

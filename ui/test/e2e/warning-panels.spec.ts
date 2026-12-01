@@ -63,7 +63,7 @@ const CASES: Case[] = [
     {id: 'hb-rf-eth', severity: 'warning', href: '/system/lan-devices#hb-rf-eth', variant: '192.0.2.10', params: {address: '192.0.2.10'}},
     {id: 'journal-target', severity: 'warning', href: '/log?settings=journal', variant: 'usb', params: {label: 'STICK'}},
     {id: 'journal-sync', severity: 'warning', href: '/log?settings=journal', variant: 'failed', params: {target: 'usb', reason: 'x'}},
-    {id: 'store-target', severity: 'warning', href: '/log?settings=history', variant: 'usb', params: {label: 'STICK'}},
+    {id: 'store-target', severity: 'warning', href: '/system/storage#datastore', variant: 'usb', params: {label: 'STICK'}},
     {id: 'trust-ca', severity: 'error', href: '/system/trust#', variant: 'api.github.com', params: {hosts: ['api.github.com'], issuer: 'X', store: 'occulited'}},
 ];
 

@@ -7,15 +7,15 @@
      * shell's modal. They were two disclosures above the viewer, which pushed the lines down each
      * time one opened, and the reader looks at the top of the page.
      *
-     * Three tabs, one panel at a time, each with its own Save. The third (task 214) is where
-     * occulited's own database file is kept - the radio interfaces' history for now. A change not saved yet survives a switch
+     * Two tabs, one panel at a time, each with its own Save. A third (task 214), occulited's own
+     * database file, moved to System → Storage in occulited task 161. A change not saved yet survives a switch
      * of tab and is asked about (ModalDialog's `dirty`) before the sheet closes; a closed sheet
      * forgets it, and the next opening reads the box again. The restart buttons a saved level asks
      * for stay until they are used.
      */
     import {untrack} from 'svelte';
     import Tabs from './Tabs.svelte';
-    import {api, type DataStoreConfig, type HistoryListConfig, type JournalConfig, type JournalStorage, type LogLevels} from './api';
+    import {api, type JournalConfig, type JournalStorage, type LogLevels} from './api';
     import {levelsKey, MULTIMACD_LEVELS, multimacdLevel, OCCULITED_AREAS, OCCULITED_LEVELS, occulitedDebugOn, toggleArea} from './loglevels';
     import {t} from './i18n.svelte';
     import Loading from './Loading.svelte';
@@ -35,7 +35,6 @@
     const TABS: {id: LogSettingsTab; label: string}[] = [
         {id: 'levels', label: 'Log levels'},
         {id: 'journal', label: 'Journal'},
-        {id: 'history', label: 'History'},
     ];
 
     // task 23, task 85: where the journal lives and how big it may get. One file, one script at
@@ -131,98 +130,6 @@
             journalBusy = false;
         }
     }
-
-    // task 214: occulited's database file - the duty cycle and carrier sense history of the
-    // Interfaces page - in the journal's three modes. A save applies at once.
-    let store = $state<DataStoreConfig | null>(null);
-    let storeSnap = '';
-    let storeBusy = $state(false);
-    let storeMsg = $state('');
-    let storeErr = $state('');
-    const storeChosen = $derived(store ? (store.mode || store.default_mode) : 'ram');
-    const storeBody = (d: DataStoreConfig) => ({mode: d.mode, sync_interval: d.sync_interval, location: d.location, radio_history: d.radio_history !== false, system_history: d.system_history !== false});
-    // task 228, phase 4: where the database file is, picked with the location picker - the userfs
-    // (a folder inside etc/occulite); task 229: a USB stick takes a snapshot of ram-sync's file (the
-    // file itself stays on the userfs); a share never
-    let storeLoc = $state('userfs');
-    let storeFolder = $state('etc/occulite/data');
-    function storeLoaded(d: DataStoreConfig) {
-        store = d;
-        storeSnap = JSON.stringify(storeBody(d));
-        const p = parseLocation(d.location || d.default_location);
-        storeLoc = p?.id ?? 'userfs';
-        storeFolder = p?.folder ?? 'etc/occulite/data';
-    }
-    const storeOnStick = $derived(storeLoc.startsWith('usb:'));
-    function syncStoreLoc() {
-        if (!store) return;
-        // a stick takes ram-sync's snapshot only
-        if (storeLoc.startsWith('usb:') && (store.mode || store.default_mode) !== 'ram-sync') store.mode = 'ram-sync';
-        const l = formatLocation(storeLoc, storeFolder);
-        // the default is stored as the empty setting, as before
-        store.location = l === store.default_location ? '' : l;
-    }
-    const storeLocProblem = $derived(store ? folderError(storeFolder, false, storeLoc === 'userfs' ? 'etc/occulite' : undefined) : '');
-    async function loadStore() {
-        if (store) return;
-        try {
-            storeLoaded(await api.get<DataStoreConfig>('/api/system/v1/datastore'));
-        } catch (e) {
-            storeErr = (e as Error).message;
-        }
-    }
-    async function saveStore() {
-        if (!store) return;
-        storeBusy = true;
-        storeErr = '';
-        storeMsg = '';
-        try {
-            storeLoaded(await api.put<DataStoreConfig>('/api/system/v1/datastore', storeBody(store)));
-            storeMsg = t('Saved and applied.');
-        } catch (e) {
-            storeErr = (e as Error).message;
-        } finally {
-            storeBusy = false;
-        }
-    }
-    // task 195: which datapoints the history records - the built-in list (what the App's cards
-    // draw), names added and names removed; applied at once, what was recorded stays readable
-    let hist = $state<HistoryListConfig | null>(null);
-    let histAdd = $state('');
-    let histRemove = $state('');
-    let histSnap = '';
-    let histBusy = $state(false);
-    let histMsg = $state('');
-    let histErr = $state('');
-    const names = (s: string) => s.split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
-    function histLoaded(h: HistoryListConfig) {
-        hist = h;
-        histAdd = h.add.join(', ');
-        histRemove = h.remove.join(', ');
-        histSnap = histAdd + '|' + histRemove;
-    }
-    async function loadHist() {
-        if (hist) return;
-        try {
-            histLoaded(await api.get<HistoryListConfig>('/api/system/v1/datastore/history'));
-        } catch (e) {
-            histErr = (e as Error).message;
-        }
-    }
-    async function saveHist() {
-        histBusy = true;
-        histErr = '';
-        histMsg = '';
-        try {
-            histLoaded(await api.put<HistoryListConfig>('/api/system/v1/datastore/history', {add: names(histAdd), remove: names(histRemove)}));
-            histMsg = t('Saved and applied.');
-        } catch (e) {
-            histErr = (e as Error).message;
-        } finally {
-            histBusy = false;
-        }
-    }
-    const modeLabel = (m: string) => (m === 'persistent' ? t('Persistent') : m === 'ram-sync' ? t('RAM, written to the userfs') : t('RAM'));
 
     // task 27.8: the levels live with the log because that is where their effect is read. Five
     // daemons, three mechanisms - and occulited's own level (task 101), which applies at once.
@@ -321,11 +228,11 @@
     $effect(() => {
         if (!open) return;
         const which = tab;
-        untrack(() => void (which === 'levels' ? loadLevels() : which === 'journal' ? loadJournal() : (loadStore(), loadHist())));
+        untrack(() => void (which === 'levels' ? loadLevels() : loadJournal()));
     });
 
     function dirty(): boolean {
-        return (!!levels && levelsKey(levels) !== levelsSnap) || (!!journal && JSON.stringify(journalBody(journal)) !== journalSnap) || (!!store && JSON.stringify(storeBody(store)) !== storeSnap) || (!!hist && histAdd + '|' + histRemove !== histSnap);
+        return (!!levels && levelsKey(levels) !== levelsSnap) || (!!journal && JSON.stringify(journalBody(journal)) !== journalSnap);
     }
     function close() {
         open = false;
@@ -337,14 +244,6 @@
         journalSnap = '';
         journalMsg = '';
         journalErr = '';
-        store = null;
-        storeSnap = '';
-        storeMsg = '';
-        storeErr = '';
-        hist = null;
-        histSnap = '';
-        histMsg = '';
-        histErr = '';
     }
 </script>
 
@@ -431,134 +330,6 @@
                 </div>
                 {#if levelsMsg}<p class="ol-muted">{levelsMsg}</p>{/if}
             {:else if !levelsErr}
-                <Loading />
-            {/if}
-        </div>
-    {:else if tab === 'history'}
-        <!-- occulited task 12: the Status page's warnings about the database's and the journal's copies -->
-        <div class="ls-panel ol-warn-edge {warnEdge(['store-target'])}" role="tabpanel" id="ls-panel-history" aria-labelledby="ls-tab-history" {...warnFor(['store-target'])}>
-            {#if storeErr}<div class="ol-warn">{storeErr}</div>{/if}
-            {#if store}
-                <div class="ds-panel">
-                    <p class="ol-muted ds-now">
-                        {!store.open && store.effective !== 'ram'
-                            ? t('The history is in RAM now')
-                            : store.effective === 'persistent'
-                              ? t('The history is written to the userfs as it is taken')
-                              : store.effective === 'ram-sync'
-                                ? t('The history is in RAM now and written to the userfs at the interval')
-                                : t('The history is in RAM now')}.
-                    </p>
-                    <dl class="jr-figures">
-                        <div><dt>{t('Kept per interface')}</dt><dd class="hmm-mono" data-figure="rows">{t('{n} samples', {n: store.rows_per_series})}</dd></div>
-                        <!-- the location as task 228's picker will store it: a location id and a folder -->
-                        <div><dt>{t('Location')}</dt><dd class="hmm-mono" data-figure="location">{(store.location || store.default_location).replace(/^userfs:/, 'userfs · ')}</dd></div>
-                        <div><dt>{t('On the userfs')}</dt><dd class="hmm-mono" data-figure="size">{store.open ? journalBytes(store.size) : '—'}</dd></div>
-                        {#if store.open}
-                            <div><dt>{t('Last write')}</dt><dd data-figure="last-sync">{store.last_sync ? journalWhen(store.last_sync) : t('none yet')}</dd></div>
-                        {/if}
-                        {#if store.open && store.effective === 'ram-sync'}
-                            <!-- occulited task 196: what was appended since the file was last written whole -->
-                            <div><dt>{t('Changes since the full write')}</dt><dd class="hmm-mono" data-figure="delta">{journalBytes(store.delta_size ?? 0)}</dd></div>
-                            <div><dt>{t('Last full write')}</dt><dd data-figure="last-full">{store.last_full_write ? journalWhen(store.last_full_write) : t('none yet')}</dd></div>
-                        {/if}
-                        {#if store.kept?.state !== undefined}
-                            <div><dt>{t('Device values')}</dt><dd class="hmm-mono" data-figure="state">{t('{n} datapoints', {n: String(store.kept.state)})}</dd></div>
-                        {/if}
-                        {#if store.open && store.effective !== 'ram' && store.next_sync}
-                            <div><dt>{t('Next write')}</dt><dd data-figure="next-sync">{journalWhen(store.next_sync)}</dd></div>
-                        {/if}
-                    </dl>
-                    {#if store.error}
-                        <p class="ol-warn ds-error">{t('The database could not be opened, the history is in RAM: {reason}', {reason: store.error})}</p>
-                    {/if}
-                    {#if store.copy}
-                        <!-- task 229: the snapshot on the USB stick -->
-                        <dl class="jr-figures" data-store-copy>
-                            <div><dt>{t('Copy on the stick {label}', {label: store.copy.label})}</dt><dd data-figure="last-copy">{store.copy.last_copy ? journalWhen(store.copy.last_copy) : t('none yet')}</dd></div>
-                        </dl>
-                        {#if !store.copy.present}
-                            <p class="ol-warn ds-error" data-copy-missing>{t('The USB stick {label} is not plugged in: the history stays on the userfs, and the copy goes to the stick once it is back.', {label: store.copy.label})}</p>
-                        {/if}
-                        {#if store.copy.last_error}
-                            <p class="ol-warn ds-error" data-copy-error>{t('The last copy to the USB stick failed: {reason}', {reason: store.copy.last_error})}</p>
-                        {/if}
-                        {#if store.copy.loaded}
-                            <p class="ol-muted" data-copy-loaded>{t('At the start the copy on the stick was newer than the file on the userfs and was loaded ({when}).', {when: journalWhen(store.copy.loaded)})}</p>
-                        {/if}
-                    {/if}
-                    {#if store.last_sync_error}
-                        <p class="ol-warn ds-error">{t('The last write failed: {reason}', {reason: store.last_sync_error})}</p>
-                    {/if}
-                    <div class="lv-grid">
-                        <label class="lv-field" for="ol-ds-mode">
-                            <span>{t('Storage mode')}<Help>{t('The duty cycle and carrier sense of the radio interfaces, as the Interfaces page draws them, and the last value of the datapoints the cards of the App show, with when each was reported and when it last changed. On the SD card products it is kept in RAM and written at the interval, which spares the card; the VM and the container products write it as it is taken.')}</Help></span>
-                            <select id="ol-ds-mode" class="hmm-select" bind:value={store.mode} disabled={storeBusy}>
-                                <option value="" disabled={storeOnStick && store.default_mode !== 'ram-sync'}>{t('Product default ({mode})', {mode: modeLabel(store.default_mode)})}</option>
-                                <option value="ram" disabled={storeOnStick}>{t('RAM only')}</option>
-                                <option value="ram-sync">{t('RAM, written to the userfs')}</option>
-                                <option value="persistent" disabled={storeOnStick}>{t('Persistent on the userfs')}</option>
-                            </select>
-                        </label>
-                        {#if storeChosen === 'ram-sync' || storeChosen === 'persistent'}
-                            <label class="lv-field" for="ol-ds-interval">
-                                <span>{t('Write interval')}<Help>{storeChosen === 'persistent'
-                                    ? t('How often the times of device values reported again unchanged are written: 15min to 1d; empty = {default}. Changed values and the samples are written at once, and everything when the system service stops.', {default: store.default_sync_interval})
-                                    : t('How often what is new in the history is written from RAM to the userfs: 15min to 1d; empty = {default}. Only the new rows are appended; the whole file is written once a week. It is also written when the system service stops, at every shutdown and reboot.', {default: store.default_sync_interval})}</Help></span>
-                                <input id="ol-ds-interval" class="hmm-input hmm-mono" list="ol-ds-intervals" bind:value={store.sync_interval} placeholder={store.default_sync_interval} disabled={storeBusy} />
-                                <datalist id="ol-ds-intervals">
-                                    {#each store.sync_intervals as iv (iv)}<option value={iv}></option>{/each}
-                                </datalist>
-                            </label>
-                        {/if}
-                    </div>
-                    <!-- occulited task 196: the Status page's two histories can be switched off, each apart -->
-                    <label class="lv-check ds-check" for="ol-ds-radio">
-                        <input id="ol-ds-radio" type="checkbox" checked={store.radio_history !== false} onchange={(ev) => { if (store) store.radio_history = ev.currentTarget.checked; }} disabled={storeBusy} />
-                        <span>{t('Record the radio history')}<Help>{t('The duty cycle, carrier sense, connection and event rates of the radio interfaces, one sample a minute for about eight hours, as the Status page draws them. Switched off, the page shows the current values only and nothing of it is written; what was recorded is dropped. The same values can be recorded elsewhere, for example forwarded to a database of your own by an addon.')}</Help></span>
-                    </label>
-                    <label class="lv-check ds-check" for="ol-ds-system">
-                        <input id="ol-ds-system" type="checkbox" checked={store.system_history !== false} onchange={(ev) => { if (store) store.system_history = ev.currentTarget.checked; }} disabled={storeBusy} />
-                        <span>{t('Record the system history')}<Help>{t('The load, memory and processor temperature of the system, one sample a minute for about eight hours, as the Status page draws them. Switched off, the page shows the current values only and nothing of it is written; what was recorded is dropped. The same values can be recorded elsewhere, for example forwarded to a database of your own by an addon.')}</Help></span>
-                    </label>
-                    {#if storeChosen !== 'ram'}
-                        <div class="lv-field ds-location" data-store-location>
-                            <span>{t('Where the file is')}<Help>{t('The database file stays on local storage: the system\'s own storage, in a folder inside etc/occulite (the part the system service may write). Never on a network share - the file is mapped into memory and needs locking and fsync that NFS and SMB do not guarantee. A USB stick takes a copy: the file stays on the system storage in RAM, written to the userfs, and once a day and when the system service stops a copy goes to the stick; when the system starts with a newer copy on the stick - a new card, say - that copy is loaded.')}</Help></span>
-                            <LocationPicker use="store" bind:location={storeLoc} bind:folder={storeFolder} disabled={storeBusy} onchange={syncStoreLoc} />
-                        </div>
-                    {/if}
-                    <p class="ol-muted ds-tradeoff">{t('RAM only is empty after every restart of the system service. RAM, written to the userfs, appends what is new once per interval and when the service stops, and writes the whole file once a week: a restart loses nothing, a power loss the time since the last write. Persistent on the userfs writes every sample round, once a minute, and every device value that changes at once; the times of values reported again unchanged are written at the interval. The history is not part of a backup.')}</p>
-                    <div class="ol-actions">
-                        <button class="hmm-button primary" disabled={storeBusy || !!storeLocProblem} onclick={saveStore}>{t('Save')}</button>
-                    </div>
-                    {#if storeMsg}<p class="ol-muted">{storeMsg}</p>{/if}
-                </div>
-                {#if hist}
-                    <div class="ds-history">
-                        <h3 class="ds-h">{t('Recorded datapoints')}</h3>
-                        <p class="ol-muted ds-tradeoff">{t('The history keeps the last {n} rows of each datapoint the cards of the App draw: a value at most once a minute and only when it moved, a contact, a motion or a key at every change. A device that reports rarely keeps a longer history than one that reports often.', {n: String(hist.rows_per_series)})}</p>
-                        <dl class="jr-figures">
-                            <div><dt>{t('Series')}</dt><dd class="hmm-mono" data-figure="series">{hist.series}</dd></div>
-                            <div><dt>{t('Recorded')}</dt><dd class="hmm-mono ds-list" data-figure="datapoints">{Object.keys(hist.datapoints).sort().join(', ')}</dd></div>
-                        </dl>
-                        <div class="lv-grid">
-                            <label class="lv-field" for="ol-hist-add">
-                                <span>{t('Also record')}<Help>{t('Datapoint names, separated by commas, recorded in addition to the list, such as CARBON_DIOXIDE_CONCENTRATION.')}</Help></span>
-                                <input id="ol-hist-add" class="hmm-input hmm-mono" bind:value={histAdd} disabled={histBusy} />
-                            </label>
-                            <label class="lv-field" for="ol-hist-remove">
-                                <span>{t('Do not record')}<Help>{t('Datapoint names of the list that are not recorded. What was recorded stays readable until the ring overwrites it.')}</Help></span>
-                                <input id="ol-hist-remove" class="hmm-input hmm-mono" bind:value={histRemove} disabled={histBusy} />
-                            </label>
-                        </div>
-                        {#if histErr}<p class="ol-warn ds-error">{histErr}</p>{/if}
-                        <div class="ol-actions">
-                            <button class="hmm-button primary" data-action="save-history" disabled={histBusy} onclick={saveHist}>{t('Save')}</button>
-                        </div>
-                        {#if histMsg}<p class="ol-muted">{histMsg}</p>{/if}
-                    </div>
-                {/if}
-            {:else if !storeErr}
                 <Loading />
             {/if}
         </div>
@@ -736,7 +507,6 @@
     :global(.ls-tabs) { align-self: flex-start; margin: 2px 0 14px; flex-shrink: 0; /* a tall panel must not squeeze the tabs away (task 228) */ }
     .ls-panel { padding-bottom: 16px; }
     /* 27.8: the level grid, one card per daemon */
-    .ds-check { margin-bottom: 10px; }
     .lv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px 20px; margin-bottom: 10px; }
     .lv-field { display: flex; flex-direction: column; gap: var(--ol-label-gap); }
     .lv-field > span:first-child { font-weight: 600; }
@@ -755,19 +525,11 @@
     .jr-figures dt { font-size: var(--hmm-font-size-small); color: var(--hmm-fg-muted); }
     .jr-figures dd { margin: 0; font-weight: 600; }
     .jr-tradeoff, .jr-when { margin: 0 0 6px; }
-    /* task 214: the history's panel, the journal's shapes */
-    .ds-now, .ds-tradeoff { margin: 0 0 10px; }
-    .ds-error { overflow-wrap: anywhere; }
-    /* task 195: the history's list below the storage */
-    .ds-history { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--hmm-border-muted); }
-    .ds-h { margin: 0 0 8px; font-size: 1em; }
-    .ds-list { font-weight: 400; overflow-wrap: anywhere; }
     .jr-switch { margin: 0 0 10px; font-weight: 600; }
     /* the copies of ram-sync, set apart from the journald limits below them */
     .jr-sync { border-left: 3px solid var(--hmm-border-muted); padding-left: 12px; margin: 4px 0 12px; }
     .jr-sync-failed, .jr-fallback { overflow-wrap: anywhere; }
     /* task 228: the target's location picker and what it says below it */
-    .ds-location { margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
     .jr-target { margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
     .jr-target p { margin: 0; overflow-wrap: anywhere; }
 </style>

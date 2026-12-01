@@ -1,22 +1,21 @@
 import {type Page, type Route} from '@playwright/test';
 import {expect, test} from './fixtures';
+import {fitsWindow} from './scroll';
 
-// task 214: where the radio interfaces' history is kept - occulited's database file, the third tab
-// of the Log settings. The stub is the VM: persistent by default, the file open.
+// task 214: where the radio interfaces' history and the device values are kept - occulited's
+// database file. occulited task 161 moved it from the Log settings' third tab to System → Storage
+// and made its setting one choice: immediately, 5 min to 24 h, only at shutdown. The stub is the
+// VM: persistent by default (immediately), the file open.
 
 const STORE = '**/api/system/v1/datastore';
 
-async function openHistory(page: Page, url = '/system/log') {
+async function openHistory(page: Page, url = '/system/storage') {
     page.on('dialog', (dlg) => {
         throw new Error(`native dialog: ${dlg.message()}`);
     });
     await page.goto(url);
-    if (!url.includes('settings=')) {
-        await page.getByRole('button', {name: 'Log settings'}).click();
-        await page.getByRole('dialog', {name: 'Log settings'}).getByRole('tab', {name: 'History'}).click();
-    }
-    await expect(page.locator('#ol-ds-mode')).toBeVisible();
-    return page.locator('.ds-panel');
+    await expect(page.locator('[data-setting="datastore-write"]')).toBeVisible();
+    return page.locator('[data-datastore]');
 }
 
 async function answer(page: Page, patch: Record<string, unknown>) {
@@ -27,73 +26,106 @@ async function answer(page: Page, patch: Record<string, unknown>) {
     });
 }
 
-test('the modes, the figures and a save that applies at once', async ({page}) => {
+const choice = (page: Page, c: string) => page.locator(`[data-setting="datastore-write"] [data-choice="${c}"]`);
+
+test('the choices, the figures and a save that applies at once', async ({page}) => {
     const panel = await openHistory(page);
-    const mode = page.locator('#ol-ds-mode');
-    await expect(mode.locator('option')).toHaveText(['Product default (Persistent)', 'RAM only', 'RAM, written to the userfs', 'Persistent on the userfs']);
-    expect(await mode.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['', 'ram', 'ram-sync', 'persistent']);
-    await expect(mode).toHaveValue('');
-    await expect(panel.locator('.ds-now')).toHaveText('The history is written to the userfs as it is taken.');
+    await expect(page.getByRole('heading', {level: 2, name: 'History and device values'})).toBeVisible();
+    const buttons = page.locator('[data-setting="datastore-write"] [data-choice]');
+    await expect(buttons).toHaveText(['Immediately', '5 min', '15 min', '1 h', '6 h', '24 h', 'Only at shutdown']);
+    await expect(choice(page, 'immediately')).toHaveAttribute('aria-pressed', 'true');
+    const risk = panel.locator('[data-ds-risk]');
+    await expect(risk).toHaveAttribute('data-ds-risk', 'immediately');
+    await expect(risk).toContainText('The times of values reported again unchanged and the last use of the API tokens are written every 1 h.');
+    await expect(risk).toContainText('Never settings or names: those are always written at once.');
+    await expect(risk).toContainText('Default of this system: Immediately.');
     await expect(panel.locator('[data-figure="rows"]')).toHaveText('500 samples');
     await expect(panel.locator('[data-figure="size"]')).toHaveText('65.5 kB');
     // task 228's shape: a location id and a folder, the default on the userfs
     await expect(panel.locator('[data-figure="location"]')).toHaveText('userfs · etc/occulite/data');
     // task 194: the state store's datapoints; persistent writes the unchanged reports' times at the
-    // interval, so it has a next write and the interval too
+    // interval, so it has a next write
     await expect(panel.locator('[data-figure="state"]')).toHaveText('34 datapoints');
     await expect(panel.locator('[data-figure="next-sync"]')).toBeVisible();
-    await expect(page.locator('#ol-ds-interval')).toHaveAttribute('placeholder', '1h');
-    await page.locator('label[for="ol-ds-interval"]').getByRole('button').click();
-    await expect(page.getByText(/the times of device values reported again unchanged are written/)).toBeVisible();
+    await expect(panel.locator('[data-figure="delta"]')).toHaveCount(0); // persistent: no delta
+    // nothing changed: nothing to save
+    const save = panel.getByRole('button', {name: 'Save'}).first();
+    await expect(save).toBeDisabled();
+    await page.locator('[data-setting="datastore-write"]').getByRole('button', {name: 'Help'}).click();
+    await expect(page.getByText(/Settings, names and everything else you configure are not affected/)).toBeVisible();
     await page.keyboard.press('Escape');
-    await mode.selectOption('ram-sync');
-    await expect(page.locator('#ol-ds-interval')).toHaveAttribute('placeholder', '1h');
-    await page.locator('#ol-ds-interval').fill('6h');
+    // the buttons keep their size when the choice moves
+    const box = (await choice(page, '6h').boundingBox())!;
+    await choice(page, '6h').click();
+    await expect(choice(page, '6h')).toHaveAttribute('aria-pressed', 'true');
+    await expect(choice(page, 'immediately')).toHaveAttribute('aria-pressed', 'false');
+    const after = (await choice(page, '6h').boundingBox())!;
+    expect([after.width, after.height]).toEqual([box.width, box.height]);
+    await expect(risk).toHaveAttribute('data-ds-risk', 'interval');
+    await expect(risk).toContainText('What is new is appended every 6 h and when the system service stops');
+    await expect(risk).toContainText('A power cut loses up to 6 h of history, device values and the last use of the API tokens.');
     let body: unknown;
     await page.route(STORE, async (route) => {
         if (route.request().method() === 'PUT') body = route.request().postDataJSON();
         await route.fallback();
     });
-    await panel.getByRole('button', {name: 'Save'}).click();
+    await save.click();
     await expect(panel.getByText('Saved and applied.')).toBeVisible();
     expect(body).toEqual({mode: 'ram-sync', sync_interval: '6h', location: '', radio_history: true, system_history: true});
-    await expect(panel.locator('.ds-now')).toHaveText('The history is in RAM now and written to the userfs at the interval.');
-    // occulited task 196: ram-sync appends what is new and writes the file whole once a week
+    // occulited task 196: the delta appends what is new and the file is written whole once a week
     await expect(panel.locator('[data-figure="delta"]')).toHaveText('12.3 kB');
     await expect(panel.locator('[data-figure="last-full"]')).toBeVisible();
-    await expect(panel.locator('[data-figure="next-sync"]')).toBeVisible();
-    // RAM only: no file, no dates
-    await mode.selectOption('ram');
-    await panel.getByRole('button', {name: 'Save'}).click();
-    await expect(panel.locator('.ds-now')).toHaveText('The history is in RAM now.');
-    await expect(panel.locator('[data-figure="size"]')).toHaveText('—');
-    await expect(panel.locator('[data-figure="last-sync"]')).toHaveCount(0);
-    await expect(panel.locator('[data-figure="next-sync"]')).toHaveCount(0);
-    await expect(page.locator('#ol-ds-interval')).toHaveCount(0);
+    await expect(save).toBeDisabled();
+    // only at shutdown: the file stays, the next write is the stop
+    await choice(page, 'shutdown').click();
+    await expect(risk).toHaveAttribute('data-ds-risk', 'shutdown');
+    await expect(risk).toContainText('A power cut loses everything recorded since the system started.');
+    await save.click();
+    await expect.poll(() => body).toEqual({mode: 'ram', sync_interval: '', location: '', radio_history: true, system_history: true});
+    await expect(panel.locator('[data-figure="next-sync"]')).toHaveText('at shutdown');
+    await expect(panel.locator('[data-figure="size"]')).toHaveText('65.5 kB');
+    await expect(choice(page, 'shutdown')).toHaveAttribute('aria-pressed', 'true');
+    // back to the product's default: the empty setting
+    await choice(page, 'immediately').click();
+    await save.click();
+    await expect.poll(() => body).toEqual({mode: '', sync_interval: '', location: '', radio_history: true, system_history: true});
 });
 
-test('a refused interval is said, and an unsaved change is asked about', async ({page}) => {
+test('every 5 minutes is a choice; a refused setting is said', async ({page}) => {
     const panel = await openHistory(page);
-    await page.locator('#ol-ds-mode').selectOption('ram-sync');
-    await page.locator('#ol-ds-interval').fill('5min');
-    await panel.getByRole('button', {name: 'Save'}).click();
-    await expect(page.locator('.ls-panel .ol-warn')).toHaveText('the write interval is 15min to 1d');
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog').last()).toContainText(/unsaved|not saved/i);
+    await choice(page, '5min').click();
+    await panel.getByRole('button', {name: 'Save'}).first().click();
+    await expect(panel.getByText('Saved and applied.')).toBeVisible();
+    await expect(choice(page, '5min')).toHaveAttribute('aria-pressed', 'true');
+    await page.route(STORE, async (route) => {
+        if (route.request().method() !== 'PUT') return route.fallback();
+        await route.fulfill({status: 422, json: {error: 'invalid', message: 'the write interval is 5min to 1d'}});
+    });
+    await choice(page, '24h').click();
+    await panel.getByRole('button', {name: 'Save'}).first().click();
+    await expect(panel.locator('[data-notice="datastore-save-error"]')).toHaveText('the write interval is 5min to 1d');
 });
 
-test('a card system, a file that could not be opened, and the link to the tab', async ({page}) => {
-    await answer(page, {platform: 'rpi4', default_mode: 'ram-sync', effective: 'ram-sync', open: false, size: 0, error: 'open /usr/local/etc/occulite/data/occulited.db: read-only file system'});
+test('a card system, a file that could not be opened, and the old link of the Log settings', async ({page}) => {
+    await answer(page, {platform: 'rpi4', default_mode: 'ram-sync', default_sync_interval: '6h', effective: 'ram-sync', open: false, size: 0, error: 'open /usr/local/etc/occulite/data/occulited.db: read-only file system'});
+    // occulited task 161: the History tab's link (a bookmark, an older warning) lands here
     const panel = await openHistory(page, '/system/log?settings=history');
-    await expect(page.locator('#ol-ds-mode option').first()).toHaveText('Product default (RAM, written to the userfs)');
-    await expect(panel.locator('.ds-now')).toHaveText('The history is in RAM now.');
+    await expect(page).toHaveURL(/\/system\/storage#datastore$/);
+    await expect(choice(page, '6h')).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.locator('[data-ds-risk]')).toContainText('Default of this system: 6 h.');
     await expect(panel.locator('.ds-error')).toHaveText('The database could not be opened, the history is in RAM: open /usr/local/etc/occulite/data/occulited.db: read-only file system');
-    await expect(page.locator('#ol-ds-interval')).toHaveAttribute('placeholder', '1h');
+    await expect(panel.locator('[data-figure="size"]')).toHaveText('—');
+    // an interval set by hand outside the list stays a choice of its own
+    await page.unrouteAll();
+    await answer(page, {platform: 'rpi4', default_mode: 'ram-sync', default_sync_interval: '6h', mode: 'ram-sync', sync_interval: '30min', effective: 'ram-sync'});
+    await page.reload();
+    await expect(choice(page, '30min')).toHaveText('30 min');
+    await expect(choice(page, '30min')).toHaveAttribute('aria-pressed', 'true');
 });
 
 // task 195: the history's list - added and removed names, applied at once; a bad name is said
 test('the recorded datapoints', async ({page}) => {
-    await openHistory(page, '/system/log?settings=history');
+    await openHistory(page);
     const list = page.locator('.ds-history');
     await expect(list.locator('[data-figure="series"]')).toHaveText('7');
     await expect(list.locator('[data-figure="datapoints"]')).toHaveText('ACTUAL_TEMPERATURE, HUMIDITY, LEVEL, MOTION, PRESS_SHORT, STATE');
@@ -115,13 +147,16 @@ test('the recorded datapoints', async ({page}) => {
 
 test('German', async ({page}) => {
     await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
-    const panel = await openHistory(page, '/system/log?settings=history');
-    await expect(page.getByRole('tab', {name: 'Verlauf'})).toHaveAttribute('aria-selected', 'true');
-    await expect(panel.locator('.ds-now')).toHaveText('Der Verlauf wird beim Erfassen auf das Userfs geschrieben.');
-    await expect(page.locator('#ol-ds-mode option').nth(2)).toHaveText('RAM, auf das Userfs geschrieben');
+    const panel = await openHistory(page);
+    await expect(page.getByRole('heading', {level: 2, name: 'Verlauf und Gerätewerte'})).toBeVisible();
+    await expect(page.locator('[data-setting="datastore-write"] [data-choice]')).toHaveText(['Sofort', '5 min', '15 min', '1 h', '6 h', '24 h', 'Nur beim Herunterfahren']);
+    await expect(page.locator('#ds-write-label')).toHaveText('Auf den Systemspeicher schreiben');
+    await expect(panel.locator('[data-ds-risk]')).toContainText('Nie Einstellungen oder Namen: Die werden immer sofort geschrieben.');
     await expect(panel.locator('[data-figure="state"]')).toHaveText('34 Datenpunkte');
-    await expect(panel.getByText('Gerätewerte')).toBeVisible();
+    await expect(panel.getByText('Gerätewerte', {exact: true})).toBeVisible();
     await expect(page.getByRole('heading', {name: 'Aufgezeichnete Datenpunkte'})).toBeVisible();
+    // the row of choices wraps on a phone: nothing wider than the window
+    expect(await fitsWindow(page)).toBe(true);
 });
 
 // task 228, phase 4: where the file is, with the location picker - the system storage only, in a
@@ -150,20 +185,20 @@ test('where the file is: the location picker, local only', async ({page}) => {
     // a folder outside etc/occulite: said, and Save waits
     await where.locator('[data-location-folder]').fill('var/db');
     await expect(where.locator('[data-folder-problem]')).toHaveText('On the system storage the folder is etc/occulite or below it.');
-    await expect(panel.getByRole('button', {name: 'Save'})).toBeDisabled();
+    await expect(panel.locator('[data-action="save-datastore"]')).toBeDisabled();
     await where.locator('[data-location-folder]').fill('etc/occulite/db2');
-    await panel.getByRole('button', {name: 'Save'}).click();
+    await panel.locator('[data-action="save-datastore"]').click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toMatchObject({location: 'userfs:etc/occulite/db2'});
     // back to the default folder: the empty setting, as before
     await where.locator('[data-location-folder]').fill('etc/occulite/data');
-    await panel.getByRole('button', {name: 'Save'}).click();
+    await panel.locator('[data-action="save-datastore"]').click();
     await expect.poll(() => bodies.length).toBe(2);
     expect(bodies[1]).toMatchObject({location: ''});
 });
 
-// task 229: a USB stick takes a copy of ram-sync's file - choosing it switches the mode to ram-sync
-// (the others are not offered), the answer shows the last copy, and a stick that is not plugged in
+// task 229: a USB stick takes a copy of ram-sync's file - choosing it switches to an interval
+// (immediately and only at shutdown are not offered), the answer shows the last copy, and a stick that is not plugged in
 // is said
 test('a USB stick takes a copy: ram-sync only, the last copy, a missing stick', async ({page}) => {
     const bodies: Record<string, unknown>[] = [];
@@ -177,13 +212,13 @@ test('a USB stick takes a copy: ram-sync only, the last copy, a missing stick', 
     await where.locator('[data-location-button]').click();
     await where.locator('[data-location="usb:BACKUP"]').click();
     await expect(where.locator('[data-location-folder]')).toHaveValue('occulited');
-    await expect(page.locator('#ol-ds-mode')).toHaveValue('ram-sync');
-    await expect(page.locator('#ol-ds-mode option[value="persistent"]')).toHaveAttribute('disabled', '');
-    await expect(page.locator('#ol-ds-mode option[value="ram"]')).toHaveAttribute('disabled', '');
-    await expect(page.locator('#ol-ds-mode option[value=""]')).toHaveAttribute('disabled', '');
-    await panel.getByRole('button', {name: 'Save'}).click();
+    // the VM's default (immediately) is no choice with a stick: its default interval is taken
+    await expect(choice(page, '1h')).toHaveAttribute('aria-pressed', 'true');
+    await expect(choice(page, 'immediately')).toBeDisabled();
+    await expect(choice(page, 'shutdown')).toBeDisabled();
+    await panel.locator('[data-action="save-datastore"]').click();
     await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0]).toMatchObject({mode: 'ram-sync', location: 'usb:BACKUP/occulited'});
+    expect(bodies[0]).toMatchObject({mode: 'ram-sync', sync_interval: '1h', location: 'usb:BACKUP/occulited'});
     await expect(panel.locator('[data-store-copy] dt')).toHaveText('Copy on the stick BACKUP');
     await expect(panel.locator('[data-figure="last-copy"]')).not.toHaveText('none yet');
     await expect(panel.locator('[data-copy-missing]')).toHaveCount(0);
@@ -197,14 +232,13 @@ test('the stick of the copy is not plugged in, and a copy that failed', async ({
     await expect(panel.locator('[data-figure="last-copy"]')).toHaveText('none yet');
 });
 
-// occulited task 196: the Status page's radio and system histories, each switched apart beside the mode
+// occulited task 196: the Status page's radio and system histories, each switched apart beside the choice
 test('the radio and the system history switched off and on, each apart', async ({page}) => {
     const panel = await openHistory(page);
     const radio = page.locator('#ol-ds-radio');
     const system = page.locator('#ol-ds-system');
     await expect(radio).toBeChecked();
     await expect(system).toBeChecked();
-    await expect(panel.locator('[data-figure="delta"]')).toHaveCount(0); // persistent: no delta
     await page.locator('label[for="ol-ds-system"]').getByRole('button').click();
     await expect(page.getByText(/load, memory and processor temperature of the system/)).toBeVisible();
     await page.keyboard.press('Escape');
@@ -214,7 +248,7 @@ test('the radio and the system history switched off and on, each apart', async (
         await route.fallback();
     });
     await radio.uncheck();
-    await panel.getByRole('button', {name: 'Save'}).click();
+    await panel.locator('[data-action="save-datastore"]').click();
     await expect(panel.getByText('Saved and applied.')).toBeVisible();
     expect(body.radio_history).toBe(false);
     expect(body.system_history).toBe(true);
@@ -222,7 +256,7 @@ test('the radio and the system history switched off and on, each apart', async (
     await expect(system).toBeChecked();
     await system.uncheck();
     await radio.check();
-    await panel.getByRole('button', {name: 'Save'}).click();
+    await panel.locator('[data-action="save-datastore"]').click();
     await expect.poll(() => body.system_history).toBe(false);
     expect(body.radio_history).toBe(true);
 });

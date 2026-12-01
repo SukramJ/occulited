@@ -17,7 +17,7 @@ for (const off of ['system', 'radio', 'both'] as const) {
         const dutyGauge = page.locator('.ol-card', {hasText: 'Duty cycle'}).first();
         if (off !== 'radio') {
             await expect(sys).toContainText("The system's history is switched off");
-            await expect(sys.getByRole('link', {name: 'Change'})).toHaveAttribute('href', '/system/log?settings=history');
+            await expect(sys.getByRole('link', {name: 'Change'})).toHaveAttribute('href', '/system/storage#datastore');
             await expect(loadChart).toHaveCount(0);
             await expect(page.locator('.load-peak')).toHaveCount(0);
         } else {

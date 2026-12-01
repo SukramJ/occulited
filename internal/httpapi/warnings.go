@@ -428,10 +428,10 @@ func (a *SystemAPI) storeWarnings(context.Context) ([]warnings.Warning, bool) {
 	params := map[string]any{"label": c.Label, "folder": c.Folder}
 	switch {
 	case !c.Present:
-		return []warnings.Warning{{ID: "store-target", Variant: "usb", Severity: warnings.SeverityWarning, Href: "/log?settings=history", Params: params}}, true
+		return []warnings.Warning{{ID: "store-target", Variant: "usb", Severity: warnings.SeverityWarning, Href: "/system/storage#datastore", Params: params}}, true
 	case c.LastError != "":
 		params["reason"] = c.LastError
-		return []warnings.Warning{{ID: "store-target", Variant: "failed", Severity: warnings.SeverityWarning, Href: "/log?settings=history", Params: params}}, true
+		return []warnings.Warning{{ID: "store-target", Variant: "failed", Severity: warnings.SeverityWarning, Href: "/system/storage#datastore", Params: params}}, true
 	}
 	return nil, true
 }

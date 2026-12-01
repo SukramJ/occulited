@@ -126,7 +126,12 @@ func openBolt(path string) (db *bolt.DB, err error) {
 			db, err = nil, fmt.Errorf("bbolt: %v", r)
 		}
 	}()
-	return bolt.Open(path, 0o600, &bolt.Options{Timeout: time.Second})
+	// NoFreelistSync (occulited task 161): the freelist is rebuilt from the pages at the open
+	// instead of written at every commit - one page less per in-place commit (persistent: a commit
+	// a minute, 4 of ~149 kB on a production-sized file, measured on rpi3-2's SD card), a scan of a
+	// few megabytes at the open. A file written this way opens in an older occulited as well:
+	// bbolt rebuilds a missing freelist whatever the option.
+	return bolt.Open(path, 0o600, &bolt.Options{Timeout: time.Second, NoFreelistSync: true})
 }
 
 // Close closes the file.

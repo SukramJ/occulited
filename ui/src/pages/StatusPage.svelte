@@ -696,10 +696,10 @@
     <h2>{t('Utilisation')}</h2>
     <!-- occulited task 196: a history switched off in the Log settings' History tab, said per group -->
     {#if sysOff}
-        <p class="ol-muted sp-hist-off" data-history-off="system">{t('The system\'s history is switched off: memory, load and temperature show the current values only. It can be recorded elsewhere, for example forwarded to a database of your own by an addon.')} <a href="/system/log?settings=history" use:link>{t('Change')}</a></p>
+        <p class="ol-muted sp-hist-off" data-history-off="system">{t('The system\'s history is switched off: memory, load and temperature show the current values only. It can be recorded elsewhere, for example forwarded to a database of your own by an addon.')} <a href="/system/storage#datastore" use:link>{t('Change')}</a></p>
     {/if}
     {#if radioOff}
-        <p class="ol-muted sp-hist-off" data-history-off="radio">{t('The radio\'s history is switched off: duty cycle, carrier sense and event rates show the current values only. It can be recorded elsewhere, for example forwarded to a database of your own by an addon.')} <a href="/system/log?settings=history" use:link>{t('Change')}</a></p>
+        <p class="ol-muted sp-hist-off" data-history-off="radio">{t('The radio\'s history is switched off: duty cycle, carrier sense and event rates show the current values only. It can be recorded elsewhere, for example forwarded to a database of your own by an addon.')} <a href="/system/storage#datastore" use:link>{t('Change')}</a></p>
     {/if}
     <div class="ol-cards ol-gauges" class:sp-rows={!!status.storage?.length && !view.storageOpen}>
         <Gauge

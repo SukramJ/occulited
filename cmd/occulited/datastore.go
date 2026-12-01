@@ -5,6 +5,7 @@ import (
 	"os"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/hobbyquaker/occulited/internal/config"
 	"github.com/hobbyquaker/occulited/internal/devstate"
@@ -30,6 +31,9 @@ type dataStore struct {
 	sys *syshist.Sampler
 	// root finds a USB stick by its label (task 229's snapshot); "" = the system's
 	root system.Root
+	// applied is told the volatile write interval after every change (task 161: the tokens' last
+	// use follows the setting); may be nil
+	applied func(every time.Duration)
 }
 
 // stickMirror is the USB stick the database's snapshot goes to (task 229): found by its label
@@ -172,5 +176,11 @@ func (d *dataStore) Set(mode, interval, location string) error {
 		return err
 	}
 	d.m.SetMirror(mirrorFor(d.root, location))
-	return d.m.Set(mode, interval, store.FilePath(location, d.stateDir))
+	if err := d.m.Set(mode, interval, store.FilePath(location, d.stateDir)); err != nil {
+		return err
+	}
+	if d.applied != nil {
+		d.applied(d.m.VolatileEvery())
+	}
+	return nil
 }

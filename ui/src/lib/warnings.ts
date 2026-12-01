@@ -619,7 +619,7 @@ const LINK_LABELS: Record<string, string> = {
     'journal-target': 'Journal settings',
     'journal-sync': 'Journal settings',
     'journal-ram': 'Journal settings',
-    'store-target': 'History settings',
+    'store-target': 'Storage',
     'legacy-session': 'Installed addons',
     'console-reset': 'Users',
     'bootloader-update': 'Hardware',

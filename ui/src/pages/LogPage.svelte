@@ -6,7 +6,7 @@
     import {api, type LogLine} from '../lib/api';
     import {t, i18n} from '../lib/i18n.svelte';
     import SystemTitle from '../lib/SystemTitle.svelte';
-    import {router, navigate} from '../lib/router.svelte';
+    import {router, navigate, replace} from '../lib/router.svelte';
     import Loading from '../lib/Loading.svelte';
     import TimeRange from '../lib/TimeRange.svelte';
     import Select from '../lib/Select.svelte';
@@ -18,7 +18,7 @@
     import {download} from '../lib/download';
     import {OCCULITED_AREAS} from '../lib/loglevels';
     import {LASTING_MAX, LASTING_MIN} from '../lib/lasting';
-    import {bootParam, bootSpanMs, durationLabel, findBoot, isEarlierBoot, kernelParam, lineStamp, logPath, runParam, settingsParam, sourceParam, type BootInfo, type BootList, type LogSettingsTab, type LogSource} from '../lib/logpage';
+    import {bootParam, bootSpanMs, durationLabel, findBoot, isEarlierBoot, kernelParam, lineStamp, logPath, runParam, settingsParam, sourceParam, DATASTORE_PATH, type BootInfo, type BootList, type LogSettingsTab, type LogSource} from '../lib/logpage';
     import {countLabel, joinPages, jumpButtons, LOG_AT_END, LOG_KEEP, LOG_LOAD_AHEAD, LOG_PAGE, rowAt, rowOffsets, rowWindow} from '../lib/logvirtual';
 
     // Task 93: the viewer shows every message, the system's without the kernel's, or the kernel's
@@ -805,7 +805,9 @@
     onMount(() => {
         // task 85: a link with settings=journal (the journal's Status warnings) opens the sheet on that tab
         const linked = settingsParam(new URLSearchParams(router.search).get('settings'));
-        if (linked) openSettings(linked);
+        // occulited task 161: the database's tab moved to System → Storage
+        if (linked === 'history') replace(DATASTORE_PATH);
+        else if (linked) openSettings(linked);
         api.get<{services: {id: string}[]}>('/api/system/v1/services').then((r) => (known = r.services.map((s) => s.id))).catch(() => {});
         api.get<BootList>('/api/system/v1/boots').then((r) => (bootList = r)).catch(() => {});
         // the poll replaces the run with the tail: not while the reader is in the history (task 178)

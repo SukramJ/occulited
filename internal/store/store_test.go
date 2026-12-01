@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 var t0 = time.Date(2026, 9, 24, 12, 0, 0, 0, time.UTC)
@@ -149,7 +151,8 @@ func TestIntervalsAndModes(t *testing.T) {
 		{"15min", 15 * time.Minute, false},
 		{"6h", 6 * time.Hour, false},
 		{"1d", 24 * time.Hour, false},
-		{"5min", 0, true},
+		{"5min", 5 * time.Minute, false},
+		{"4min", 0, true},
 		{"2d", 0, true},
 		{"1 h", 0, true},
 		{"1w", 0, true},
@@ -237,8 +240,9 @@ func waitFor(t *testing.T, cond func() bool) {
 	}
 }
 
-// ram opens no database and writes nothing.
-func TestModeRAMWritesNothing(t *testing.T) {
+// ram (task 161, "only at shutdown") reads the file at the start and writes it at a clean stop
+// only: nothing at a kick, a flush of the loop or an interval.
+func TestModeRAMWritesAtTheStopOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), DirName, FileName)
 	k := &fakeKeeper{}
 	m := &Manager{Path: path, Platform: "rpi4"}
@@ -246,22 +250,39 @@ func TestModeRAMWritesNothing(t *testing.T) {
 	m.Start(ModeRAM, "")
 	k.add(1)
 	m.Kick()
-	if err := m.Flush(); err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go m.Run(ctx)
+	time.Sleep(50 * time.Millisecond)
+	st := m.Status("", "")
+	if !st.Open || st.Effective != ModeRAM || st.Mode != ModeRAM || st.NextSync != nil || st.LastSync != nil {
+		t.Errorf("status while running %+v", st)
+	}
+	if v := fmt.Sprint(diskRows(t, m)); v != "[]" {
+		t.Errorf("ram wrote while running: %s", v)
+	}
 	cancel()
 	<-m.Done()
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("ram made a file: %v", err)
+	if v := fmt.Sprint(fileRows(t, path)); v != "[1]" {
+		t.Errorf("file after the stop: %s", v)
 	}
-	if st := m.Status("", ""); st.Open || st.Effective != ModeRAM || st.Mode != ModeRAM {
-		t.Errorf("status %+v", st)
+	// the next start reads it; what comes then goes to the delta at the stop
+	k2 := &fakeKeeper{}
+	m2 := &Manager{Path: path, Platform: "rpi4"}
+	m2.Register(k2)
+	m2.Start(ModeRAM, "")
+	if v := fmt.Sprint(values(k2.rows)); v != "[1]" {
+		t.Errorf("restored: %s", v)
+	}
+	k2.add(2)
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	go m2.Run(ctx2)
+	cancel2()
+	<-m2.Done()
+	if v := fmt.Sprint(fileRows(t, path)); v != "[1 2]" {
+		t.Errorf("file after the second stop: %s", v)
 	}
 }
 
-// persistent writes every round at the kick; a restart restores what was written.
 func TestModePersistentWritesPerRound(t *testing.T) {
 	path := filepath.Join(t.TempDir(), DirName, FileName)
 	k := &fakeKeeper{}
@@ -333,8 +354,8 @@ func TestModeRAMSyncWritesAtTheIntervalAndAtStop(t *testing.T) {
 	}
 }
 
-// A switch at runtime: out of ram the file is opened and written whole, into ram it is written a
-// last time and closed; a bad setting is refused and changes nothing.
+// A switch at runtime: out of ram what memory holds is written whole, into ram what came since is
+// written and then nothing until the stop (task 161); a bad setting is refused and changes nothing.
 func TestSetSwitchesAtRuntime(t *testing.T) {
 	path := filepath.Join(t.TempDir(), DirName, FileName)
 	k := &fakeKeeper{}
@@ -346,24 +367,38 @@ func TestSetSwitchesAtRuntime(t *testing.T) {
 	if err := m.Set("bogus", "", ""); err == nil {
 		t.Error("a bogus mode was taken")
 	}
-	if err := m.Set(ModePersistent, "5min", ""); err == nil {
+	if err := m.Set(ModePersistent, "4min", ""); err == nil {
 		t.Error("a short interval was taken")
 	}
-	if m.Status("", "").Open {
-		t.Fatal("a refused setting opened the file")
+	if st := m.Status("", ""); st.Effective != ModeRAM || st.LastSync != nil {
+		t.Fatalf("a refused setting changed something: %+v", st)
 	}
 	if err := m.Set(ModePersistent, "", ""); err != nil {
 		t.Fatal(err)
+	}
+	if v := fmt.Sprint(diskRows(t, m)); v != "[1 2]" {
+		t.Errorf("file after ram → persistent: %s", v)
 	}
 	k.add(3)
 	if err := m.Set(ModeRAM, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if m.Status("", "").Open {
-		t.Error("ram left the file open")
+	st := m.Status("", "")
+	if !st.Open || st.NextSync != nil {
+		t.Errorf("ram: %+v", st)
 	}
-	if v := fmt.Sprint(fileRows(t, path)); v != "[1 2 3]" {
+	if v := fmt.Sprint(diskRows(t, m)); v != "[1 2 3]" {
 		t.Errorf("file after ram → persistent → ram: %s", v)
+	}
+	k.add(4)
+	if err := m.Set(ModeRAMSync, "5min", ""); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status("", ""); st.NextSync == nil || time.Until(*st.NextSync) > 5*time.Minute {
+		t.Errorf("ram-sync every 5 minutes: %+v", st)
+	}
+	if v := fmt.Sprint(diskRows(t, m)); v != "[1 2 3]" {
+		t.Errorf("a switch between the RAM modes wrote: %s", v)
 	}
 }
 
@@ -614,5 +649,55 @@ func TestRAMSyncIgnoresKicksForEntries(t *testing.T) {
 	defer e.mu.Unlock()
 	if len(e.pending) != 0 {
 		t.Errorf("the stop did not write: %v", e.pending)
+	}
+}
+
+// task 161: the tokens' last use follows the setting - the interval, or only at a stop for ram.
+func TestVolatileEvery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), DirName, FileName)
+	m := &Manager{Path: path, Platform: "rpi3"}
+	m.Start("", "")
+	if d := m.VolatileEvery(); d != 6*time.Hour {
+		t.Errorf("rpi3's default: %v", d)
+	}
+	for _, c := range []struct {
+		mode, interval string
+		want           time.Duration
+	}{{ModeRAMSync, "5min", 5 * time.Minute}, {ModePersistent, "1h", time.Hour}, {ModeRAM, "", -1}} {
+		if err := m.Set(c.mode, c.interval, ""); err != nil {
+			t.Fatal(err)
+		}
+		if d := m.VolatileEvery(); d != c.want {
+			t.Errorf("%s %s: %v", c.mode, c.interval, d)
+		}
+	}
+}
+
+// task 161: the freelist is not written at a commit; a file so written opens again - with and
+// without the option, as an older occulited would - and keeps its rows.
+func TestNoFreelistSync(t *testing.T) {
+	db, path := openTemp(t)
+	if !db.bolt.NoFreelistSync {
+		t.Fatal("the freelist is synced")
+	}
+	for i := 0; i < 20; i++ {
+		if err := db.WriteRings([]Series{{Bucket: "health", Name: "s", Rows: rows(i*10, 10)}}, 50); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	plain, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain.Close()
+	again, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	got, _ := again.ReadRings("health")
+	if v := values(got["s"]); len(v) != 50 || v[49] != "199" {
+		t.Errorf("rows after a reopen: %v", v)
 	}
 }

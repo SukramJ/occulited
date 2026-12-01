@@ -63,7 +63,7 @@ type Config struct {
 
 // StoreConfig is the storage mode of occulited's database file (task 214, with task 194's
 // modes): "" = the product's default (ram-sync on the SD-card products, persistent on ova, oci
-// and lxc), ram, ram-sync or persistent; SyncInterval is ram-sync's write interval (15min to 1d,
+// and lxc), ram (written at a clean stop only, task 161), ram-sync or persistent; SyncInterval is ram-sync's write interval (5min to 1d,
 // "" = 1h). Location is where the file lives, as a location id and a folder (task 228's shape:
 // userfs:<folder>; "" = userfs:etc/occulite/data, the state directory's data/); never a share.
 type StoreConfig struct {

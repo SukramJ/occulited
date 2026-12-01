@@ -6,16 +6,20 @@
 export const LOG_BASE = '/system/log';
 
 /** The tabs of the Log page's settings sheet behind the gear. */
-export type LogSettingsTab = 'levels' | 'journal' | 'history';
+export type LogSettingsTab = 'levels' | 'journal';
 
 /**
- * `settings=journal`, `settings=levels` or `settings=history` opens the sheet on that tab when the
- * page is reached by a link - the journal's Status warnings point there (task 85), the Interfaces
- * page's history there (task 214); anything else opens nothing.
+ * `settings=journal` or `settings=levels` opens the sheet on that tab when the page is reached by a
+ * link - the journal's Status warnings point there (task 85); anything else opens nothing.
+ * `settings=history` was the database's tab (task 214) until it moved to System → Storage (occulited
+ * task 161): a link or a bookmark of it is sent there (DATASTORE_PATH).
  */
-export function settingsParam(raw: string | null | undefined): LogSettingsTab | null {
+export function settingsParam(raw: string | null | undefined): LogSettingsTab | 'history' | null {
     return raw === 'journal' || raw === 'levels' || raw === 'history' ? raw : null;
 }
+
+/** where the history's and device values' setting is since occulited task 161 */
+export const DATASTORE_PATH = '/system/storage#datastore';
 
 /**
  * What the viewer shows: every message, the system's without the kernel's (`kernel=0`), or the

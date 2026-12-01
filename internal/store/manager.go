@@ -18,7 +18,9 @@ import (
 
 // The storage modes, the journal's vocabulary (task 194, internal/system/journalconf.go):
 //
-//	ram         no database at all: memory only, empty after every restart
+//	ram         memory in front of the file, written at a clean stop only (task 161, the
+//	            maintainer 2026-11-24: "only at shutdown"; before, ram kept no file at all) - the
+//	            file is read at the start, a power loss loses what came since it
 //	ram-sync    memory in front of the file; what is new is appended to the delta log at the
 //	            interval and at a clean stop, and the file is written whole once a week (task 196,
 //	            delta.go) - a power loss loses what came since the last append
@@ -33,12 +35,13 @@ const (
 	ModePersistent = "persistent"
 )
 
-// The write interval: 15min to 1d; when none is set 1h, and 6h on the products whose default is
-// ram-sync - the SD-card ones (task 196, the maintainer 2026-11-29: "default auf 6h mit sd karte").
+// The write interval: 5min to 1d (task 161 added 5min); when none is set 1h, and 6h on the
+// products whose default is ram-sync - the SD-card ones (task 196, the maintainer 2026-11-29:
+// "default auf 6h mit sd karte").
 const (
 	DefaultInterval   = "1h"
 	DefaultIntervalSD = "6h"
-	minInterval       = 15 * time.Minute
+	minInterval       = 5 * time.Minute
 	maxInterval       = 24 * time.Hour
 )
 
@@ -58,8 +61,9 @@ func (m *Manager) parseInterval(s string) (time.Duration, error) {
 	return ParseInterval(s)
 }
 
-// Intervals are the choices the UI offers.
-var Intervals = []string{"15min", "1h", "6h", "24h"}
+// Intervals are the choices the UI offers between "immediately" (persistent) and "only at
+// shutdown" (ram), task 161.
+var Intervals = []string{"5min", "15min", "1h", "6h", "24h"}
 
 // DefaultMode is the product's default, as the journal's (lite-journal-persist): the products that
 // live on a host's disk write straight to it, the SD-card products keep the data in memory and
@@ -96,7 +100,7 @@ func ParseInterval(s string) (time.Duration, error) {
 	n, _ := strconv.Atoi(m[1])
 	d := time.Duration(n) * map[string]time.Duration{"min": time.Minute, "h": time.Hour, "d": 24 * time.Hour}[m[2]]
 	if d < minInterval || d > maxInterval {
-		return 0, fmt.Errorf("the write interval is 15min to 1d")
+		return 0, fmt.Errorf("the write interval is 5min to 1d")
 	}
 	return d, nil
 }
@@ -259,20 +263,14 @@ func (m *Manager) Start(mode, interval string) {
 	m.applyLocked()
 }
 
-// applyLocked opens or closes the file for the mode in force.
+// buffered says whether the mode keeps the data in memory and appends to the delta log (task 196):
+// ram-sync at the interval and at a clean stop, ram at a clean stop only (task 161).
+func buffered(mode string) bool { return mode == ModeRAMSync || mode == ModeRAM }
+
+// applyLocked opens the file for the mode in force (every mode has one since task 161) and sets
+// the next interval write; ram has none.
 func (m *Manager) applyLocked() {
 	eff := m.effective()
-	if eff == ModeRAM {
-		if m.db != nil {
-			m.writeLocked(false) // what memory holds beyond the file, before it stops being written
-			if err := m.db.Close(); err != nil {
-				m.log().Warn("store: closing the database", "err", err)
-			}
-			m.db = nil
-		}
-		m.openErr, m.nextSync = "", time.Time{}
-		return
-	}
 	if m.db == nil {
 		// task 229: a newer snapshot on the USB stick replaces the local file before it is opened
 		m.importLocked()
@@ -323,8 +321,12 @@ func (m *Manager) applyLocked() {
 		m.full = true
 		m.log().Info("store: database open", "path", m.Path, "mode", eff, "size", db.Size(), "delta_records", d.records)
 	}
-	// ram-sync commits everything at the interval; persistent commits what was deferred
+	// ram-sync commits everything at the interval; persistent commits what was deferred; ram
+	// writes at a clean stop only
 	m.nextSync = time.Now().Add(m.interval)
+	if eff == ModeRAM {
+		m.nextSync = time.Time{}
+	}
 }
 
 // ValidateFor is Validate on a product: a USB stick takes the snapshot of ram-sync only (task 229) -
@@ -355,9 +357,9 @@ func Validate(mode, interval, location string) error {
 }
 
 // Set changes the mode, the interval and the file at runtime (the API's PUT): a switch into ram
-// writes what memory holds and closes the file; a switch out of it opens the file, merges and
-// writes it whole. Another path is the same: the old file is written and closed, the new one
-// opened, merged and written whole. path empty keeps the current one.
+// writes what memory holds, and from then on the file is written at a clean stop only (task 161).
+// Another path: the old file is written and closed, the new one opened, merged and written whole.
+// path empty keeps the current one.
 func (m *Manager) Set(mode, interval, path string) error {
 	if err := Validate(mode, interval, ""); err != nil {
 		return err
@@ -370,8 +372,11 @@ func (m *Manager) Set(mode, interval, path string) error {
 	if next == "" {
 		next = DefaultMode(m.Platform)
 	}
-	if m.db != nil && m.deltaSize > 0 && m.effective() == ModeRAMSync && next == ModePersistent {
+	if m.db != nil && m.deltaSize > 0 && buffered(m.effective()) && next == ModePersistent {
 		_ = m.fullWriteLocked()
+	}
+	if m.db != nil && next == ModeRAM && m.effective() != ModeRAM {
+		_ = m.writeLocked(false) // what came since the last write, before only the stop writes
 	}
 	if path != "" && path != m.Path {
 		if m.db != nil {
@@ -433,7 +438,7 @@ func (m *Manager) writeLocked(urgent bool) error {
 	if m.db == nil {
 		return nil
 	}
-	ramSync := m.effective() == ModeRAMSync
+	ramSync := buffered(m.effective())
 	if m.full || ramSync && (time.Since(m.lastFull) >= m.fullEvery() || m.deltaSize >= DeltaMax) {
 		return m.fullWriteLocked()
 	}
@@ -626,6 +631,18 @@ func (m *Manager) Run(ctx context.Context) {
 			m.mu.Unlock()
 		}
 	}
+}
+
+// VolatileEvery is how often occulited's other volatile data - the tokens' and logins' last use in
+// users.json - is written, following this setting (task 161): the interval, or -1 for ram, which
+// writes at a clean stop only. In persistent mode the interval is the one its deferred writes use.
+func (m *Manager) VolatileEvery() time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.effective() == ModeRAM {
+		return -1
+	}
+	return m.interval
 }
 
 // Done is closed once Run has written and closed the file at its end.

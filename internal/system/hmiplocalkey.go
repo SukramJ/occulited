@@ -1,6 +1,7 @@
 package system
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -174,9 +175,14 @@ func (k *HmIPLocalKey) update(f func(*localKeyState)) {
 	k.writeState(st)
 }
 
+// writeState writes state.json unless it holds that content already (occulited task 161: the
+// check at every start rewrote the unchanged file, a write on the SD card for nothing).
 func (k *HmIPLocalKey) writeState(st localKeyState) {
 	_ = os.MkdirAll(k.StateDir, 0o700)
 	b, _ := json.MarshalIndent(st, "", "  ")
+	if old, err := os.ReadFile(k.statePath()); err == nil && bytes.Equal(old, b) {
+		return
+	}
 	if err := os.WriteFile(k.statePath()+".tmp", b, 0o600); err == nil {
 		_ = os.Rename(k.statePath()+".tmp", k.statePath())
 	}

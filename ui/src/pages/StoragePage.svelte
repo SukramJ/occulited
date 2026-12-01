@@ -26,6 +26,7 @@
     import StorageShares from '../lib/StorageShares.svelte';
     import StorageWrites from '../lib/StorageWrites.svelte';
     import StorageWriteBehaviour from '../lib/StorageWriteBehaviour.svelte';
+    import StorageDataStore from '../lib/StorageDataStore.svelte';
 
     // occulited task 35: what the mount found on a partition that was not unmounted cleanly
     interface Check { state: 'unchecked' | 'clean' | 'repaired' | 'failed'; fstype?: string; exit?: number; at?: string }
@@ -227,7 +228,7 @@
                         <div class="st-uses" data-uses>
                             {t('In use by')}:
                             {#each d.uses as u, i (i)}
-                                {#if i > 0}{', '}{/if}<a href={u.kind === 'journal' ? '/system/log?settings=journal' : u.kind === 'store' ? '/system/log?settings=history' : '/system/backup#targets'} use:link>{useWord(u)}</a>
+                                {#if i > 0}{', '}{/if}<a href={u.kind === 'journal' ? '/system/log?settings=journal' : u.kind === 'store' ? '/system/storage#datastore' : '/system/backup#targets'} use:link>{useWord(u)}</a>
                             {/each}
                         </div>
                     {/if}
@@ -261,6 +262,8 @@
     <StorageWrites active={() => life.active} />
     <!-- occulited task 160: how often the system storage is written to on its own -->
     <StorageWriteBehaviour active={() => life.active} />
+    <!-- occulited task 161: the history and the device values - when they are written (from the Log settings) -->
+    <StorageDataStore active={() => life.active} />
 {/if}
 
 

@@ -754,6 +754,8 @@ func run(opts daemonOptions) error {
 		}
 	}
 	dataStoreMgr.Start(cfg.Store.Mode, cfg.Store.SyncInterval)
+	// task 161: the tokens' and logins' last use follow the data store's write interval
+	users.SetUsageEvery(dataStoreMgr.VolatileEvery())
 	sampler.Polled = dataStoreMgr.Kick
 	// task 75: the service messages - a sweep of every device's maintenance channel at start,
 	// every 15 minutes and whenever the subscriber says an interface came back, and the events
@@ -1189,7 +1191,7 @@ func run(opts daemonOptions) error {
 		cfg.Hardware.Button = s
 		return config.Save(*cfgPath, cfg)
 	}
-	sysAPI.DataStore = &dataStore{path: *cfgPath, stateDir: cfg.StateDir, m: dataStoreMgr, h: dpHistory, health: sampler, sys: sysHist, root: root}
+	sysAPI.DataStore = &dataStore{path: *cfgPath, stateDir: cfg.StateDir, m: dataStoreMgr, h: dpHistory, health: sampler, sys: sysHist, root: root, applied: users.SetUsageEvery}
 	// openccu-lite task 86: the backup targets - the USB directory, NFS, SMB, SFTP
 	sysAPI.BackupTargets = backupTargets(root, cfg.StateDir, backupStore)
 	// task 190: a backup holds the login times users.json takes only once a day otherwise; the

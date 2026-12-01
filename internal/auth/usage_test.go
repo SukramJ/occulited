@@ -285,3 +285,45 @@ func TestTokenUsePairedAddress(t *testing.T) {
 		t.Fatalf("stored %+v %v", st.Client, st.LastUsed)
 	}
 }
+
+// occulited task 161: the interval follows the data store's setting - 6 h writes at the first sweep
+// six hours on, -1 (only at shutdown) never by a sweep, not even after midnight, but at Close; 0 is
+// the default again.
+func TestSetUsageEvery(t *testing.T) {
+	clk := &usageClock{time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)}
+	dir := t.TempDir()
+	s, _ := Open(dir, Options{Now: clk.now})
+	secret, _ := s.CreateToken("poller", asRole(RoleUser))
+	s.SetUsageEvery(6 * time.Hour)
+	clk.t = clk.t.Add(time.Minute)
+	s.Validate(secret)
+	before := fileID(t, dir)
+	clk.t = clk.t.Add(5 * time.Hour)
+	s.Sweep()
+	if !sameFile(before, fileID(t, dir)) {
+		t.Fatal("written before the six hours")
+	}
+	clk.t = clk.t.Add(time.Hour)
+	s.Sweep()
+	if sameFile(before, fileID(t, dir)) {
+		t.Fatal("not written after six hours")
+	}
+	s.SetUsageEvery(-1)
+	clk.t = clk.t.Add(time.Minute)
+	s.Validate(secret)
+	used := clk.t
+	before = fileID(t, dir)
+	clk.t = clk.t.Add(48 * time.Hour)
+	s.Sweep()
+	if !sameFile(before, fileID(t, dir)) {
+		t.Fatal("only at shutdown: a sweep wrote")
+	}
+	s.Close()
+	if lu := storedToken(t, dir, "poller").LastUsed; lu == nil || !lu.Equal(used) {
+		t.Fatalf("Close: stored last use %v, want %v", lu, used)
+	}
+	s.SetUsageEvery(0)
+	if s.opt.UsageEvery != DefaultUsageEvery {
+		t.Errorf("0: %v", s.opt.UsageEvery)
+	}
+}

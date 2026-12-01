@@ -257,3 +257,26 @@ func TestStoreNetworkRecord(t *testing.T) {
 		t.Errorf("orphans left: %v", m)
 	}
 }
+
+// occulited task 161: the .nobackup tag is written once, never truncated again at the next save
+func TestStoreTagsOnce(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "boots")
+	s := &Store{Dir: dir}
+	if err := s.Save(finished(bootID(0), 1000)); err != nil {
+		t.Fatal(err)
+	}
+	tag := filepath.Join(dir, ".nobackup")
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(tag, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(finished(bootID(1), 1000)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveNetwork(bootID(1), map[string]any{"x": 1}); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(tag); err != nil || !st.ModTime().Equal(old) {
+		t.Errorf("the tag was written again: %v %v", st.ModTime(), err)
+	}
+}
