@@ -685,3 +685,43 @@ func TestRunContinuesAfterThePreviousBoot(t *testing.T) {
 		t.Errorf("args %q", *args)
 	}
 }
+
+// waitStream is journalctl's stdout as exec hands it over: Close waits for the process, and a
+// process whose context was cancelled before the wait reports the cancel.
+type waitStream struct {
+	io.Reader
+	ctx context.Context
+}
+
+func (w waitStream) Close() error { return w.ctx.Err() }
+
+// B-144: a one-shot pass that read journalctl's output to its end is not an error, even though
+// the wait would report a cancelled context had it been cancelled first; the entries are counted.
+func TestCatchUpEOFIsNotACancel(t *testing.T) {
+	s := &sink{}
+	f, _ := newForwarder(t, "", s)
+	out := entry("s=2", 26, "two") + "\n" + entry("s=3", 26, "three") + "\n"
+	f.Stream = func(ctx context.Context, _ string, _ ...string) (io.ReadCloser, error) {
+		return waitStream{Reader: strings.NewReader(out), ctx: ctx}, nil
+	}
+	st := &readState{cursor: "s=1"}
+	n, err := f.catchUp(context.Background(), "127.0.0.1:514", st, "--after-cursor=s=1")
+	if err != nil || n != 2 {
+		t.Errorf("catchUp = %d, %v; want 2, nil", n, err)
+	}
+	if st.cursor != "s=3" {
+		t.Errorf("cursor %q", st.cursor)
+	}
+
+	// a journalctl that fails on its own is still reported
+	f.Stream = func(ctx context.Context, _ string, _ ...string) (io.ReadCloser, error) {
+		return failStream{Reader: strings.NewReader("")}, nil
+	}
+	if _, err := f.catchUp(context.Background(), "127.0.0.1:514", &readState{}); err == nil || !strings.Contains(err.Error(), "exit status 1") {
+		t.Errorf("a failing journalctl: %v", err)
+	}
+}
+
+type failStream struct{ io.Reader }
+
+func (failStream) Close() error { return errors.New("exit status 1") }

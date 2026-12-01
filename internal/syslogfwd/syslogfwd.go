@@ -423,7 +423,7 @@ func (f *Forwarder) catchUp(ctx context.Context, hostport string, st *readState,
 	if err != nil {
 		return 0, fmt.Errorf("journalctl: %w", err)
 	}
-	n := 0
+	n, eof := 0, false
 	after := st.cursor
 	rd := bufio.NewReaderSize(out, 64<<10)
 	for {
@@ -443,11 +443,20 @@ func (f *Forwarder) catchUp(ctx context.Context, hostport string, st *readState,
 			n++
 		}
 		if rerr != nil {
+			eof = errors.Is(rerr, io.EOF)
 			break
 		}
 	}
-	cancel()
+	// B-144: at the end of its output journalctl exits by itself - Close waits for it first, and
+	// only then is its context cancelled; cancelling first made the wait report "context
+	// canceled" for a run that had printed everything. A loop that stopped early (a send that
+	// gave up, a read error) cancels first, so the wait does not block on a journalctl still
+	// writing.
+	if !eof {
+		cancel()
+	}
 	closeErr := out.Close()
+	cancel()
 	if ctx.Err() != nil {
 		return n, ctx.Err()
 	}
