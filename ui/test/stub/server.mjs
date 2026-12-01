@@ -2765,7 +2765,9 @@ function storageWritesRoute(req, u, res, jar) {
     if (!WRITES.has(id)) WRITES.set(id, {enabled: id.startsWith('on') || id.startsWith('hint-on')});
     const st = WRITES.get(id);
     const supported = !id.startsWith('unsupported');
-    const recording = () => ({supported, enabled: st.enabled, active: st.enabled, ...(st.enabled ? {since: new Date(Date.now() - 7200e3).toISOString()} : {})});
+    // B-205: "since" is taken from the same instant as the view's "at", so the span is exactly 2 h
+    // (two Date.now() calls a millisecond apart made it 1 h 59 min now and then)
+    const recording = (now = Date.now()) => ({supported, enabled: st.enabled, active: st.enabled, ...(st.enabled ? {since: new Date(now - 7200e3).toISOString()} : {})});
     const MB = 1e6;
     const win = (seconds, bytes) => ({seconds, written_bytes: bytes});
     const hint = id.startsWith('hint');
@@ -2782,8 +2784,8 @@ function storageWritesRoute(req, u, res, jar) {
         unit('rfd.service', 0, 0, 0, {disks: []}),
         unit('lighttpd.service', 0, 0, 0, {disks: []}),
     ];
-    const view = () => ({
-        at: new Date().toISOString(), uptime_s: 12 * 86400 + 4 * 3600, interval_s: 10, recording: recording(),
+    const view = (now = Date.now()) => ({
+        at: new Date(now).toISOString(), uptime_s: 12 * 86400 + 4 * 3600, interval_s: 10, recording: recording(now),
         disks: [
             {name: 'mmcblk0', kind: 'sd', vendor: 'SanDisk', model: 'SC32G', read_bytes: 900 * MB, written_bytes: 7530 * MB, hour: win(3600, hint ? 80 * MB : 4 * MB), day: win(hint ? 86400 : 7200, hint ? 624 * MB : 9 * MB),
                 partitions: [{name: 'mmcblk0p1', read_bytes: 20 * MB, written_bytes: 0, mount: '/boot', role: 'boot'}, {name: 'mmcblk0p2', read_bytes: 700 * MB, written_bytes: 0, mount: '/', role: 'root'}, {name: 'mmcblk0p3', read_bytes: 180 * MB, written_bytes: 7530 * MB, mount: '/usr/local', role: 'userfs'}],
