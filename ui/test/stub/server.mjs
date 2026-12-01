@@ -1679,9 +1679,10 @@ function liteRoute(req, u, res) {
                     // its level stays; a lock runs for 1.5 s (stub-lock-ms), then reports its new state and stands.
                     // occulited B-108: the orders a system shows - the activity report before the write's answer (the
                     // default), after it (stub-act-order=after: 300 ms later), and an echo of the target state before the
-                    // activity (stub-echo=1: a lock's new state, a blind's target level)
+                    // activity (stub-echo=1: a lock's new state, a blind's target level). occulited B-203: stub-act-ms sets the
+                    // wait of the 'after' order, so that a spec clicks again surely before the report
                     const jarB = cookieJar(req);
-                    const later = (fn) => (jarB['stub-act-order'] === 'after' ? setTimeout(fn, 300) : fn());
+                    const later = (fn) => (jarB['stub-act-order'] === 'after' ? setTimeout(fn, Number(jarB['stub-act-ms'] ?? 300)) : fn());
                     const echo = jarB['stub-echo'] === '1';
                     if (liteTypes[addr] === 'BLIND_VIRTUAL_RECEIVER' || liteTypes[addr] === 'BLIND') {
                         const hmip = liteTypes[addr] === 'BLIND_VIRTUAL_RECEIVER';
@@ -1710,6 +1711,12 @@ function liteRoute(req, u, res) {
                                 if (hmip) { put('LOCK_STATE', up ? 2 : 1); put('PROCESS', 0); put('ACTIVITY_STATE', 3); } else { put('STATE', up); put('WORKING', false); put('DIRECTION', 0); }
                             }, Number(jarB['stub-lock-ms'] ?? 1500));
                         });
+                        return {jsonrpc: '2.0', result: '', id: r.id};
+                    }
+                    // occulited B-203: a device whose report of the written value comes after the write's answer
+                    // (stub-report-ms=<ms>; the follow-ups below are left out then)
+                    if (Number(jarB['stub-report-ms'] ?? 0) > 0) {
+                        setTimeout(() => { liteValues[addr] = {...liteValues[addr], [key]: value}; liteEmit(app, iface, addr, key, value); }, Number(jarB['stub-report-ms']));
                         return {jsonrpc: '2.0', result: '', id: r.id};
                     }
                     liteValues[addr] = {...liteValues[addr], [key]: value};

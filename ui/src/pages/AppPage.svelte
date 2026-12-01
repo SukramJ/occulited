@@ -18,6 +18,7 @@
     import {i18n, t} from '../lib/i18n.svelte';
     import Icon from '../lib/Icon.svelte';
     import Loading from '../lib/Loading.svelte';
+    import {Superseded} from '../lib/app/superseded';
     import {actionOf, blindAction, isVirtualKey, mayBeVirtualChannel, virtualChannels, formatPower, heldKeys, isMeter, isOn, motion, withPending, LEVEL_KEYS, longAction, mainAction, meterPairs, shown as hasUI, stateText, thermoParts, thermoRow, working, type Model, type Values} from '../lib/app/channels';
     import {fit} from '../lib/app/fit';
     import {durationLine, hasDuration, nextDurationChange} from '../lib/app/duration';
@@ -522,6 +523,21 @@
             flash(ref, key === 'PRESS_LONG' ? t('long press') : t('short press'));
             return;
         }
+        // occulited B-203: a report that predates the latest action (the late answer to a superseded write or action)
+        // is held; the latest action's own report may bring the first half of its report with it
+        const verdict = superseded.report(ref, key, value, changedAt, Date.now(), c);
+        if (verdict.hold) {
+            armSuperseded(ref);
+            return;
+        }
+        for (const [k, h] of Object.entries(verdict.apply ?? {})) applyEvent(ref, k, h.value, h.at);
+        applyEvent(ref, key, value, changedAt);
+        armSuperseded(ref);
+    }
+    /** a device's report into the channel's values (B-108's holds and pending action included) */
+    function applyEvent(ref: string, key: string, value: unknown, changedAt?: string) {
+        const c = channels.get(ref);
+        if (!c) return;
         const m = new Map(channels);
         const values = {...c.values, [key]: value};
         // a level reported while the channel ramps is intermediate (the maintainer,
@@ -553,6 +569,49 @@
     // ---- occulited B-108: the action a click started, shown at once until the device reports its own
     let pendingAct = $state<Record<string, {dir?: 'up' | 'down'}>>({});
     const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    // B-203: the write that started each pending action, and the late reports of superseded writes and actions
+    const pendingWrite = new Map<string, {key: string; value: unknown}>();
+    const superseded = new Superseded();
+    const supersededTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    /** (re)starts the wait after which the channel's held late reports show as the device's last word */
+    function armSuperseded(ref: string) {
+        clearTimeout(supersededTimers.get(ref));
+        supersededTimers.delete(ref);
+        const until = superseded.until(ref);
+        if (until === undefined) return;
+        supersededTimers.set(ref, setTimeout(() => {
+            supersededTimers.delete(ref);
+            for (const [k, h] of Object.entries(superseded.expire(ref, Date.now()))) applyEvent(ref, k, h.value, h.at);
+        }, Math.max(0, until - Date.now()) + 1));
+    }
+    /** a value write the channel reports back (not one of B-108's actions) */
+    function wrote(ref: string, values: Record<string, unknown>) {
+        for (const [k, v] of Object.entries(values)) superseded.wrote(ref, k, v, Date.now());
+        armSuperseded(ref);
+    }
+    function writeFailed(ref: string, keys: string[]) {
+        for (const k of keys) superseded.failed(ref, k, Date.now());
+        armSuperseded(ref);
+    }
+    /** STOP: a pending action the device has not reported yet is superseded - its late report is held (B-203); the
+     *  echo of its target the tile held meanwhile is dropped, the rest shows (B-108) */
+    function stopPending(ref: string) {
+        const prev = pendingAct[ref] ? pendingWrite.get(ref) : undefined;
+        if (prev) {
+            superseded.superseded(ref, prev, 'stop', Date.now());
+            armSuperseded(ref);
+            dropStaleHeld(ref);
+        }
+        endPending(ref, true);
+    }
+    function dropStaleHeld(ref: string) {
+        const c = channels.get(ref);
+        if (!c) return;
+        for (const k of heldKeys(c.model)) {
+            const p = pendingLevel.get(`${ref}|${k}`);
+            if (p !== undefined && superseded.isStale(ref, k, p, Date.now())) pendingLevel.delete(`${ref}|${k}`);
+        }
+    }
     /** the held reports of a channel's datapoints into values (the action is over) */
     function takeHeld(ref: string, keys: Set<string>, values: Values) {
         for (const k of keys) {
@@ -568,6 +627,14 @@
         const c = channels.get(ref);
         const a = c ? actionOf(c.model, key, value, c.values, c.desc) : undefined;
         if (!c || !a) return false;
+        // B-203: an action still pending is superseded by this one - its late report is held
+        const prev = pendingAct[ref] ? pendingWrite.get(ref) : undefined;
+        pendingWrite.set(ref, {key, value});
+        if (prev) {
+            superseded.superseded(ref, prev, a.dir, Date.now());
+            armSuperseded(ref);
+            dropStaleHeld(ref);
+        }
         clearTimeout(pendingTimers.get(ref));
         pendingTimers.set(ref, setTimeout(() => endPending(ref, true), a.ms));
         pendingAct = {...pendingAct, [ref]: a.dir ? {dir: a.dir} : {}};
@@ -578,6 +645,7 @@
         clearTimeout(pendingTimers.get(ref));
         pendingTimers.delete(ref);
         if (!pendingAct[ref]) return;
+        pendingWrite.delete(ref);
         const p = {...pendingAct};
         delete p[ref];
         pendingAct = p;
@@ -667,11 +735,13 @@
         boostBusy = {...boostBusy, [ref]: true};
         acting = {...acting, [ref]: ''};
         const undo = apply(ref, optimistic);
+        wrote(ref, cmd);
         try {
             const keys = Object.keys(cmd);
             if (keys.length === 1) await setValue(ref, keys[0]!, cmd[keys[0]!]);
             else await putValues(ref, cmd);
         } catch (e) {
+            writeFailed(ref, Object.keys(cmd));
             undo();
             acting = {...acting, [ref]: (e as Error).message};
         } finally {
@@ -790,14 +860,15 @@
         const moment = c.model.widget === 'button' || c.model.widget === 'program';
         const undo = moment || blind || lock ? () => undefined : apply(ref, {[a.key]: a.value});
         if (blind) discBusy = {...discBusy, [ref]: true};
-        if (a.key === 'STOP') endPending(ref, true);
-        else beginPending(ref, a.key, a.value);
+        if (a.key === 'STOP') stopPending(ref);
+        else if (!beginPending(ref, a.key, a.value) && !moment) wrote(ref, {[a.key]: a.value});
         try {
             await setValue(ref, a.key, a.value);
             if (c.model.widget === 'button') flash(ref, long ? t('long press') : t('short press'));
             if (c.model.widget === 'program') flash(ref, t('program started'));
         } catch (e) {
             endPending(ref, true);
+            writeFailed(ref, [a.key]);
             undo();
             acting = {...acting, [ref]: (e as Error).message};
         } finally {
@@ -1123,22 +1194,26 @@
     async function sheetSet(ref: string, key: string, value: unknown) {
         // B-108: an action the write starts (a lock's, a blind's level) shows as such, not as its target; STOP ends it
         const w = channels.get(ref)?.model.widget;
-        if (key === 'STOP') endPending(ref, true);
+        if (key === 'STOP') stopPending(ref);
         const action = beginPending(ref, key, value);
+        if (!action && key !== 'STOP') wrote(ref, {[key]: value});
         const undo = action || ((w === 'blind' || w === 'lock') && key === 'STOP') ? () => undefined : apply(ref, {[key]: value});
         try {
             await setValue(ref, key, value);
         } catch (e) {
             endPending(ref, true);
+            writeFailed(ref, [key]);
             undo();
             throw e;
         }
     }
     async function sheetPut(ref: string, values: Record<string, unknown>) {
         const undo = apply(ref, values);
+        wrote(ref, values);
         try {
             await putValues(ref, values);
         } catch (e) {
+            writeFailed(ref, Object.keys(values));
             undo();
             throw e;
         }

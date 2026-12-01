@@ -10,6 +10,8 @@ const HMIP_BLIND = 'HmIP-RF.000B10:4';
 const BIDCOS_BLIND = 'BidCos-RF.LEQ0000001:1';
 const DLD = 'HmIP-RF.000B20:1';
 const KEYMATIC = 'BidCos-RF.KEQ9999999:1';
+const THERMO = 'HmIP-RF.000ABC:1';
+const DIMMER = 'HmIP-RF.000DD8:3';
 
 async function kitchen(page: Page, baseURL: string, cookies: Record<string, string> = {}) {
     await page.context().addCookies([{name: 'stub-app', value: `app-${Math.random().toString(36).slice(2)}`, url: baseURL}, ...Object.entries(cookies).map(([name, value]) => ({name, value, url: baseURL}))]);
@@ -20,6 +22,8 @@ async function kitchen(page: Page, baseURL: string, cookies: Record<string, stri
         json.objects[BIDCOS_BLIND] = {name: 'Jalousie Küche', enums: ['rooms/kueche'], meta: {}};
         json.objects[DLD] = {name: 'Haustür', enums: ['rooms/kueche'], meta: {}};
         json.objects[KEYMATIC] = {name: 'Kellertür', enums: ['rooms/kueche'], meta: {}};
+        json.objects[THERMO] = {name: 'Küche Thermostat', enums: ['rooms/kueche'], meta: {}};
+        json.objects[DIMMER] = {name: 'Küche Dimmer', enums: ['rooms/kueche'], meta: {}};
         await r.fulfill({response: res, json});
     });
     await page.goto('/app/e/rooms/kueche');
@@ -138,4 +142,107 @@ test('no report from the device: after the timeout the tile shows its real state
     await page.clock.runFor(1_500);
     await expect(tile.locator('[data-app-state]')).toHaveText('Locked');
     await expect(tile.locator('[data-app-spin]')).toHaveCount(0);
+});
+
+// occulited B-203 (the maintainer, 2026-12-01): a tile ignores a device report that predates the latest action. The
+// stub reports each action 1 s after the write's answer here, so the second click surely comes before the first report;
+// the specs then wait past the last report and read every frame the tile or the sheet showed.
+const LATE = {'stub-act-order': 'after', 'stub-act-ms': '1000'};
+const PAST_THE_REPORTS = 2500;
+
+for (const [order, cookies] of [['the report after the answer', LATE], ['an echo after the answer', {...LATE, 'stub-echo': '1'}]] as const) {
+    test(`a Stop before the device's report: the late report of the action does not show (${order})`, async ({page, baseURL}) => {
+        await kitchen(page, baseURL!, cookies);
+        for (const [ref, text, moving] of [[HMIP_BLIND, '30 % open|1', 'Moving up · 30 %|1'], [BIDCOS_BLIND, '80 % open|1', 'Moving down · 80 %|1']] as const) {
+            const tile = page.locator(`[data-app-tile="${ref}"]`);
+            await expect(tile.locator('[data-app-state]')).toHaveText(text.split('|')[0]!);
+            const seen = await record(page, ref);
+            await tile.locator('[data-app-act]').click();
+            await expect(tile.locator('[data-app-state]')).toHaveText(moving.split('|')[0]!);
+            // the write is answered (the disc takes clicks again), and still pending: the device has not reported yet
+            await expect(tile.locator('[data-app-act]')).not.toHaveAttribute('aria-busy', 'true');
+            await expect(tile).toHaveAttribute('data-app-pending', /.*/);
+            await tile.locator('[data-app-act]').click();
+            await expect(tile.locator('[data-app-state]')).toHaveText(text.split('|')[0]!);
+            await page.waitForTimeout(PAST_THE_REPORTS);
+            await expect(tile.locator('[data-app-spin]')).toHaveCount(0);
+            await expect(tile.locator('[data-app-state]')).toHaveText(text.split('|')[0]!);
+            expect(await seen()).toEqual([text, moving, text]);
+        }
+    });
+}
+
+test('the sheet: Down before the report of Up - the late "moving up" does not show', async ({page, baseURL}) => {
+    await kitchen(page, baseURL!, {...LATE, 'stub-echo': '1'});
+    await expect(page.locator(`[data-app-tile="${HMIP_BLIND}"] [data-app-state]`)).toHaveText('30 % open');
+    await page.locator(`[data-app-tile="${HMIP_BLIND}"]`).click();
+    await expect(page.locator('[data-sheet="blind"]')).toBeVisible();
+    const seen = await record(page, HMIP_BLIND, '[data-sheet-state]');
+    await page.locator('[data-sheet="blind"] button', {hasText: 'Up'}).click();
+    await expect(page.locator('[data-sheet-state]')).toHaveText('Moving up · 30 %');
+    await expect(page.locator('[data-sheet="blind"] button', {hasText: 'Down'})).toBeEnabled();
+    await page.locator('[data-sheet="blind"] button', {hasText: 'Down'}).click();
+    await expect(page.locator('[data-sheet-state]')).toHaveText('Moving down · 30 %');
+    // the device reports the motion down: nothing pending any more
+    await expect(page.locator(`[data-app-tile="${HMIP_BLIND}"]`)).not.toHaveAttribute('data-app-pending', {timeout: 5000});
+    await page.waitForTimeout(PAST_THE_REPORTS);
+    await expect(page.locator('[data-sheet-state]')).toHaveText('Moving down · 30 %');
+    await page.locator('[data-sheet="blind"] button', {hasText: 'Stop'}).click();
+    await expect(page.locator('[data-sheet-state]')).toHaveText('30 % open', {timeout: 5000});
+    expect((await seen()).map((s) => s.split('|')[0])).toEqual(['30 % open', 'Moving up · 30 %', 'Moving down · 30 %', '30 % open']);
+});
+
+test('a thermostat raised twice before its first report: the late first setpoint does not show', async ({page, baseURL}) => {
+    await kitchen(page, baseURL!, {'stub-report-ms': '1000'});
+    await expect(page.locator(`[data-app-tile="${THERMO}"] [data-app-set]`)).toContainText('21.5');
+    await page.locator(`[data-app-tile="${THERMO}"]`).click();
+    const setpoint = page.locator('[data-sheet="setpoint"] .sh-setpoint-value');
+    await expect(setpoint).toHaveText('21.5 °C');
+    const seen = await record(page, THERMO, '[data-sheet="setpoint"] .sh-setpoint-value');
+    const raise = page.locator('[data-sheet="setpoint"] button[aria-label="Raise"]');
+    await raise.click();
+    await expect(setpoint).toHaveText('22.0 °C');
+    await expect(raise).toBeEnabled();
+    await raise.click();
+    await expect(setpoint).toHaveText('22.5 °C');
+    await page.waitForTimeout(PAST_THE_REPORTS);
+    await expect(setpoint).toHaveText('22.5 °C');
+    expect((await seen()).map((s) => s.split('|')[0])).toEqual(['21.5 °C', '22.0 °C', '22.5 °C']);
+});
+
+test('a dimmer switched off and on before its first report: the late "off" does not show', async ({page, baseURL}) => {
+    await kitchen(page, baseURL!, {'stub-report-ms': '1000'});
+    const tile = page.locator(`[data-app-tile="${DIMMER}"]`);
+    await expect(tile).toHaveAttribute('data-app-on', '1');
+    const seen = await record(page, DIMMER, '[data-app-act]');
+    await tile.locator('[data-app-act]').click();
+    await expect(tile).toHaveAttribute('data-app-on', '0');
+    await tile.locator('[data-app-act]').click();
+    await expect(tile).toHaveAttribute('data-app-on', '1');
+    await page.waitForTimeout(PAST_THE_REPORTS);
+    await expect(tile).toHaveAttribute('data-app-on', '1');
+    expect((await seen()).map((s) => s.split('|')[1])).toEqual(['1', '0', '1']);
+});
+
+test('a Stop before the report, and the device never reports standing: its late motion shows after the wait', async ({page, baseURL}) => {
+    await page.clock.install();
+    await kitchen(page, baseURL!, LATE);
+    // the device takes the Up, and the Stop is lost: the write is answered and nothing comes back for it
+    await page.route('**/api/rpc/v1/json/HmIP-RF', async (route) => {
+        if ((route.request().postData() ?? '').includes('"STOP"')) return route.fulfill({json: [{jsonrpc: '2.0', result: '', id: 1}]});
+        return route.fallback();
+    });
+    const tile = page.locator(`[data-app-tile="${HMIP_BLIND}"]`);
+    await expect(tile.locator('[data-app-state]')).toHaveText('30 % open');
+    await tile.locator('[data-app-act]').click();
+    await expect(tile.locator('[data-app-act]')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(tile).toHaveAttribute('data-app-pending', /.*/);
+    await tile.locator('[data-app-act]').click();
+    await expect(tile.locator('[data-app-state]')).toHaveText('30 % open');
+    // the late report of the Up (the stub's 1 s are real time) is held
+    await page.waitForTimeout(PAST_THE_REPORTS);
+    await expect(tile.locator('[data-app-state]')).toHaveText('30 % open');
+    // after the wait (10 s from the Stop) it is the device's last word
+    await page.clock.runFor(10_000);
+    await expect(tile.locator('[data-app-state]')).toHaveText('Moving up · 30 %');
 });
