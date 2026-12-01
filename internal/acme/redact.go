@@ -26,6 +26,19 @@ var assignRe = regexp.MustCompile(`(?i)\b(token|auth_token|api_token|apitoken|ap
 // bearerRe is a bearer credential anywhere.
 var bearerRe = regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}`)
 
+// B-130: lego wraps a DNS provider's error as "error presenting token: <provider>: ...", which
+// assignRe reads as token=<provider>: - the provider's name is a label, not a secret. A value that
+// is exactly a provider id (or lego's own "acme") followed by a colon is kept.
+func providerLabels() map[string]bool {
+	labels := map[string]bool{"acme:": true}
+	for _, p := range Providers {
+		labels[p.ID+":"] = true
+	}
+	return labels
+}
+
+var labels = providerLabels()
+
 // secretKeys are the DNS provider fields marked secret, of every provider: a value stored under
 // such a key is never written, whichever provider is chosen now.
 func secretKeys() map[string]bool {
@@ -68,7 +81,7 @@ func redact(s string, secrets []string) string {
 	s = bearerRe.ReplaceAllString(s, "Bearer "+redacted)
 	s = assignRe.ReplaceAllStringFunc(s, func(m string) string {
 		sub := assignRe.FindStringSubmatch(m)
-		if sub[4] == redacted || sub[4] == "[redacted" {
+		if sub[4] == redacted || sub[4] == "[redacted" || labels[sub[4]] {
 			return m
 		}
 		return sub[1] + sub[2] + sub[3] + redacted

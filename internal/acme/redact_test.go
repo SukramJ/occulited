@@ -83,3 +83,32 @@ func TestRedactorEABKeysAndShapes(t *testing.T) {
 		t.Errorf("short secret: %q", got)
 	}
 }
+
+// B-130: lego's "error presenting token: <provider>: ..." keeps the provider's name; the configured
+// secret in the same line is still replaced.
+func TestRedactorKeepsProviderLabel(t *testing.T) {
+	for _, p := range Providers {
+		secret := "S3cr3t-" + p.ID + "-a1b2c3d4"
+		creds := map[string]string{}
+		for _, f := range p.Fields {
+			if f.Secret {
+				creds[f.Key] = secret
+			}
+		}
+		r := Redactor(Settings{Challenge: ChallengeDNS01, DNSProvider: p.ID, DNSCredentials: creds})
+		for _, verb := range []string{"presenting", "cleaning up"} {
+			in := "acme: error " + verb + " token: " + p.ID + ": creating the TXT record failed (" + secret + ")"
+			got := r(in)
+			if !strings.Contains(got, "token: "+p.ID+": creating the TXT record") {
+				t.Errorf("%s: the provider name is gone: %q", p.ID, got)
+			}
+			if len(creds) > 0 && strings.Contains(got, secret) {
+				t.Errorf("%s: the secret is in %q", p.ID, got)
+			}
+		}
+	}
+	// a token that only looks like a label is still a value
+	if got := Redactor(Settings{})("token: s3cr3tvalue: x"); strings.Contains(got, "s3cr3tvalue") {
+		t.Errorf("token value kept: %q", got)
+	}
+}
