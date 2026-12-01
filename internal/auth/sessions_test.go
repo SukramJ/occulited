@@ -740,7 +740,12 @@ func TestAliasShapeAndDistribution(t *testing.T) {
 		d := float64(counts[aliasAlphabet[i]]) - expected
 		chi += d * d / expected
 	}
-	if len(counts) != len(aliasAlphabet) || chi > 100 {
+	// The limit is the chi-square quantile at 61 degrees of freedom (62 letters) for an upper
+	// tail of 1e-6: P(chi² > 128.5) = 1.0e-6, so a uniform newAlias fails about once in a million
+	// runs. The former limit of 100 is the 1.2e-3 quantile, a false failure about once in 820
+	// runs (B-204). Computed from the regularized upper incomplete gamma Q(61/2, x/2).
+	const chiLimit = 128.5
+	if len(counts) != len(aliasAlphabet) || chi > chiLimit {
 		t.Errorf("chi-square %.1f over %d letters", chi, len(counts))
 	}
 	for _, bad := range []string{"", "ABCDEFGHI", "ABCDEFGHIJK", "@ABCDEFGHIJ@", "ABCDEFGH-J", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"} {
