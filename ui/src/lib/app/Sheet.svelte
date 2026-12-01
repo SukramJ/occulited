@@ -274,7 +274,7 @@
             <button type="button" class="ol-modal-action" title={t('Name, rooms and functions')} aria-label={t('Name, rooms and functions')} onclick={onassign} data-sheet-assign><Icon name="settings" size={16} /></button>
         {/if}
     {/snippet}
-    <div class="sh-head" class:sh-gear={!!onassign}>
+    <div class="sh-head">
         {#if m.widget === 'thermostat' && onboost && canBoost(channel.desc)}
             <!-- task 103: the disc is the boost button here too -->
             <button type="button" class="ol-disc ol-disc-act sh-circle" class:boost={!!boost} class:on={!boost && (icon.tone === 'on' || on)} title={boost ? t('End boost') : t('Start boost')} aria-label={`${name}: ${boost ? t('End boost') : t('Start boost')}`} aria-pressed={!!boost} disabled={busy} onclick={() => void onboost()} data-icon={icon.name} data-sheet-boost-btn={boost ? 'on' : 'off'}><span class="ol-disc-ico">{@html icon.svg}</span></button>
@@ -532,9 +532,8 @@
     /* the maintainer, 2026-09-22: bigger - larger click areas, a larger slider knob; the head is
        the tile's circle with the name and the state beside it (the modal's own titles are hidden,
        app.css) */
-    /* the close (and task 96's gear) sit over the head's right end: the name stays clear of them */
-    .sh-head { display: flex; align-items: center; gap: 16px; margin: 0 0 18px; padding-right: 40px; }
-    .sh-head.sh-gear { padding-right: 78px; }
+    /* the close (and task 96's gear) sit over the head's right end: app.css keeps the name clear of them (B-171) */
+    .sh-head { display: flex; align-items: center; gap: 16px; margin: 0 0 18px; }
     /* occulited task 94: the tile's disc (app.css .ol-disc, task 92), tinted when on or alarming, at the desktop tile's size */
     .sh-circle { width: 56px; height: 56px; }
     .sh-boost { font-size: 1.05em; font-weight: 600; color: var(--ol-boost); font-variant-numeric: tabular-nums; }

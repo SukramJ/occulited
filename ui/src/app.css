@@ -1148,6 +1148,10 @@ textarea.ol-pem { min-height: 30lh; font-size: var(--hmm-font-size-small); line-
 .ol-modal.app-sheet .ol-modal-close svg { width: 16px; height: 16px; }
 .ol-modal.app-sheet .ol-modal-body { padding: 18px 18px 12px; }
 .ol-modal.app-sheet .ol-modal-body > :first-child { padding-right: 40px; }
+/* occulited B-171: with task 96's gear left of the × the head's first row leaves both their room (two 32 px buttons, the
+   8 px gap, a little air) - here, beside the rule it widens: a rule of the sheet's own lost to the one above, and a long
+   name ran under the gear */
+.ol-modal.app-sheet:has(.ol-modal-head .ol-modal-action) .ol-modal-body > :first-child { padding-right: 78px; }
 /* Control (task 92): the state icon (task 75) in a soft filled disc, about 84 % of it, tinted when on or
    alarming - one style for the tile's disc and the sheet's head (occulited task 94), each sets its own size.
    A state change swaps the icon and the tint only; the disc keeps its box. */

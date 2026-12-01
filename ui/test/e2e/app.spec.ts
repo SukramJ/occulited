@@ -901,6 +901,31 @@ test('the device sheet\'s gear opens the assignment sheet; a saved name shows on
     await expect(page.locator('[data-sheet-assign]')).toHaveCount(0);
 });
 
+// occulited B-171: a name longer than the head ends in its ellipsis left of the gear, on a phone too (the head's room for
+// the gear lost to app.css's rule for the × alone, and "Markise bei Regen einfahren" ran 32 px under it on a Pixel 7)
+test('a long name in the device sheet stays clear of the gear, on every width (B-171)', async ({page, baseURL}) => {
+    await page.context().addCookies([{name: 'stub-app', value: `app-${Math.random().toString(36).slice(2)}`, url: baseURL!}]);
+    await page.route('**/api/meta/v1/snapshot', async (r) => {
+        const res = await r.fetch();
+        const json = await res.json();
+        json.objects['HmIP-RF.000DD8:3'] = {...json.objects['HmIP-RF.000DD8:3'], name: 'Markise bei Regen einfahren im Wohnzimmer links neben der Terrassentür zum Garten'};
+        await r.fulfill({response: res, json});
+    });
+    await page.goto('/app/e/rooms/og/bad');
+    const lamp = page.locator('[data-app-tile="HmIP-RF.000DD8:3"]');
+    await expect(lamp).toHaveAttribute('data-app-widget', 'dimmer');
+    await lamp.locator('.app-tile-name').click();
+    const gear = page.locator('[data-sheet-assign]');
+    await expect(gear).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+    const name = page.locator('.sh-name');
+    // the name is cut (the test is about a name that does not fit), and its box ends left of the gear
+    expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const nm = (await name.boundingBox())!;
+    const g = (await gear.boundingBox())!;
+    expect(nm.x + nm.width).toBeLessThanOrEqual(g.x);
+});
+
 // occulited task 99: a switch's icon - a keyword of its name by default, chosen in the assignment sheet's
 // "Symbol" picker, kept in the metadata (control namespace) across a reload; "Automatic" brings the default back
 test('a switch tile: the keyword icon, a chosen one from the picker, kept in the metadata (task 99)', async ({page, isMobile}, info) => {
