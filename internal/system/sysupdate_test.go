@@ -86,7 +86,7 @@ func TestStageSystemUpdate(t *testing.T) {
 	if got == nil || got.File != u.File || got.Kind != "zip" || got.Size == 0 {
 		t.Fatalf("%+v", got)
 	}
-	if err := r.ArmSystemUpdate(); err != nil {
+	if err := r.ArmSystemUpdate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if !r.StagedSystemUpdate().RecoveryArmed {
@@ -110,7 +110,7 @@ func TestStageSystemUpdate(t *testing.T) {
 	if r.StagedSystemUpdate() != nil {
 		t.Error("still staged")
 	}
-	if err := r.ArmSystemUpdate(); err == nil {
+	if err := r.ArmSystemUpdate(context.Background()); err == nil {
 		t.Error("armed nothing")
 	}
 }
@@ -297,14 +297,14 @@ func TestUpdateSpace(t *testing.T) {
 	}
 	free = 1 << 20
 	var se *UpdateSpaceError
-	if err := r.ArmSystemUpdate(); !errors.As(err, &se) {
+	if err := r.ArmSystemUpdate(context.Background()); !errors.As(err, &se) {
 		t.Fatalf("armed without room: %v", err)
 	}
 	if _, err := os.Stat(r.join("/usr/local/.recoveryMode")); !os.IsNotExist(err) {
 		t.Error("the marker was set")
 	}
 	free = 1 << 30
-	if err := r.ArmSystemUpdate(); err != nil {
+	if err := r.ArmSystemUpdate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -85,7 +87,15 @@ func (g *bootRig) stage(t *testing.T, armed bool) {
 	t.Helper()
 	root := string(g.root)
 	_ = os.MkdirAll(root+"/usr/local/tmp", 0o755)
-	_ = os.WriteFile(root+"/usr/local/tmp/openccu-lite-x86_64-ova-1.0.0.zip", []byte("zip"), 0o644)
+	// a real archive: the install reads it in full before it arms the recovery (openccu-lite task 531)
+	var zb bytes.Buffer
+	zw := zip.NewWriter(&zb)
+	for _, n := range []string{"openccu-lite-x86_64-ova-1.0.0.img", "EULA.en", "EULA.de"} {
+		f, _ := zw.CreateHeader(&zip.FileHeader{Name: n, Method: zip.Store})
+		_, _ = f.Write(bytes.Repeat([]byte("z"), 300))
+	}
+	_ = zw.Close()
+	_ = os.WriteFile(root+"/usr/local/tmp/openccu-lite-x86_64-ova-1.0.0.zip", zb.Bytes(), 0o644)
 	// the link points where it points on a box; the root is joined in front of it
 	if err := os.Symlink("/usr/local/tmp/openccu-lite-x86_64-ova-1.0.0.zip", root+"/usr/local/.firmwareUpdate"); err != nil {
 		t.Fatal(err)

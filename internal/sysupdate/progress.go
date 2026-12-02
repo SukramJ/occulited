@@ -36,6 +36,11 @@ type Progress struct {
 	// Received bytes of Total; Total 0 when neither the feed nor the response named a size.
 	Received int64 `json:"received"`
 	Total    int64 `json:"total"`
+	// Checked of CheckTotal: how far the full check of the file has read, in the phase checking
+	// (openccu-lite task 531: the archive is read to its end before it counts as staged; a
+	// minute or two on a small board). Both 0 before it starts.
+	Checked    int64 `json:"checked"`
+	CheckTotal int64 `json:"check_total"`
 	// Rate is bytes per second over the last seconds; 0 while nothing came in them.
 	Rate int64 `json:"rate"`
 	// Started is when the download began, LastData when bytes last arrived, Ended when it ended.
@@ -46,7 +51,8 @@ type Progress struct {
 	// start until the first bytes, from the last bytes after them.
 	IdleS int `json:"idle_s"`
 	// Error is why a failed download failed, ErrorCode and ErrorDetail as the synchronous POST
-	// answers them (no-space with {free, required, download}, else download-failed); Warning the
+	// answers them (no-space with {free, required, download}, a code of the full check - update-
+	// damaged, update-checksum, update-platform, update-boot-size - else download-failed); Warning the
 	// staged file's note (sha256 verified).
 	Error       string         `json:"error,omitempty"`
 	ErrorCode   string         `json:"error_code,omitempty"`
@@ -120,6 +126,15 @@ func (c *counter) trimLocked(t time.Time) {
 	c.samples = c.samples[i:]
 }
 
+// checking is the listener of the staged file's full check.
+func (c *counter) checking(done, total int64) {
+	c.mu.Lock()
+	if !c.finished {
+		c.p.Phase, c.p.Checked, c.p.CheckTotal = PhaseChecking, done, total
+	}
+	c.mu.Unlock()
+}
+
 // setTotal takes the response's length when the feed named no size.
 func (c *counter) setTotal(n int64) {
 	c.mu.Lock()
@@ -150,6 +165,11 @@ func (c *counter) fail(err error) {
 		if se.Download {
 			c.p.ErrorDetail["download"] = true
 		}
+	}
+	// the full check refused the file (openccu-lite task 531): its code and detail
+	var ce *system.UpdateCheckError
+	if errors.As(err, &ce) {
+		c.p.ErrorCode, c.p.ErrorDetail = ce.Code, ce.Detail
 	}
 }
 

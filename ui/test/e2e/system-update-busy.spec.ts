@@ -120,7 +120,7 @@ test('an upload another tab runs: the status line without Cancel, everything dis
     await serve(page, {busy: {phase: 'upload', file: 'OpenCCU-3.89.8-ova.zip'}, staged: stagedOld});
     await page.goto('/system/updates');
     const c = controls(page);
-    await expect(c.busy).toContainText('Uploading OpenCCU-3.89.8-ova.zip…');
+    await expect(c.busy).toContainText('Uploading and checking OpenCCU-3.89.8-ova.zip…');
     await expect(c.cancel).toHaveCount(0);
     for (const l of [c.download, c.file, c.upload, c.check, c.install, c.discard]) await expect(l).toBeDisabled();
 });

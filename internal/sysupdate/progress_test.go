@@ -172,6 +172,22 @@ func TestDownloadProgress(t *testing.T) {
 	if p := c.view(); p.ErrorCode != "no-space" || p.ErrorDetail["free"] != int64(10) || p.ErrorDetail["download"] != true {
 		t.Errorf("no space: %+v", p)
 	}
+	// openccu-lite task 531: the full check of the file - how far it has read, in the phase
+	// checking; its refusal ends the download with the check's code and detail
+	c = newCounter("f", 100, nil)
+	c.checking(40, 2400)
+	if p := c.view(); p.Phase != PhaseChecking || p.Checked != 40 || p.CheckTotal != 2400 {
+		t.Errorf("checking: %+v", p)
+	}
+	c.fail(fmt.Errorf("stage: %w", &system.UpdateCheckError{Code: system.UpdateChecksum, Detail: map[string]any{"member": "a.img"}}))
+	if p := c.view(); p.Phase != PhaseFailed || p.ErrorCode != "update-checksum" || p.ErrorDetail["member"] != "a.img" {
+		t.Errorf("refused by the check: %+v", p)
+	}
+	// a check that reports after the download has ended changes nothing
+	c.checking(50, 2400)
+	if p := c.view(); p.Phase != PhaseFailed || p.Checked != 40 {
+		t.Errorf("a late report: %+v", p)
+	}
 }
 
 // lateBody hands out the first half, signals half, waits for release and hands out the rest with

@@ -59,6 +59,14 @@ type StagedUpdate struct {
 	// SHA256: the checksum a download was verified against (occulited task 22); empty for an
 	// upload and for a release that publishes none.
 	SHA256 string `json:"sha256,omitempty"`
+	// Checked: the file was read in full and holds against what the recovery will ask of it
+	// (openccu-lite task 531): the archive complete, every checksum in it matched, the image for
+	// this hardware. False for a file occulited has not read since it started - the install
+	// checks it then, before the reboot.
+	Checked bool `json:"checked"`
+	// Image: what the update's image says about itself (its boot partition's VERSION file), when
+	// it could be read: the version it really is, whatever the file is called.
+	Image *ImageInfo `json:"image,omitempty"`
 }
 
 // isWayBack: not recognisably an openccu-lite release by its name.
@@ -116,12 +124,22 @@ func (r Root) StagedSystemUpdate() *StagedUpdate {
 	u.WayBack = isWayBack(u.File)
 	_, err = os.Stat(r.join(recoveryFlag))
 	u.RecoveryArmed = err == nil
+	if c := recalledCheck(path); c != nil {
+		u.Checked, u.Image = true, c.Image
+	}
 	return u
 }
 
 // StageSystemUpdate stores the upload under /usr/local/tmp/<name>, checks it and links it as
 // the pending update. size may be 0 (unknown); otherwise the free space is checked first.
 func (r Root) StageSystemUpdate(ctx context.Context, name string, size int64, src io.Reader) (*StagedUpdate, error) {
+	return r.StageSystemUpdateWatched(ctx, name, size, src, nil)
+}
+
+// StageSystemUpdateWatched is StageSystemUpdate with a listener for the full check of the file
+// (openccu-lite task 531), which reads the whole archive and takes a minute or two on a small
+// board: onCheck is told how far it has read.
+func (r Root) StageSystemUpdateWatched(ctx context.Context, name string, size int64, src io.Reader, onCheck VerifyProgress) (*StagedUpdate, error) {
 	name = updateNameRe.ReplaceAllString(filepath.Base(strings.TrimSpace(name)), "_")
 	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, ".") {
 		name = updateDefault
@@ -172,29 +190,53 @@ func (r Root) StageSystemUpdate(ctx context.Context, name string, size int64, sr
 		_ = remove(path)
 		return nil, err
 	}
+	// openccu-lite task 531: everything the recovery would refuse later is refused now, with the
+	// system still running - the archive read to its end, its checksums, the image's hardware
+	check, err := verifyUpdate(ctx, path, kind, onCheck)
+	if err == nil {
+		err = r.fitsSystem(check)
+	}
+	if err != nil {
+		_ = remove(path)
+		return nil, err
+	}
+	rememberCheck(path, check)
 	// the WebUI linked the absolute path; the recovery reads the link on the mounted userfs
 	if err := Priv.Symlink(filepath.Join(updateDir, name), r.join(updateLink)); err != nil {
 		_ = remove(path)
 		return nil, err
 	}
-	u := &StagedUpdate{File: name, Size: n, Modified: time.Now(), Kind: kind, WayBack: isWayBack(name)}
+	u := &StagedUpdate{File: name, Size: n, Modified: time.Now(), Kind: kind, WayBack: isWayBack(name), Checked: true, Image: check.Image}
 	u.Version, u.Board, u.Warning = r.describeRelease(name)
 	u.Foreign = u.Warning != ""
 	return u, nil
 }
 
 // ArmSystemUpdate touches /usr/local/.recoveryMode: the bootloader starts the recovery system
-// at the next boot, which installs the staged file. The caller reboots.
-func (r Root) ArmSystemUpdate() error {
+// at the next boot, which installs the staged file. The caller reboots. Before the marker is
+// set, the file is held against everything the recovery will ask of it (openccu-lite task 531) -
+// the check kept from its staging, or a new one when the file is not the one that was checked -
+// and against the room the recovery needs; a refusal leaves the system as it runs.
+func (r Root) ArmSystemUpdate(ctx context.Context) error {
 	u := r.StagedSystemUpdate()
 	if u == nil {
 		return errors.New("no update staged")
 	}
+	if u.Kind == "missing" {
+		// the recovery would find a link to nothing, say "invalid firmware update" and reboot
+		return &UpdateCheckError{Code: UpdateMissing, Detail: map[string]any{"file": u.File}, msg: "the staged update file is gone: " + u.File}
+	}
+	path := filepath.Join(r.join(updateDir), u.File)
+	check, err := r.checkedUpdate(ctx, path)
+	if err != nil {
+		return err
+	}
+	if err := r.fitsSystem(check); err != nil {
+		return err
+	}
 	// B-247: the space may have gone since the file was staged (a nightly backup)
-	if u.Kind != "missing" {
-		if err := checkUpdateSpace(filepath.Join(r.join(updateDir), u.File), u.Kind); err != nil {
-			return err
-		}
+	if err := checkUpdateSpace(path, u.Kind); err != nil {
+		return err
 	}
 	return touch(r.join(recoveryFlag), 0o644)
 }

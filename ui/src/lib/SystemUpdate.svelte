@@ -37,12 +37,14 @@
     // flash OpenCCU back - but the way back is that flash *plus* the backup taken before the
     // migration (D-35, revised 2026-09-08), not the flash on its own.
     // way_back (task 96): not an openccu-lite release by its name; staging one switches HSTS off (max-age=0)
-    interface Staged { file: string; size: number; kind: string; version?: string; board?: string; warning?: string; recovery_armed: boolean; way_back?: boolean }
+    // openccu-lite task 531: `checked` - the file was read in full and holds against what the recovery
+    // will ask of it; `image` - what its image says about itself (the version it really is)
+    interface Staged { file: string; size: number; kind: string; version?: string; board?: string; warning?: string; recovery_armed: boolean; way_back?: boolean; checked?: boolean; image?: {version?: string; lite?: string; product?: string; platform?: string}; direction?: 'upgrade' | 'same' | 'downgrade' | 'other' }
     let staged = $state<Staged | null>(null);
     interface Feed { enabled: boolean; channel?: string; none_in_channel?: boolean; feed_url?: string; checked?: string; error?: string; error_host?: string; error_timeout?: number; installed_newer?: boolean; downloading?: string; download_error?: string; download?: DownloadProgress; available: {version: string; name: string; size: number; newer: boolean; notes_url?: string; published?: string} | null }
     let feed = $state<Feed | null>(null);
     // occulited task 170: the download's progress as GET /system-update's feed carries it
-    interface DownloadProgress { file: string; phase: 'downloading' | 'checking' | 'done' | 'failed' | 'cancelled'; received: number; total: number; rate: number; idle_s: number; error?: string; error_code?: string; error_detail?: Record<string, unknown>; warning?: string }
+    interface DownloadProgress { file: string; phase: 'downloading' | 'checking' | 'done' | 'failed' | 'cancelled'; received: number; total: number; checked?: number; check_total?: number; rate: number; idle_s: number; error?: string; error_code?: string; error_detail?: Record<string, unknown>; warning?: string }
     // task 256 (the maintainer): the installed version is named here, beside the release check - no
     // longer in the top bar or on Settings. The image's version from this route, occulited's build
     // from the open health route; the API keeps both for clients. On openccu-lite its version alone
@@ -74,8 +76,20 @@
         // B-111: another tab's (or this one's) update is in flight; a download ended by Cancel
         if (code === 'busy' && detail?.phase) return t('Another update is in progress: {what}', {what: busyWhat(String(detail.phase), detail.file ? String(detail.file) : '')});
         if (code === 'download-cancelled') return t('The download was cancelled.');
+        // openccu-lite task 531: what the recovery would refuse is refused before the reboot, and said here
+        if (code === 'update-damaged') return t('The update file is damaged or incomplete; nothing was changed. Download or upload it again.');
+        if (code === 'update-checksum' && detail?.missing) return t('The update file is incomplete: {member} is missing in it; nothing was changed. Download or upload it again.', {member: String(detail.member ?? '')});
+        if (code === 'update-checksum') return t('The update file is damaged: {member} does not match its checksum; nothing was changed. Download or upload it again.', {member: String(detail?.member ?? '')});
+        if (code === 'update-platform' && detail) return t('This update is for another hardware ({image}); this system is {system}. Nothing was changed.', {image: String(detail.image), system: String(detail.system)});
+        if (code === 'update-boot-size' && detail) return t('This update does not fit this system: its boot partition has {image} MB, the system\'s has {system} MB. Nothing was changed.', {image: Math.round(Number(detail.image) / 1048576), system: Math.round(Number(detail.system) / 1048576)});
+        if (code === 'update-missing') return t('The staged update file is gone; nothing was changed. Download or upload it again.');
         return message;
     }
+    // the staged block's line about the check: one line whatever it says (its box is the same when
+    // the file was checked and when it was not), the whole text as its tooltip
+    const checkLine = (st: Staged) => (st.checked ? [t('Checked: the file is complete and matches its checksums.'), st.image ? t('It contains {what}.', {what: imageText(st.image)}) : ''].filter(Boolean).join(' ') : t('Not checked yet: the file is read in full before the reboot.'));
+    // what the staged file's image is, in words: "openccu-lite 2.1.0-rc.1 (rpi3)", "OpenCCU 3.89.14 (rpi3)"
+    const imageText = (i: NonNullable<Staged['image']>) => `${i.lite ? `openccu-lite ${i.lite}` : `OpenCCU ${i.version ?? ''}`}${i.platform ? ` (${i.platform})` : ''}`;
     const busyWhat = (phase: string, file: string) => (phase === 'download' ? (file ? t('a download of {file}', {file}) : t('a download')) : phase === 'upload' ? (file ? t('an upload of {file}', {file}) : t('an upload')) : t('the installation'));
     const noAnswer = (host: string, s: number) => t('{host} does not answer: no answer within {s} seconds. Try again later.', {host, s});
     // B-57: a system ahead of the feed (a round not yet published, a local build) runs a newer one
@@ -177,7 +191,7 @@
     // the install phase shows the reboot notice only: no staged block, no feed line, no upload
     const installPhase = $derived(!!installing || busy?.phase === 'install');
     function busyLine(b: Busy): string {
-        if (b.phase === 'upload') return t('Uploading {name}…', {name: b.file ?? ''});
+        if (b.phase === 'upload') return t('Uploading and checking {name}…', {name: b.file ?? ''});
         const av = feed?.available;
         if (av && av.name === b.file) return t('Downloading {name} ({mb} MB)…', {name: av.name, mb: Math.round(av.size / 1048576)});
         return t('Downloading {name}…', {name: b.file ?? ''});
@@ -220,12 +234,18 @@
         if (!staged) return;
         // task 50 (the maintainer, 2026-10-14): what is kept and what it costs, not how it works
         const question = [t('Reboot now and install {file}? Settings, pairings and addons are kept; the system is unreachable for a few minutes.', {file: staged.file})];
+        // task 531: an older or the same version is installed only because it was chosen - the question says which it is
+        const installed = running?.lite ?? running?.version ?? '';
+        if (staged.direction === 'downgrade') question.push(t('This is an older version than the installed {v}.', {v: installed}));
+        else if (staged.direction === 'same') question.push(t('This is the version that is installed already ({v}).', {v: installed}));
         // task 96: the way back while a browser may still remember HSTS for the box's name
         if (staged.way_back && https?.hsts) question.push(t('HSTS is on: if a browser refuses the system\'s name afterwards, open the system by its IP address.'));
         else if (staged.way_back && https && hstsRemembered(https)) question.push(t('If a browser refuses the system\'s name afterwards, open the system by its IP address.'));
         if (!(await ask(question.join('\n\n')))) return;
         updBusy = true;
         localPhase = 'install';
+        // task 531: a file occulited has not read yet is read in full before the reboot
+        if (staged.checked === false) updNotice = t('The update is checked before the reboot; this can take a minute or two.');
         // while the box still answers: where the recovery will be, and the uptime to tell the new boot by
         const [address, before] = await Promise.all([lookupBoxAddress(location.hostname, () => api.get<{network?: NetworkView}>('/api/system/v1/network')), boxUptime()]);
         // task 505: the recovery's view links it by this address too
@@ -317,6 +337,8 @@
     const rateText = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB/s` : `${Math.round(n / 1024)} KB/s`);
     const progress = $derived(busy?.phase === 'download' && feed?.download && (feed.download.phase === 'downloading' || feed.download.phase === 'checking') ? feed.download : null);
     const pct = $derived(progress && progress.total > 0 ? Math.min(100, Math.floor((progress.received * 100) / progress.total)) : null);
+    // task 531: the full check of the downloaded file, which reads the whole archive
+    const checkPct = $derived(progress && progress.phase === 'checking' && (progress.check_total ?? 0) > 0 ? Math.min(100, Math.floor(((progress.checked ?? 0) * 100) / progress.check_total!)) : null);
     async function discardUpdate() {
         updBusy = true;
         localPhase = 'discard';
@@ -380,9 +402,9 @@
                  first moment (empty until the first poll) to the end; one line whatever the state -->
             {#if busy.phase === 'download'}
                 <div class="ol-updprog" data-download-progress={progress?.phase ?? 'starting'}>
-                    <div class="ol-updprog-bar" role="progressbar" aria-label={t('Download')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}><span class:checking={progress?.phase === 'checking'} style:width={`${progress?.phase === 'checking' ? 100 : (pct ?? 0)}%`}></span></div>
+                    <div class="ol-updprog-bar" role="progressbar" aria-label={progress?.phase === 'checking' ? t('Check') : t('Download')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={(progress?.phase === 'checking' ? checkPct : pct) ?? undefined}><span class:checking={progress?.phase === 'checking'} style:width={`${progress?.phase === 'checking' ? (checkPct ?? 100) : (pct ?? 0)}%`}></span></div>
                     <span class="ol-updprog-text" data-download-figures>
-                        {#if progress?.phase === 'checking'}{t('Checking the file…')}
+                        {#if progress?.phase === 'checking'}{t('Checking the file…')}{#if checkPct !== null}{' '}<span data-check-percent>{checkPct} %</span>{/if}
                         {:else if progress}{progress.total > 0 ? `${mbNum(progress.received)} / ${mbText(progress.total)} · ${pct} %` : mbText(progress.received)}{' · '}{#if progress.idle_s >= STALL_S}<span class="ol-warn" data-download-stalled>{t('no data for {n} s', {n: progress.idle_s})}</span>{:else}<span data-download-rate>{rateText(progress.rate)}</span>{/if}
                         {:else}{t('Starting…')}{/if}
                     </span>
@@ -418,6 +440,10 @@
             <strong>{staged.file}</strong> ({Math.round(staged.size / 1048576)} MB, {staged.kind}{staged.version ? `, ${staged.version} ${staged.board ?? ''}` : ''})
             {#if staged.recovery_armed}{' — '}{t('installs at the next boot')}{:else}{' — '}{t('staged, not yet scheduled')}{/if}
             {#if staged.warning}<div class="ol-muted">{staged.warning}</div>{/if}
+            <!-- openccu-lite task 531: the file was read in full before it counts as staged; one line, whatever it says -->
+            {#if staged.kind !== 'missing'}
+                <div class="ol-muted ol-stagedcheck" title={checkLine(staged)} data-staged-checked={staged.checked ? 'yes' : 'no'}>{checkLine(staged)}</div>
+            {/if}
             <!-- task 96 (D-64): the way back while a browser may remember HSTS for the box's name -->
             {#if staged.way_back && https?.hsts}
                 <div class="ol-warn ol-wayback">{t('Not an openccu-lite release, and HSTS is on: a browser may refuse the system\'s name after the install. Switch HSTS off first, or open the system by its IP address afterwards.')} <a href="/system/certificates#https" use:link>{t('Certificate')}</a><Help>{t('The file may be the way back to OpenCCU, which serves a self-signed certificate: a browser that remembers HSTS for the system\'s name refuses it. After switching HSTS off, open the system once by its name in every browser you use, so each forgets it.')}</Help></div>
@@ -456,6 +482,8 @@
 {/if}
 
 <style>
+    /* task 531: one line, cut with an ellipsis on a narrow page */
+    .ol-stagedcheck { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* B-111: the running download or upload and its Cancel on one line */
     .ol-updbusy { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
     .ol-updbusy-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

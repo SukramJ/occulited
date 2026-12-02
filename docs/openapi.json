@@ -9778,6 +9778,9 @@
           "board": {
             "type": "string"
           },
+          "checked": {
+            "type": "boolean"
+          },
           "file": {
             "type": "string"
           },
@@ -9796,6 +9799,16 @@
           },
           "hsts_error": {
             "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemImageInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kind": {
             "type": "string"
@@ -9824,6 +9837,71 @@
           }
         },
         "required": [
+          "checked",
+          "file",
+          "kind",
+          "modified",
+          "recovery_armed",
+          "size",
+          "way_back"
+        ],
+        "type": "object"
+      },
+      "StagedView": {
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "foreign": {
+            "type": "boolean"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemImageInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "modified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recovery_armed": {
+            "type": "boolean"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          },
+          "warning": {
+            "type": "string"
+          },
+          "way_back": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checked",
           "file",
           "kind",
           "modified",
@@ -12386,6 +12464,23 @@
         ],
         "type": "object"
       },
+      "SystemImageInfo": {
+        "properties": {
+          "lite": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SystemImportGroup": {
         "properties": {
           "addons": {
@@ -14547,11 +14642,24 @@
           "board": {
             "type": "string"
           },
+          "checked": {
+            "type": "boolean"
+          },
           "file": {
             "type": "string"
           },
           "foreign": {
             "type": "boolean"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemImageInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kind": {
             "type": "string"
@@ -14580,6 +14688,7 @@
           }
         },
         "required": [
+          "checked",
           "file",
           "kind",
           "modified",
@@ -15879,6 +15988,12 @@
       },
       "SysupdateProgress": {
         "properties": {
+          "check_total": {
+            "type": "integer"
+          },
+          "checked": {
+            "type": "integer"
+          },
           "ended": {
             "format": "date-time",
             "type": [
@@ -15933,6 +16048,8 @@
           }
         },
         "required": [
+          "check_total",
+          "checked",
           "file",
           "idle_s",
           "phase",
@@ -41875,7 +41992,7 @@
                     "staged": {
                       "anyOf": [
                         {
-                          "$ref": "#/components/schemas/SystemStagedUpdate"
+                          "$ref": "#/components/schemas/StagedView"
                         },
                         {
                           "type": "null"

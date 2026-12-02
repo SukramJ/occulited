@@ -737,7 +737,7 @@ func (s *Service) download(ctx context.Context, av *Available) (staged *system.S
 	}
 	prog.setTotal(res.ContentLength)
 	h := sha256.New()
-	staged, err = s.Root.StageSystemUpdate(ctx, path.Base(av.Name), av.Size, io.TeeReader(prog.reader(res.Body), h))
+	staged, err = s.Root.StageSystemUpdateWatched(ctx, path.Base(av.Name), av.Size, io.TeeReader(prog.reader(res.Body), h), prog.checking)
 	if err != nil {
 		return nil, err
 	}

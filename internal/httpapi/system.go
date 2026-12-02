@@ -3247,11 +3247,41 @@ func updateBusyError(w http.ResponseWriter, b *updateBusy) {
 func (a *SystemAPI) systemUpdate(w http.ResponseWriter, _ *http.Request) {
 	// container: "lxc" when the rootfs is a template that is swapped on the host (task 34);
 	// the feed still says whether a newer template exists, nothing here downloads or installs it
-	out := map[string]any{"running": a.Root.ReadVersion(), "staged": a.Root.StagedSystemUpdate(), "feed": nil, "container": a.Root.Container(), "busy": a.upd.view()}
+	running := a.Root.ReadVersion()
+	out := map[string]any{"running": running, "staged": stagedDirection(running, a.Root.StagedSystemUpdate()), "feed": nil, "container": a.Root.Container(), "busy": a.upd.view()}
 	if a.Feed != nil {
 		out["feed"] = a.Feed.State()
 	}
 	writeJSON(w, 200, out)
+}
+
+// stagedView is the staged update with what installing it means (openccu-lite task 531): the
+// install is always the user's own step, and the page's question names a downgrade or a
+// reinstall of the same version instead of asking as for any update.
+type stagedView struct {
+	*system.StagedUpdate
+	// Direction: upgrade, same, downgrade, or other where a version is not a semantic one
+	// (sysupdate.Direction) - by the version the image itself carries when the check read it,
+	// else by the file's name; empty when neither tells.
+	Direction string `json:"direction,omitempty"`
+}
+
+func stagedDirection(running system.Version, u *system.StagedUpdate) *stagedView {
+	if u == nil {
+		return nil
+	}
+	v := &stagedView{StagedUpdate: u}
+	target := u.Version
+	if u.Image != nil {
+		// an OpenCCU image has no LITE line: the way back is no version comparison
+		if target = u.Image.Lite; target == "" && running.Lite == "" {
+			target = u.Image.Version
+		}
+	}
+	if target != "" {
+		v.Direction = sysupdate.Direction(running.Full(), target)
+	}
+	return v
 }
 
 func (a *SystemAPI) systemUpdateCheck(w http.ResponseWriter, r *http.Request) {
@@ -3336,7 +3366,7 @@ func (a *SystemAPI) systemUpdateDownload(w http.ResponseWriter, r *http.Request)
 	default:
 		u, err = a.Feed.DownloadVersion(context.Background(), b.Version)
 	}
-	if noUpdateSpace(w, err) {
+	if noUpdateSpace(w, err) || updateRefused(w, err) {
 		return
 	}
 	if errors.Is(err, sysupdate.ErrNoSuchVersion) {
@@ -3430,6 +3460,18 @@ func noUpdateSpace(w http.ResponseWriter, err error) bool {
 	return true
 }
 
+// updateRefused answers a staged update the recovery would refuse (openccu-lite task 531): 422
+// with the check's code - update-damaged, update-checksum, update-platform, update-boot-size,
+// update-missing - and its detail, which the Updates page words. Nothing was armed, nothing reboots.
+func updateRefused(w http.ResponseWriter, err error) bool {
+	var ce *system.UpdateCheckError
+	if !errors.As(err, &ce) {
+		return false
+	}
+	writeJSON(w, http.StatusUnprocessableEntity, apiError{Error: ce.Code, Message: ce.Error(), Detail: ce.Detail})
+	return true
+}
+
 // uploadPart returns the "file" part of a multipart body (or the body itself) and its name.
 func uploadPart(r *http.Request) (io.Reader, string, error) {
 	if ct := r.Header.Get("Content-Type"); len(ct) >= 9 && ct[:9] == "multipart" {
@@ -3467,7 +3509,7 @@ func (a *SystemAPI) systemUpdateUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	u, err := a.Root.StageSystemUpdate(r.Context(), name, r.ContentLength, src)
-	if noUpdateSpace(w, err) {
+	if noUpdateSpace(w, err) || updateRefused(w, err) {
 		return
 	}
 	if err != nil {
@@ -3508,7 +3550,7 @@ func (a *SystemAPI) clearHSTSForWayBack(ctx context.Context, u *system.StagedUpd
 	return out
 }
 
-func (a *SystemAPI) systemUpdateInstall(w http.ResponseWriter, _ *http.Request) {
+func (a *SystemAPI) systemUpdateInstall(w http.ResponseWriter, r *http.Request) {
 	if a.hostManaged(w, "the system update") {
 		return
 	}
@@ -3523,9 +3565,16 @@ func (a *SystemAPI) systemUpdateInstall(w http.ResponseWriter, _ *http.Request) 
 		updateBusyError(w, taken)
 		return
 	}
-	if err := a.Root.ArmSystemUpdate(); err != nil {
+	// openccu-lite task 531: before the marker is set the staged file is held against what the
+	// recovery will ask of it - from the check of its staging, or read in full now when occulited
+	// has not read this file (it was restarted since). A refusal reboots nothing.
+	if err := a.Root.ArmSystemUpdate(r.Context()); err != nil {
 		release()
-		if noUpdateSpace(w, err) {
+		if noUpdateSpace(w, err) || updateRefused(w, err) {
+			return
+		}
+		if r.Context().Err() != nil {
+			writeJSON(w, http.StatusConflict, apiError{Error: "cancelled", Message: "the request ended while the update was being checked"})
 			return
 		}
 		writeJSON(w, http.StatusConflict, apiError{Error: "nothing-staged", Message: err.Error()})

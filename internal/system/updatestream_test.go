@@ -138,7 +138,7 @@ func TestUpdateSpaceStreamed(t *testing.T) {
 	// the recovery's rule: not below the free space
 	free = keep + updateSpaceMargin
 	var se *UpdateSpaceError
-	if err := r.ArmSystemUpdate(); !errors.As(err, &se) || se.Required != keep+updateSpaceMargin || se.Free != free {
+	if err := r.ArmSystemUpdate(context.Background()); !errors.As(err, &se) || se.Required != keep+updateSpaceMargin || se.Free != free {
 		t.Fatalf("armed without the room for the boot partition: %v", err)
 	}
 	if !strings.Contains(se.Error(), "needed to install it") {
