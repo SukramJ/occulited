@@ -26,6 +26,18 @@ func zipPadded(names ...string) []byte {
 }
 
 // noise is incompressible enough to keep a test archive above the 512-byte minimum
+// zipNoise is a zip whose members hold noise (stored), so it stays above the 512-byte minimum
+func zipNoise(names ...string) []byte {
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	for _, n := range names {
+		f, _ := w.CreateHeader(&zip.FileHeader{Name: n, Method: zip.Store})
+		_, _ = f.Write(noise(1500))
+	}
+	_ = w.Close()
+	return b.Bytes()
+}
+
 func noise(n int) []byte {
 	b := make([]byte, n)
 	x := uint32(2463534242)
@@ -117,19 +129,44 @@ func TestStageSystemUpdate(t *testing.T) {
 
 func TestStageSystemUpdateRejects(t *testing.T) {
 	r := rootWith(t, map[string]string{"usr/local/.keep": ""})
-	for name, body := range map[string][]byte{
-		"zip without EULA":  zipPadded("OpenCCU-x.img", "LICENSE"),
-		"zip without image": zipPadded("EULA.en", "EULA.de"),
-		"tgz without EULA":  tgzWith("rootfs.ext4"),
-		"two partitions":    mbrImage(2, 0),
-		"text":              bytes.Repeat([]byte("hello\n"), 200),
-		"tiny":              []byte("PK"),
+	release := zipNoise("openccu-lite-rpi3-1.0.0.img", "EULA.en", "EULA.de", "LICENSE")
+	tgz := tgzWith("EULA.de", "rootfs.ext4")
+	badGzip := append([]byte{0x1f, 0x8b, 0x08, 0xff}, noise(1000)...) // a header flag gzip refuses
+	ext := make([]byte, 4096)
+	binary.LittleEndian.PutUint16(ext[1024+0x38:], 0xEF53)
+	copy(ext[1024+0x78:], "data")
+	// occulited B-210: every refusal has a code and a reason the Updates page words; a file cut
+	// short is update-damaged as the full check's refusals are, and its message says "zip:" once
+	for _, c := range []struct {
+		name         string
+		body         []byte
+		code, reason string
+	}{
+		{"zip without EULA", zipNoise("OpenCCU-x.img", "LICENSE"), UpdateRejected, "no-eula"},
+		{"zip without image", zipNoise("EULA.en", "EULA.de"), UpdateRejected, "no-image"},
+		{"tgz without EULA", tgzWith("rootfs.ext4"), UpdateRejected, "no-eula"},
+		{"two partitions", mbrImage(2, 0), UpdateRejected, "disk-image"},
+		{"an ext4 that is no rootfs", ext, UpdateRejected, "ext4-label"},
+		{"text", bytes.Repeat([]byte("hello\n"), 200), UpdateRejected, "kind"},
+		{"tiny", []byte("PK"), UpdateRejected, "kind"},
+		{"a zip cut short", release[:len(release)/2], UpdateDamaged, ""},
+		{"a tgz cut short", tgz[:len(tgz)/2], UpdateDamaged, ""},
+		{"a gzip header that is none", badGzip, UpdateDamaged, ""},
 	} {
-		if _, err := r.StageSystemUpdate(context.Background(), "f", 0, bytes.NewReader(body)); err == nil {
-			t.Errorf("%s accepted", name)
+		_, err := r.StageSystemUpdate(context.Background(), "f", 0, bytes.NewReader(c.body))
+		var ce *UpdateCheckError
+		if !errors.As(err, &ce) || ce.Code != c.code {
+			t.Errorf("%s: %v, want %s", c.name, err, c.code)
+			continue
+		}
+		if c.reason != "" && ce.Detail["reason"] != c.reason {
+			t.Errorf("%s: reason %v, want %s", c.name, ce.Detail["reason"], c.reason)
+		}
+		if strings.Contains(err.Error(), "zip: zip:") {
+			t.Errorf("%s: %q", c.name, err)
 		}
 		if r.StagedSystemUpdate() != nil {
-			t.Errorf("%s left a link", name)
+			t.Errorf("%s left a link", c.name)
 		}
 	}
 	u, err := r.StageSystemUpdate(context.Background(), "", 0, bytes.NewReader(tgzWith("EULA.de", "rootfs.ext4")))

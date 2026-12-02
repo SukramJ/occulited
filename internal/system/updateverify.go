@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"hash/crc32"
@@ -64,6 +65,9 @@ const (
 	UpdateBootSize = "update-boot-size"
 	// UpdateMissing: the staged link points to a file that is gone.
 	UpdateMissing = "update-missing"
+	// UpdateRejected: the file is no firmware update the recovery installs (Detail's reason: kind,
+	// no-eula, no-image, disk-image, ext4-label).
+	UpdateRejected = "update-rejected"
 )
 
 // ImageInfo is what an update's image says about itself: its boot partition's VERSION file.
@@ -723,6 +727,10 @@ func (r Root) checkedUpdate(ctx context.Context, path string) (*updateCheck, err
 		return c, nil
 	}
 	kind, err := detectUpdateKind(path)
+	var ce *UpdateCheckError
+	if errors.As(err, &ce) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, &UpdateCheckError{Code: UpdateDamaged, Detail: map[string]any{"member": "the archive"}, msg: "the staged update is not a firmware file: " + err.Error()}
 	}

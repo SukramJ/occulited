@@ -347,7 +347,7 @@ func recoveryNeeds(path, kind string) (int64, error) {
 		}
 		zr, err := zip.OpenReader(path)
 		if err != nil {
-			return 0, fmt.Errorf("zip: %w", err)
+			return 0, unreadable("zip", err)
 		}
 		defer zr.Close()
 		var n int64
@@ -372,7 +372,7 @@ func recoveryNeeds(path, kind string) (int64, error) {
 		if head[0] == 0x1f && head[1] == 0x8b {
 			gz, err := gzip.NewReader(f)
 			if err != nil {
-				return 0, fmt.Errorf("gzip: %w", err)
+				return 0, unreadable("gzip", err)
 			}
 			defer gz.Close()
 			rd = gz
@@ -385,7 +385,7 @@ func recoveryNeeds(path, kind string) (int64, error) {
 				return n, nil
 			}
 			if err != nil {
-				return 0, fmt.Errorf("tar: %w", err)
+				return 0, unreadable("tar", err)
 			}
 			n += h.Size
 		}
@@ -454,8 +454,31 @@ func boardMatches(board, product, platform string) bool {
 	return false
 }
 
+// notFirmware refuses a file that is no firmware update of a kind the recovery installs: 422
+// update-rejected with the reason the Updates page words (occulited B-210).
+func notFirmware(reason, msg string, detail ...any) error {
+	d := map[string]any{"reason": reason}
+	for i := 0; i+1 < len(detail); i += 2 {
+		d[detail[i].(string)] = detail[i+1]
+	}
+	return &UpdateCheckError{Code: UpdateRejected, Detail: d, msg: msg}
+}
+
+// unreadable refuses an archive that cannot be opened or read through its directory - a file cut
+// short, a broken download: update-damaged, as the full check's own (B-210; archive/zip's error
+// already says "zip: ...", so it is not prefixed again).
+func unreadable(kind string, err error) error {
+	m := err.Error()
+	if !strings.HasPrefix(m, kind+": ") {
+		m = kind + ": " + m
+	}
+	return &UpdateCheckError{Code: UpdateDamaged, Detail: map[string]any{"member": "the archive"}, msg: "the update file is damaged or incomplete: " + m}
+}
+
 // detectUpdateKind applies the WebUI's checks: zip with EULA.en+EULA.de, tar(.gz) with EULA.*,
-// MBR image with three partitions (the third ext4), an ext4 rootfs, a vfat bootfs.
+// MBR image with three partitions (the third ext4), an ext4 rootfs, a vfat bootfs. What it refuses
+// is an UpdateCheckError: update-damaged for an archive it cannot read, update-rejected with a
+// reason for anything else.
 func detectUpdateKind(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -466,13 +489,13 @@ func detectUpdateKind(path string) (string, error) {
 	n, _ := io.ReadFull(f, head)
 	head = head[:n]
 	if n < 512 {
-		return "", errors.New("not a firmware file (too small)")
+		return "", notFirmware("kind", "not a firmware file (too small)")
 	}
 	switch {
 	case head[0] == 'P' && head[1] == 'K':
 		zr, err := zip.OpenReader(path)
 		if err != nil {
-			return "", fmt.Errorf("zip: %w", err)
+			return "", unreadable("zip", err)
 		}
 		defer zr.Close()
 		have := map[string]bool{}
@@ -483,10 +506,10 @@ func detectUpdateKind(path string) (string, error) {
 			img = img || strings.HasSuffix(b, ".img")
 		}
 		if !have["EULA.en"] || !have["EULA.de"] {
-			return "", errors.New("zip: not a firmware update (EULA.en and EULA.de missing)")
+			return "", notFirmware("no-eula", "zip: not a firmware update (EULA.en and EULA.de missing)")
 		}
 		if !img {
-			return "", errors.New("zip: no *.img inside")
+			return "", notFirmware("no-image", "zip: no *.img inside")
 		}
 		return "zip", nil
 	case head[0] == 0x1f && head[1] == 0x8b, string(head[257:262]) == "ustar":
@@ -497,7 +520,7 @@ func detectUpdateKind(path string) (string, error) {
 		if head[0] == 0x1f {
 			gz, err := gzip.NewReader(f)
 			if err != nil {
-				return "", fmt.Errorf("gzip: %w", err)
+				return "", unreadable("gzip", err)
 			}
 			defer gz.Close()
 			rd = gz
@@ -506,10 +529,10 @@ func detectUpdateKind(path string) (string, error) {
 		for {
 			h, err := tr.Next()
 			if err == io.EOF {
-				return "", errors.New("tar: not a firmware update (no EULA inside)")
+				return "", notFirmware("no-eula", "tar: not a firmware update (no EULA inside)")
 			}
 			if err != nil {
-				return "", fmt.Errorf("tar: %w", err)
+				return "", unreadable("tar", err)
 			}
 			if strings.HasPrefix(filepath.Base(h.Name), "EULA.") {
 				return "tar", nil
@@ -533,15 +556,15 @@ func detectUpdateKind(path string) (string, error) {
 		if parts == 3 && third == 0x83 {
 			return "image", nil
 		}
-		return "", fmt.Errorf("disk image: expected three partitions with an ext4 third, found %d", parts)
+		return "", notFirmware("disk-image", fmt.Sprintf("disk image: expected three partitions with an ext4 third, found %d", parts), "partitions", parts)
 	case n >= 1024+0x80 && binary.LittleEndian.Uint16(head[1024+0x38:1024+0x3a]) == 0xEF53:
 		label := strings.TrimRight(string(head[1024+0x78:1024+0x88]), "\x00")
 		if label == "rootfs" {
 			return "rootfs", nil
 		}
-		return "", fmt.Errorf("ext4 image labelled %q, not rootfs", label)
+		return "", notFirmware("ext4-label", fmt.Sprintf("ext4 image labelled %q, not rootfs", label), "label", label)
 	}
-	return "", errors.New("not a firmware file (zip, tgz, disk image, rootfs or bootfs expected)")
+	return "", notFirmware("kind", "not a firmware file (zip, tgz, disk image, rootfs or bootfs expected)")
 }
 
 type readerCtx struct {

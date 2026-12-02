@@ -117,3 +117,34 @@ test('the check of a downloaded file shows how far it has read, on the download\
     await expect(page.locator('[data-check-percent]')).toHaveCount(0, {timeout: 8000});
     await expect(prog).toContainText('Checking the file…');
 });
+
+// occulited B-210: an upload cut short was refused as "zip: zip: not a valid zip file", in English
+// only; every refusal of the upload has its words now
+for (const lang of [
+    {code: 'en', damaged: 'The update file is damaged or incomplete; nothing was changed. Download or upload it again.',
+        texts: ['This archive is no firmware update: it has no license files (EULA). Nothing was changed.', 'This archive holds no system image (*.img). Nothing was changed.', 'This disk image is no system image: it has 2 partitions, three are expected (the third ext4). Nothing was changed.', 'This ext4 image is no system partition: its label is "data", "rootfs" is expected. Nothing was changed.', 'This file is no firmware update: a zip, a tgz, a disk image, a rootfs or a bootfs is expected. Nothing was changed.']},
+    {code: 'de', damaged: 'Die Update-Datei ist beschädigt oder unvollständig; es wurde nichts geändert. Laden Sie sie erneut herunter oder hoch.',
+        texts: ['Dieses Archiv ist kein Firmware-Update: Ihm fehlen die Lizenzdateien (EULA). Es wurde nichts geändert.', 'Dieses Archiv enthält kein System-Image (*.img). Es wurde nichts geändert.', 'Dieses Disk-Image ist kein System-Image: Es hat 2 Partitionen, erwartet werden drei (die dritte ext4). Es wurde nichts geändert.', 'Dieses ext4-Image ist keine System-Partition: Sein Label ist „data“, erwartet wird „rootfs“. Es wurde nichts geändert.', 'Diese Datei ist kein Firmware-Update: Erwartet wird ein zip, ein tgz, ein Disk-Image, ein rootfs oder ein bootfs. Es wurde nichts geändert.']},
+]) {
+    test(`an upload that is cut short or no firmware update is refused in words (${lang.code})`, async ({page}) => {
+        await page.addInitScript((code) => localStorage.setItem('ol.language', code), lang.code);
+        let answer: Record<string, unknown> = {};
+        await page.route('**/api/system/v1/system-update/upload', (route) => route.fulfill({status: 422, json: answer}));
+        await page.goto('/system/updates');
+        const answers: [Record<string, unknown>, string][] = [
+            [{error: 'update-damaged', message: 'the update file is damaged or incomplete: zip: not a valid zip file', detail: {member: 'the archive'}}, lang.damaged],
+            [{error: 'update-rejected', message: 'x', detail: {reason: 'no-eula'}}, lang.texts[0]!],
+            [{error: 'update-rejected', message: 'x', detail: {reason: 'no-image'}}, lang.texts[1]!],
+            [{error: 'update-rejected', message: 'x', detail: {reason: 'disk-image', partitions: 2}}, lang.texts[2]!],
+            [{error: 'update-rejected', message: 'x', detail: {reason: 'ext4-label', label: 'data'}}, lang.texts[3]!],
+            [{error: 'update-rejected', message: 'x', detail: {reason: 'kind'}}, lang.texts[4]!],
+        ];
+        for (const [json, text] of answers) {
+            answer = json;
+            await page.locator('[data-update-file]').setInputFiles({name: 'openccu-lite-aarch64-rpi3-2.1.0-rc.1.zip', mimeType: 'application/zip', buffer: Buffer.from('PK')});
+            await page.locator('[data-update-upload]').click();
+            await expect(page.getByText(text)).toBeVisible();
+        }
+        await expect(page.getByText('zip: zip:')).toHaveCount(0);
+    });
+}

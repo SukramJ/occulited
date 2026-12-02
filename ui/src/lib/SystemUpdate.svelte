@@ -87,6 +87,15 @@
         if (code === 'update-platform' && detail) return t('This update is for another hardware ({image}); this system is {system}. Nothing was changed.', {image: String(detail.image), system: String(detail.system)});
         if (code === 'update-boot-size' && detail) return t('This update does not fit this system: its boot partition has {image} MB, the system\'s has {system} MB. Nothing was changed.', {image: Math.round(Number(detail.image) / 1048576), system: Math.round(Number(detail.system) / 1048576)});
         if (code === 'update-missing') return t('The staged update file is gone; nothing was changed. Download or upload it again.');
+        // occulited B-210: a file that is no firmware update of a kind the recovery installs
+        if (code === 'update-rejected' && detail?.reason) {
+            const r = String(detail.reason);
+            if (r === 'no-eula') return t('This archive is no firmware update: it has no license files (EULA). Nothing was changed.');
+            if (r === 'no-image') return t('This archive holds no system image (*.img). Nothing was changed.');
+            if (r === 'disk-image') return t('This disk image is no system image: it has {n} partitions, three are expected (the third ext4). Nothing was changed.', {n: Number(detail.partitions ?? 0)});
+            if (r === 'ext4-label') return t('This ext4 image is no system partition: its label is "{label}", "rootfs" is expected. Nothing was changed.', {label: String(detail.label ?? '')});
+            return t('This file is no firmware update: a zip, a tgz, a disk image, a rootfs or a bootfs is expected. Nothing was changed.');
+        }
         return message;
     }
     // the staged block's line about the check: one line whatever it says (its box is the same when
