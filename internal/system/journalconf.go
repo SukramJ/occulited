@@ -328,12 +328,13 @@ func (c JournalConfig) JournalWanted() string {
 func (r Root) ReadJournalConfig() JournalConfig { return r.readJournalConfig(true) }
 
 // ReadJournalSetting is ReadJournalConfig without the figures of a share target (its usage and
-// free space): for the Status page's warnings and the other readers that run on a timer or want
-// the setting only. Measuring a share walks its mount point, which resets the automount's idle
-// timer - a timer that did so kept the share mounted for good (B-215).
+// free space) or a stick's (its usage and oldest copy; task 197): for the Status page's warnings
+// and the other readers that run on a timer or want the setting only. Measuring a share walks its
+// mount point, which resets the automount's idle timer - a timer that did so kept the share mounted
+// for good (B-215); measuring a stick walks every boot's folder of copies on it.
 func (r Root) ReadJournalSetting() JournalConfig { return r.readJournalConfig(false) }
 
-func (r Root) readJournalConfig(shareFigures bool) JournalConfig {
+func (r Root) readJournalConfig(figures bool) JournalConfig {
 	c := JournalConfig{Target: JournalUserfs}
 	var storage, persist, target string
 	for k, v := range parseSyslogConfig(readFile(r.join(journalConfig))) {
@@ -431,7 +432,7 @@ func (r Root) readJournalConfig(shareFigures bool) JournalConfig {
 		c.TargetPath = netmount.Base + "/" + c.TargetShare + "/" + c.TargetDir
 		mounted, ro := r.journalShareMounted(mountinfo, c.TargetShare)
 		c.TargetOK = !ro
-		if mounted && shareFigures {
+		if mounted && figures {
 			// the figures only while it is mounted anyway, and through the probe
 			var used, free int64
 			var okUsed, okFree bool
@@ -460,11 +461,16 @@ func (r Root) readJournalConfig(shareFigures bool) JournalConfig {
 	case c.TargetLabel != "":
 		if stick != nil {
 			c.TargetPath = stick.Mount + "/" + c.TargetDir
-			if n, ok := dirUsage(r.join(c.TargetPath)); ok {
-				c.TargetUsage = &n
-			}
-			if t, ok := journalOldestCopy(r.join(c.TargetPath)); ok {
-				c.TargetOldest = &t
+			// task 197: the figures walk every boot's folder on the stick - for the Journal panel
+			// only, not for the warnings' tick, which after a dropped page cache read the stick's
+			// directories again each time (9 MiB in 3 minutes on rpi4-2 with 60 boots)
+			if figures {
+				if n, ok := dirUsage(r.join(c.TargetPath)); ok {
+					c.TargetUsage = &n
+				}
+				if t, ok := journalOldestCopy(r.join(c.TargetPath)); ok {
+					c.TargetOldest = &t
+				}
 			}
 			free := stick.Free
 			c.TargetFree = &free

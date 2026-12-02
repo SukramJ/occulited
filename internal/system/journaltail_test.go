@@ -330,3 +330,15 @@ func TestJournalTargetMaxBoots(t *testing.T) {
 		}
 	}
 }
+
+// Task 197: the setting alone (the warnings' tick) does not walk the stick's folders; the Journal
+// panel's view does.
+func TestJournalSettingDoesNotWalkTheStick(t *testing.T) {
+	r := bootFolderRoot(t)
+	if c := r.ReadJournalSetting(); c.TargetUsage != nil || c.TargetOldest != nil || c.TargetPath != "/media/usb2/journal" || c.Effective != JournalRAMSync {
+		t.Errorf("setting: usage %v oldest %v path %q effective %q", c.TargetUsage, c.TargetOldest, c.TargetPath, c.Effective)
+	}
+	if c := r.ReadJournalConfig(); c.TargetUsage == nil {
+		t.Errorf("view without the usage")
+	}
+}
