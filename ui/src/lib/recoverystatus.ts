@@ -6,7 +6,8 @@
 //   503 {"error": "updating", "recovery": true,
 //        "update": {"running": true, "phase": "prepare|install|starting|done|failed",
 //                   "step": 4, "steps": 6, "flashing": "rootfs", "written": n, "total": n,
-//                   "log_bytes": n}}
+//                   "log_bytes": n, "write_failed": {"failures": n, "partition": "rootfs"},
+//                   "waiting": true}}
 //
 // (the fork's lite_unavailable.cgi, which reads upstream fwinstall.sh's lock file and log, a running
 // dd and the target partition's sectors-written counter from outside). The object is absent when the
@@ -44,6 +45,13 @@ export interface UpdateStatus {
     total?: number;
     /** the size of /fwinstall.log, the raw output */
     logBytes?: number;
+    /**
+     * openccu-lite task 534: a write that had started did not finish - the recovery does not boot
+     * the half-written system; it tries once more, then waits on its page
+     */
+    writeFailed?: {failures: number; partition: string};
+    /** it waits on its page after the second such failure (no reboot) */
+    waiting?: boolean;
 }
 
 export interface RecoveryState {
@@ -74,6 +82,11 @@ export function parseUpdate(u: unknown): UpdateStatus | null {
         out.total = x.total;
     }
     if (nat(x.log_bytes)) out.logBytes = x.log_bytes;
+    const wf = x.write_failed as Record<string, unknown> | undefined;
+    if (wf && typeof wf === 'object' && nat(wf.failures) && wf.failures >= 1 && typeof wf.partition === 'string' && /^[a-z]{1,16}$/.test(wf.partition)) {
+        out.writeFailed = {failures: wf.failures, partition: wf.partition};
+    }
+    if (x.waiting === true) out.waiting = true;
     return out;
 }
 
@@ -120,7 +133,7 @@ export type StepKey =
     | 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p5s' | 'p6' | 'p7'
     | 'check'
     | 'bootfs' | 'rootfs' | 'write'
-    | 'done' | 'failed';
+    | 'done' | 'failed' | 'waiting';
 
 export interface InstallView {
     /** 0..1 of the recovery's whole work */
@@ -196,7 +209,7 @@ export function installView(u: UpdateStatus, inStepS = 0): InstallView {
         ...base,
         fraction,
         step,
-        key: u.phase === 'failed' ? 'failed' : key,
+        key: u.waiting ? 'waiting' : u.phase === 'failed' ? 'failed' : key,
         flashPercent: inner === null ? null : Math.floor(inner * 100),
         stepSeconds: stepS,
         failed: u.phase === 'failed',

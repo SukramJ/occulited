@@ -34,6 +34,7 @@
         write: 'Writing the system',
         done: 'Installed – the system restarts',
         failed: 'The installation failed – the system restarts with the version it had',
+        waiting: 'Writing did not finish – the system waits in its recovery system',
     };
 
     let now = $state(Date.now());
@@ -57,9 +58,14 @@
         ['running', 'An update is being installed. Do not switch the system off.'],
         ['done', 'The update is installed.'],
         ['failed', 'The update was not installed.'],
+        // openccu-lite task 534: a write that did not finish - one more attempt, then the recovery waits
+        ['retry', 'Writing did not finish; the update is being installed a second time. Do not switch the system off.'],
+        ['waiting', "The update could not be written. The system stays in its recovery system: its page says what can be done."],
         ['none', 'The pages of the system are not available until it has restarted.'],
     ];
-    const leadKey = $derived(!update ? 'none' : update.phase === 'done' ? 'done' : update.phase === 'failed' ? 'failed' : 'running');
+    const leadKey = $derived(
+        !update ? 'none' : update.waiting ? 'waiting' : update.phase === 'done' ? 'done' : update.phase === 'failed' ? 'failed' : update.writeFailed ? 'retry' : 'running',
+    );
     const silentS = $derived(inRecovery.lastSeen ? Math.floor((now - inRecovery.lastSeen) / 1000) : 0);
     const entry = $derived(inRecovery.active ? readEntry(now) : null);
     const ipUrl = recoveryUrl();
@@ -100,7 +106,7 @@
              box of the longest one, so nothing below it moves when the install ends (B-209) -->
         <p class="ol-rv-lead" data-recovery-lead={leadKey}>
             {#each LEADS as [key, text] (key)}
-                <span class:current={key === leadKey} class:warn={key === 'running'} aria-hidden={key !== leadKey}>{t(text)}</span>
+                <span class:current={key === leadKey} class:warn={key === 'running' || key === 'retry' || key === 'waiting'} aria-hidden={key !== leadKey}>{t(text)}</span>
             {/each}
         </p>
 

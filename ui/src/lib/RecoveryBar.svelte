@@ -24,6 +24,8 @@
             {t('The system is in its recovery system: an update is being installed. Do not switch it off.')}
         {:else if update?.phase === 'done'}
             {t('The system is in its recovery system: the update is installed, the system restarts.')}
+        {:else if update?.waiting}
+            {t('The system is in its recovery system: the update could not be written. Open its page.')}
         {:else if update?.phase === 'failed'}
             {t('The system is in its recovery system: the installation failed, the system restarts.')}
         {:else}

@@ -203,6 +203,38 @@ for (const lang of [
     });
 }
 
+// openccu-lite task 534: a write that did not finish - the recovery tries once more, then it waits
+// on its page instead of booting the half-written system; the view says so, in the lead's box
+for (const lang of [
+    {code: 'en', retry: 'Writing did not finish; the update is being installed a second time. Do not switch the system off.', waiting: 'The update could not be written. The system stays in its recovery system: its page says what can be done.', step: 'Writing did not finish – the system waits in its recovery system', bar: 'the update could not be written. Open its page.'},
+    {code: 'de', retry: 'Das Schreiben wurde nicht beendet; das Update wird ein zweites Mal installiert. Schalten Sie das System nicht aus.', waiting: 'Das Update konnte nicht geschrieben werden. Das System bleibt im Recovery-System: Dessen Seite sagt, was getan werden kann.', step: 'Schreiben nicht beendet – das System wartet im Recovery-System', bar: 'Das Update konnte nicht geschrieben werden. Öffnen Sie dessen Seite.'},
+]) {
+    test(`a write that did not finish: the second attempt, then the recovery waits (${lang.code})`, async ({page}) => {
+        await page.addInitScript((code) => localStorage.setItem('ol.language', code), lang.code);
+        const m = await recoveryMock(page);
+        m.on = true;
+        m.update = {running: true, phase: 'install', step: 3, steps: 5, stream: true, flashing: 'rootfs', written: 100, total: 1024};
+        await page.goto('/system/log');
+        await expect(page).toHaveURL(/\/recovery$/);
+        const view = page.locator('[data-recovery-view]');
+        const lead = view.locator('[data-recovery-lead]');
+        const stepLine = view.locator('[data-install-step]');
+        await expect(lead).toHaveAttribute('data-recovery-lead', 'running');
+        const boxes = async () => Promise.all([lead, stepLine, view.locator('[data-install-details]')].map((l) => l.boundingBox()));
+        const before = await boxes();
+        m.update = {running: true, phase: 'prepare', step: 2, steps: 6, stream: true, write_failed: {failures: 1, partition: 'rootfs'}};
+        await expect(lead).toHaveAttribute('data-recovery-lead', 'retry', {timeout: 8000});
+        await expect(lead.locator('span.current')).toHaveText(lang.retry);
+        expect(await boxes()).toEqual(before);
+        m.update = {running: false, phase: 'failed', waiting: true, write_failed: {failures: 2, partition: 'rootfs'}};
+        await expect(lead).toHaveAttribute('data-recovery-lead', 'waiting', {timeout: 8000});
+        await expect(lead.locator('span.current')).toHaveText(lang.waiting);
+        await expect(stepLine).toHaveText(lang.step);
+        await expect(page.locator('[data-recovery-bar]')).toContainText(lang.bar);
+        expect(await boxes()).toEqual(before);
+    });
+}
+
 // occulited B-187: the update's boot watch reloads the page once the system answers; on an OVA the
 // reload came before the shell had left the recovery view, and the way back was gone with the page
 test('a reload on the recovery view keeps the way back: in the recovery it stays, after it the page returns', async ({page}) => {

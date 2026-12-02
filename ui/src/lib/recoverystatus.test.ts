@@ -28,6 +28,20 @@ describe("the recovery system's 503", () => {
         expect(u({log_bytes: -3})).toEqual({running: true, phase: 'prepare'});
         expect(u({running: 'yes'}).running).toBe(false);
     });
+
+    // openccu-lite task 534: a write that did not finish, the retry, the recovery waiting on its page
+    it('reads a failed write and the waiting, and nothing it cannot trust of them', () => {
+        expect(u({write_failed: {failures: 1, partition: 'rootfs'}})).toEqual({running: true, phase: 'prepare', writeFailed: {failures: 1, partition: 'rootfs'}});
+        expect(parseUpdate({running: false, phase: 'failed', waiting: true, write_failed: {failures: 2, partition: 'bootfs'}})).toEqual({running: false, phase: 'failed', waiting: true, writeFailed: {failures: 2, partition: 'bootfs'}});
+        expect(u({write_failed: {failures: 0, partition: 'rootfs'}})).toEqual({running: true, phase: 'prepare'});
+        expect(u({write_failed: {failures: 1, partition: '<b>'}})).toEqual({running: true, phase: 'prepare'});
+        expect(u({write_failed: 'rootfs'})).toEqual({running: true, phase: 'prepare'});
+        expect(u({waiting: 'yes'})).toEqual({running: true, phase: 'prepare'});
+        const v = installView(parseUpdate({running: false, phase: 'failed', waiting: true})!);
+        expect(v.key).toBe('waiting');
+        expect(v.failed).toBe(true);
+        expect(installView(parseUpdate({running: false, phase: 'failed'})!).key).toBe('failed');
+    });
 });
 
 describe('the install bar', () => {
