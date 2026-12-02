@@ -3,9 +3,12 @@ package system
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -1107,6 +1110,9 @@ func (j JournalLog) kernelClock(ctx context.Context) func(bootID string) (time.T
 // __MONOTONIC_TIMESTAMP. The boot is named by its id, which journalctl finds whatever the entries'
 // dates say (B-114).
 func (j JournalLog) lastEntryStart(ctx context.Context, id string) (time.Time, bool) {
+	if t, ok := j.Root.stickBootStart(id); ok {
+		return t, true
+	}
 	args := append([]string{"-o", "json", "--no-pager", "-q", "-n", "1", "--boot=" + id}, j.sourceArgsFor(id)...)
 	var out []byte
 	var err error
@@ -1132,6 +1138,61 @@ func (j JournalLog) lastEntryStart(ctx context.Context, id string) (time.Time, b
 		return time.Time{}, false
 	}
 	return time.UnixMicro(rt - mono), true
+}
+
+// stickBootStart is lastEntryStart from the headers of a boot's folder of copies on a stick or a
+// share (task 197): an archived journal file's header holds its last entry's realtime and
+// monotonic stamps (tail_entry_realtime at 192, tail_entry_monotonic at 200) and that entry's boot
+// (56), so the newest file of the boot's folder answers with one read of its first page - where a
+// journalctl --boot read every file of the boot, for each earlier boot in the list.
+func (r Root) stickBootStart(id string) (time.Time, bool) {
+	if r == "" || !bootIDRe.MatchString(id) {
+		return time.Time{}, false
+	}
+	dir := r.JournalStickDir()
+	if dir == "" {
+		return time.Time{}, false
+	}
+	files, _ := filepath.Glob(r.join(dir + "/" + id + "/*.journal"))
+	var rt, mono uint64
+	for _, f := range files {
+		h, ok := journalHeader(f)
+		if !ok || h.boot != id || h.tailRealtime <= rt {
+			continue
+		}
+		rt, mono = h.tailRealtime, h.tailMonotonic
+	}
+	if rt == 0 || mono >= rt || rt > uint64(1)<<62 {
+		return time.Time{}, false
+	}
+	return time.UnixMicro(int64(rt - mono)), true
+}
+
+type journalFileHeader struct {
+	boot                        string
+	tailRealtime, tailMonotonic uint64
+}
+
+// journalHeader reads the fields of a journal file's header stickBootStart needs; ok is false for a
+// file that is not a journal file or whose header is too short to hold them.
+func journalHeader(path string) (journalFileHeader, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return journalFileHeader{}, false
+	}
+	defer f.Close()
+	var b [208]byte
+	if _, err := io.ReadFull(f, b[:]); err != nil || string(b[:8]) != "LPKSHHRH" {
+		return journalFileHeader{}, false
+	}
+	if binary.LittleEndian.Uint64(b[88:96]) < 208 {
+		return journalFileHeader{}, false
+	}
+	return journalFileHeader{
+		boot:          hex.EncodeToString(b[56:72]),
+		tailRealtime:  binary.LittleEndian.Uint64(b[192:200]),
+		tailMonotonic: binary.LittleEndian.Uint64(b[200:208]),
+	}, true
 }
 
 // BootStart is when a boot began by its last entry in the journal (lastEntryStart): the start of

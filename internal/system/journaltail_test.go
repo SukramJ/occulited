@@ -2,6 +2,8 @@ package system
 
 import (
 	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
@@ -395,5 +397,35 @@ func TestJournalBootsByFolder(t *testing.T) {
 	boots, _ = j.Boots(context.Background())
 	if len(calls) != 2 || len(boots) != 3 {
 		t.Errorf("changed: %d calls, %+v", len(calls), boots)
+	}
+}
+
+// Task 197: an earlier boot's start from its copies' headers, without journalctl.
+func TestJournalStickBootStart(t *testing.T) {
+	r := bootFolderRoot(t)
+	header := func(boot string, rt, mono uint64) string {
+		b := make([]byte, 272)
+		copy(b, "LPKSHHRH")
+		id, _ := hex.DecodeString(boot)
+		copy(b[56:], id)
+		binary.LittleEndian.PutUint64(b[88:], 272)
+		binary.LittleEndian.PutUint64(b[192:], rt)
+		binary.LittleEndian.PutUint64(b[200:], mono)
+		return string(b)
+	}
+	dir := "media/usb2/journal/" + tailEarlier + "/"
+	putFile(t, r, dir+"system@a-1-1.journal", header(tailEarlier, 1757000000000000, 60000000))
+	putFile(t, r, dir+"system@a-2-2.journal", header(tailEarlier, 1757100000000000, 7200000000)) // the newest
+	putFile(t, r, dir+"system@a-3-3.journal", header("33333333333333333333333333333333", 1757900000000000, 1))
+	putFile(t, r, dir+"system@a-4-4.journal", "not a journal file")
+	ran := false
+	j := JournalLog{Root: r, Run: func(context.Context, string, ...string) ([]byte, error) { ran = true; return nil, errors.New("no") }}
+	got, ok := j.BootStart(context.Background(), tailEarlier)
+	if !ok || !got.Equal(time.UnixMicro(1757100000000000-7200000000)) || ran {
+		t.Errorf("start %v %v, journalctl ran %v", got, ok, ran)
+	}
+	// a boot without a folder of its own: journalctl as before
+	if _, ok := j.BootStart(context.Background(), "44444444444444444444444444444444"); ok || !ran {
+		t.Errorf("no folder: ok %v ran %v", ok, ran)
 	}
 }
