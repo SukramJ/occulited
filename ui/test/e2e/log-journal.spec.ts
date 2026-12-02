@@ -436,17 +436,17 @@ test('in German: the stick target', async ({page}) => {
 });
 
 test('B-352: how far back the copies on a stick reach, and the stick\'s size limit when none is set', async ({page}) => {
-    await answer(page, {...STICK_ON, target_max_use: '', target_max_use_default: '150M', target_oldest: '2026-11-15T20:48:00Z'});
+    await answer(page, {...STICK_ON, target_max_use: '', target_max_use_default: '1024M', target_oldest: '2026-11-15T20:48:00Z'});
     await locations(page);
     const panel = await openJournal(page);
     await expect(panel.locator('[data-figure="oldest-copy"]')).toContainText('15');
     await expect(panel.locator('[data-figure="oldest-copy"]')).not.toHaveText('—');
     await expect(page.locator('#ol-jr-targetuse')).toHaveValue('');
-    await expect(page.locator('#ol-jr-targetuse')).toHaveAttribute('placeholder', '150M');
+    await expect(page.locator('#ol-jr-targetuse')).toHaveAttribute('placeholder', '1024M');
 });
 
 test('task 197: the copies on a stick limited by size or by boots, the field keeping its box', async ({page}) => {
-    await answer(page, {...STICK_ON, target_max_use: '', target_max_use_default: '150M'});
+    await answer(page, {...STICK_ON, target_max_use: '', target_max_use_default: '1024M'});
     await locations(page);
     const bodies: Record<string, unknown>[] = [];
     await page.route(JOURNAL, async (route: Route) => {
@@ -475,7 +475,7 @@ test('task 197: the copies on a stick limited by size or by boots, the field kee
     // the answer keeps the choice; back to size clears it
     await expect(by).toHaveValue('boots');
     await by.selectOption('size');
-    await expect(page.locator('#ol-jr-targetuse')).toHaveAttribute('placeholder', '150M');
+    await expect(page.locator('#ol-jr-targetuse')).toHaveAttribute('placeholder', '1G');
     await panel.getByRole('button', {name: 'Save'}).click();
     await expect.poll(() => bodies.length).toBe(2);
     expect(bodies[1]).toMatchObject({target_max_boots: ''});

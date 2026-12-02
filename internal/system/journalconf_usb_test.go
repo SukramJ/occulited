@@ -237,7 +237,7 @@ func TestJournalStickMaxUseAndOldest(t *testing.T) {
 	}{
 		{1000000 * 1024, 0, "97M"},
 		{900000 * 1024, 100000 * 1024, "97M"},
-		{50000000 * 1024, 0, "150M"}, // task 197: at most 150M (1G before)
+		{50000000 * 1024, 0, "1024M"}, // at most 1G (task 197 had 150M, task 535 restored 1G)
 		{5000 * 1024, 0, "1M"},
 		{-1, -1, "1M"},
 	} {

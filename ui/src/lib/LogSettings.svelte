@@ -468,7 +468,7 @@
                                     {#if onStick}
                                         <!-- task 197: on a stick or a share the copies lie in one folder per boot and are limited by size or by boots -->
                                         <div class="lv-field" data-field="copies-limit">
-                                            <span><label for="ol-jr-limitby">{t('Copies: limit')}</label> <span class="ol-muted">· {limitByBoots ? 'TARGET_MAX_BOOTS' : 'TARGET_MAX_USE'}</span><Help>{t('By size: the most the copies may take; whole boots go, the oldest first, never the running one - only when the running boot alone is over the limit do its oldest files go. Empty = 150M on a USB stick, but at most a tenth of its free space; 64M on a network share. By boots: the copies of the newest so many boots stay, the running one included.')}</Help></span>
+                                            <span><label for="ol-jr-limitby">{t('Copies: limit')}</label> <span class="ol-muted">· {limitByBoots ? 'TARGET_MAX_BOOTS' : 'TARGET_MAX_USE'}</span><Help>{t('By size: the most the copies may take; whole boots go, the oldest first, never the running one - only when the running boot alone is over the limit do its oldest files go. Empty = 1G on a USB stick, but at most a tenth of its free space; 64M on a network share. By boots: the copies of the newest so many boots stay, the running one included.')}</Help></span>
                                             <div class="jr-limit">
                                                 <select id="ol-jr-limitby" class="hmm-input" value={limitByBoots ? 'boots' : 'size'} onchange={(e) => setLimitBy((e.currentTarget as HTMLSelectElement).value)} disabled={journalBusy}>
                                                     <option value="size">{t('by size')}</option>
@@ -477,7 +477,7 @@
                                                 {#if limitByBoots}
                                                     <input id="ol-jr-targetboots" class="hmm-input hmm-mono" aria-label={t('Boots to keep')} inputmode="numeric" bind:value={journal.target_max_boots} placeholder="10" disabled={journalBusy} />
                                                 {:else}
-                                                    <input id="ol-jr-targetuse" class="hmm-input hmm-mono" aria-label={t('Copies: size limit')} bind:value={journal.target_max_use} placeholder={journal.target_max_use_default || (onShare ? '64M' : '150M')} disabled={journalBusy} />
+                                                    <input id="ol-jr-targetuse" class="hmm-input hmm-mono" aria-label={t('Copies: size limit')} bind:value={journal.target_max_use} placeholder={journal.target_max_use_default || (onShare ? '64M' : '1G')} disabled={journalBusy} />
                                                 {/if}
                                             </div>
                                         </div>
