@@ -13,7 +13,7 @@ type Update = Record<string, unknown> | null;
 
 /** A recovery the spec switches on and off; `update` is what its 503 says about the install. */
 async function recoveryMock(page: Page) {
-    const m = {on: false, update: null as Update, healthDown: 0, back: false, log: 'Starting firmware update (DO NOT INTERRUPT!!!):<br/>\n[1/7] Checking uploaded data... OK<br/>\n[5/7] Preparing uploaded data... zip identified, unarchiving......'};
+    const m = {on: false, update: null as Update, healthDown: 0, back: false, log: 'Starting firmware update (DO NOT INTERRUPT!!!):<br/>\n[1/6] Checking uploaded data... OK<br/>\n[4/6] Preparing uploaded data... zip identified, unarchiving......'};
     const recovery = (r: Route) => r.fulfill({status: 503, headers: {'Retry-After': '30', 'Cache-Control': 'no-store'}, json: {error: 'updating', message: 'the system is in its recovery system', recovery: true, ...(m.update ? {update: m.update} : {})}});
     await page.route(
         (url) => url.pathname.startsWith('/api/'),
@@ -35,12 +35,12 @@ async function recoveryMock(page: Page) {
     return m;
 }
 
-const PREPARE = {running: true, phase: 'prepare', step: 5, steps: 7, log_bytes: 180};
+const PREPARE = {running: true, phase: 'prepare', step: 4, steps: 6, log_bytes: 180};
 const ROOTFS = {running: true, phase: 'install', step: 5, steps: 5, flashing: 'rootfs', written: 3 * 1024 ** 3 / 4, total: 1024 ** 3, log_bytes: 900};
 
 for (const lang of [
-    {name: 'English', code: 'en', bar: 'an update is being installed. Do not switch it off.', step5: 'Step 5 of 12: Unpacking the update', rootfs: 'Step 12 of 12: Writing the system partition – 75 %', lock: 'Not available while the system is in its recovery system', details: 'Details: the output of the installation'},
-    {name: 'German', code: 'de', bar: 'ein Update wird installiert. Nicht ausschalten.', step5: 'Schritt 5 von 12: Update entpacken', rootfs: 'Schritt 12 von 12: System-Partition schreiben – 75 %', lock: 'Nicht verfügbar, solange das System im Recovery-System ist', details: 'Details: die Ausgabe der Installation'},
+    {name: 'English', code: 'en', bar: 'an update is being installed. Do not switch it off.', step5: 'Step 4 of 11: Unpacking the update', rootfs: 'Step 11 of 11: Writing the system partition – 75 %', lock: 'Not available while the system is in its recovery system', details: 'Details: the output of the installation'},
+    {name: 'German', code: 'de', bar: 'ein Update wird installiert. Nicht ausschalten.', step5: 'Schritt 4 von 11: Update entpacken', rootfs: 'Schritt 11 von 11: System-Partition schreiben – 75 %', lock: 'Nicht verfügbar, solange das System im Recovery-System ist', details: 'Details: die Ausgabe der Installation'},
 ]) {
     test(`an API answer of the recovery locks the shell and shows the install (${lang.name})`, async ({page}) => {
         await page.addInitScript(([code]) => {
@@ -87,8 +87,9 @@ for (const lang of [
         const progress = view.getByRole('progressbar').first();
         await expect(progress).toHaveAttribute('aria-valuenow', /^\d+$/);
         const before = Number(await progress.getAttribute('aria-valuenow'));
-        expect(before).toBeGreaterThanOrEqual(9);
-        expect(before).toBeLessThan(45);
+        // 7 of the 334 weighted seconds lie before the unpacking (no storage benchmark any more)
+        expect(before).toBeGreaterThanOrEqual(2);
+        expect(before).toBeLessThan(38);
 
         // the flash: a real percentage, the bar further on
         m.update = ROOTFS;
@@ -106,7 +107,7 @@ for (const lang of [
 
         // Details: the raw output, as lines
         await view.getByText(lang.details).click();
-        await expect(view.locator('[data-install-log]')).toContainText('[5/7] Preparing uploaded data');
+        await expect(view.locator('[data-install-log]')).toContainText('[4/6] Preparing uploaded data');
         await expect(view.locator('[data-install-log]')).not.toContainText('<br');
 
         // the recovery's own page: on this origin, and by IP address
@@ -126,11 +127,11 @@ for (const lang of [
 test('a direct URL while the recovery answers opens the recovery view, and the page after it', async ({page}) => {
     const m = await recoveryMock(page);
     m.on = true;
-    m.update = {running: true, phase: 'prepare', step: 2, steps: 7};
+    m.update = {running: true, phase: 'prepare', step: 2, steps: 6};
     await page.goto('/system/log');
     await expect(page).toHaveURL(/\/recovery$/);
     await expect(page.locator('[data-recovery-bar]')).toBeVisible();
-    await expect(page.locator('[data-install-step]')).toHaveText('Step 2 of 12: Calculating the checksum');
+    await expect(page.locator('[data-install-step]')).toHaveText('Step 2 of 11: Calculating the checksum');
     m.on = false;
     m.back = true;
     await expect(page).toHaveURL(/\/system\/log$/, {timeout: 8000});
@@ -142,7 +143,7 @@ test('a direct URL while the recovery answers opens the recovery view, and the p
 test('a reload on the recovery view keeps the way back: in the recovery it stays, after it the page returns', async ({page}) => {
     const m = await recoveryMock(page);
     m.on = true;
-    m.update = {running: true, phase: 'prepare', step: 2, steps: 7};
+    m.update = {running: true, phase: 'prepare', step: 2, steps: 6};
     await page.goto('/system/log');
     await expect(page).toHaveURL(/\/recovery$/);
     // reloaded while the recovery still answers: the view stays, the page it interrupted does not flash
@@ -204,7 +205,7 @@ test('an older recovery (no log here): Details says so instead of showing the sy
     const m = await recoveryMock(page);
     await page.route('**/fwinstall.log', (r) => r.fulfill({status: 200, contentType: 'text/html', body: '<html>menu</html>'}));
     m.on = true;
-    m.update = {running: true, phase: 'prepare', step: 6, steps: 7};
+    m.update = {running: true, phase: 'prepare', step: 5, steps: 6};
     await page.goto('/system/updates');
     await expect(page).toHaveURL(/\/recovery$/);
     await page.getByText('Details: the output of the installation').click();

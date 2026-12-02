@@ -5,18 +5,19 @@
 //
 //   503 {"error": "updating", "recovery": true,
 //        "update": {"running": true, "phase": "prepare|install|starting|done|failed",
-//                   "step": 5, "steps": 7, "flashing": "rootfs", "written": n, "total": n,
+//                   "step": 4, "steps": 6, "flashing": "rootfs", "written": n, "total": n,
 //                   "log_bytes": n}}
 //
 // (the fork's lite_unavailable.cgi, which reads upstream fwinstall.sh's lock file and log, a running
 // dd and the target partition's sectors-written counter from outside). The object is absent when the
 // recovery runs for anything else, and every field may be: an older recovery sends only the error.
 //
-// fwinstall.sh's steps are [1/7]..[7/7] (prepare) and [1/5]..[5/5] (install); the last writes the
-// boot and the system partition. They are few and very unevenly long, so the bar weighs them by
-// what one install took on a Raspberry Pi 4 with a 21 MB/s card (the study of task 505, 361 s of
-// recovery work): the storage test, the unpacking, the verification and the two partitions are 98 %
-// of it. Inside the flash steps the fraction is real (bytes on the card); inside the others it creeps
+// fwinstall.sh's steps are [1/6]..[6/6] (prepare) and [1/5]..[5/5] (install); the last writes the
+// boot and the system partition. A recovery from before openccu-lite task 529 counts seven prepare
+// steps: its fourth was a storage benchmark on every update. They are few and very unevenly long,
+// so the bar weighs them by what one install took on a Raspberry Pi 4 with a 21 MB/s card (the
+// study of task 505, 361 s of recovery work, 333 s without the benchmark): the unpacking, the
+// verification and the two partitions are 98 % of it. Inside the flash steps the fraction is real (bytes on the card); inside the others it creeps
 // with the time the step has run against its weight, never past 90 % of the step, so the bar moves
 // without claiming what it does not know.
 
@@ -77,12 +78,20 @@ export function recoveryOf(status: number | null, body: unknown): RecoveryState 
 
 // ---- the weights ------------------------------------------------------------------------------
 
-/** Seconds per step on the measured Pi 4 (task 505's study, 2026-11-25). */
-const PREPARE_S = [3, 3, 1, 28, 119, 53, 0.5];
+type PrepareKey = 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p6' | 'p7';
+type PrepareStep = readonly [PrepareKey, number];
+/**
+ * fwprepare's steps and their seconds on the measured Pi 4 (task 505's study, 2026-11-25). The
+ * keys name what a step does, not its number: p4 is the storage benchmark, which only a recovery
+ * from before task 529 runs - it says "of 7", today's says "of 6".
+ */
+const PREPARE: PrepareStep[] = [['p1', 3], ['p2', 3], ['p3', 1], ['p5', 119], ['p6', 53], ['p7', 0.5]];
+const PREPARE_LEGACY: PrepareStep[] = [...PREPARE.slice(0, 3), ['p4', 28], ...PREPARE.slice(3)];
 const INSTALL_S = [0.25, 0.25, 0.25, 0.25, 0.5];
 const BOOTFS_S = 20;
 const ROOTFS_S = 133;
-const TOTAL_S = [...PREPARE_S, ...INSTALL_S].reduce((a, b) => a + b, 0) + BOOTFS_S + ROOTFS_S;
+const sum = (a: readonly number[]) => a.reduce((x, y) => x + y, 0);
+const seconds = (p: readonly PrepareStep[]) => p.map(([, s]) => s);
 /** A step without a real fraction never shows more than this much of itself done. */
 export const CREEP_CAP = 0.9;
 
@@ -96,7 +105,7 @@ export type StepKey =
 export interface InstallView {
     /** 0..1 of the recovery's whole work */
     fraction: number;
-    /** the overall step, 1..12, and the count; null before the first step */
+    /** the overall step, 1..11, and the count (12 with an older recovery's benchmark); null before the first step */
     step: number | null;
     steps: number;
     /** which words describe the current step (installText) */
@@ -120,7 +129,11 @@ export function stepId(u: UpdateStatus | null): string {
  * current step (for the creep inside a step without real numbers).
  */
 export function installView(u: UpdateStatus, inStepS = 0): InstallView {
-    const steps = PREPARE_S.length + INSTALL_S.length;
+    // the prepare phase says which recovery runs; the install phase does not, and counts as today's
+    const prepare = u.steps === PREPARE_LEGACY.length && u.phase !== 'install' ? PREPARE_LEGACY : PREPARE;
+    const prepareS = seconds(prepare);
+    const totalS = sum(prepareS) + sum(INSTALL_S) + BOOTFS_S + ROOTFS_S;
+    const steps = prepare.length + INSTALL_S.length;
     const base = {steps, flashPercent: null as number | null, done: false, failed: false};
     if (u.phase === 'done') return {...base, fraction: 1, step: steps, key: 'done', stepSeconds: 0, done: true};
     let doneS = 0;
@@ -129,15 +142,15 @@ export function installView(u: UpdateStatus, inStepS = 0): InstallView {
     let key: StepKey = 'starting';
     let inner: number | null = null;
     const s = u.step;
-    if (u.steps === 7 && s) {
-        doneS = PREPARE_S.slice(0, s - 1).reduce((a, b) => a + b, 0);
-        stepS = PREPARE_S[s - 1]!;
+    if (u.steps === prepare.length && s) {
+        doneS = sum(prepareS.slice(0, s - 1));
+        stepS = prepareS[s - 1]!;
         step = s;
-        key = `p${s}` as StepKey;
-    } else if (u.steps === 5 && s) {
-        doneS = PREPARE_S.reduce((a, b) => a + b, 0) + INSTALL_S.slice(0, s - 1).reduce((a, b) => a + b, 0);
+        key = prepare[s - 1]![0];
+    } else if (u.steps === INSTALL_S.length && s) {
+        doneS = sum(prepareS) + sum(INSTALL_S.slice(0, s - 1));
         stepS = INSTALL_S[s - 1]!;
-        step = PREPARE_S.length + s;
+        step = prepare.length + s;
         key = s < 5 ? 'check' : 'write';
         if (s === 5) {
             stepS = INSTALL_S[4]! + BOOTFS_S + ROOTFS_S;
@@ -152,7 +165,7 @@ export function installView(u: UpdateStatus, inStepS = 0): InstallView {
     }
     const creep = stepS > 0 ? Math.min(CREEP_CAP, Math.max(0, inStepS) / stepS) : 0;
     const within = inner ?? creep;
-    const fraction = Math.min(1, Math.max(0, (doneS + stepS * within) / TOTAL_S));
+    const fraction = Math.min(1, Math.max(0, (doneS + stepS * within) / totalS));
     return {
         ...base,
         fraction,

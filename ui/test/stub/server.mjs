@@ -4130,10 +4130,10 @@ function recoveryRoute(req, u, res) {
     if (!/(^|;\s*)stub-recovery=1/.test(req.headers.cookie ?? '')) return false;
     if (u.pathname.startsWith('/api/')) {
         res.writeHead(503, {'Content-Type': 'application/json', 'Retry-After': '30', 'Cache-Control': 'no-store'});
-        res.end(JSON.stringify({error: 'updating', message: 'the system is in its recovery system', recovery: true, update: {running: true, phase: 'prepare', step: 5, steps: 7, log_bytes: 40}}));
+        res.end(JSON.stringify({error: 'updating', message: 'the system is in its recovery system', recovery: true, update: {running: true, phase: 'prepare', step: 4, steps: 6, log_bytes: 40}}));
     } else if (u.pathname === '/fwinstall.log') {
         res.writeHead(200, {'Content-Type': 'text/plain'});
-        res.end('Starting firmware update:<br/>\n[5/7] Preparing uploaded data...');
+        res.end('Starting firmware update:<br/>\n[4/6] Preparing uploaded data...');
     } else if (u.pathname === '/' || u.pathname === '/index.cgi') {
         res.writeHead(200, {'Content-Type': 'text/html; charset=iso-8859-1', 'Cache-Control': 'private, no-cache, must-revalidate, no-transform, max-age=0'});
         res.end(RECOVERY_PAGE);
