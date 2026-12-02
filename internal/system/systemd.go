@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -920,7 +921,17 @@ func (j JournalLog) args(q LogQuery) []string {
 		if boot == "" && q.Kernel {
 			boot = "0"
 		}
-		args = append(args, j.sourceArgsFor(boot)...)
+		if j.Root.IsThisBoot(boot) && boot != "" && j.sinceLastCopy(q.Since) {
+			// what came after the last copy is all in RAM: hmipserver's stall check asks about the
+			// last minute every few seconds
+			if ram := j.Root.ramJournalFiles(); len(ram) > 0 && j.Root.JournalStickDir() != "" {
+				args = append(args, fileArgs(j.Root, ram)...)
+			} else {
+				args = append(args, j.sourceArgsFor(boot)...)
+			}
+		} else {
+			args = append(args, j.sourceArgsFor(boot)...)
+		}
 	}
 	// -n 0 matters when following: without it journalctl -f replays its default ten lines - and
 	// Follow's default of 50 replayed the tail the page had just loaded (28.3, the Log filter
@@ -939,6 +950,57 @@ func (j JournalLog) args(q LogQuery) []string {
 	} else if q.After != "" {
 		args = append(args, "--after-cursor="+q.After)
 	}
+	args = append(args, j.filterArgs(q)...)
+	if q.Boot != "" {
+		args = append(args, "--boot="+q.Boot)
+	}
+	if q.Follow {
+		args = append(args, "-f")
+	}
+	return append(args, j.matchArgs(q)...)
+}
+
+// sinceLastCopy: a --since (journalctl's relative "-60s", "-5min", "-2h" or "@<epoch>") lies after
+// the last copy of the journal from RAM to a stick or a share in this boot (/run/occu-journal's
+// sync.state; none yet: the whole boot is in RAM). A copy removes from RAM only what it copied, and
+// writes sync.state at its end, so an entry after that time is in RAM. A copy that runs right now
+// (seconds, every few hours) can have moved a file that holds such entries before it writes its time.
+func (j JournalLog) sinceLastCopy(since string) bool {
+	since = strings.TrimSpace(since)
+	if since == "" || j.Root == "" {
+		return false
+	}
+	var at time.Time
+	if sec, ok := strings.CutPrefix(since, "@"); ok {
+		n, err := strconv.ParseInt(sec, 10, 64)
+		if err != nil {
+			return false
+		}
+		at = time.Unix(n, 0)
+	} else {
+		m := sinceRelRe.FindStringSubmatch(since)
+		if m == nil {
+			return false
+		}
+		n, _ := strconv.ParseInt(m[1], 10, 64)
+		unit := map[string]time.Duration{"s": time.Second, "min": time.Minute, "h": time.Hour}[m[2]]
+		at = j.now().Add(-time.Duration(n) * unit)
+	}
+	st := parseSyslogConfig(readFile(j.Root.join(journalStateDir + "/sync.state")))
+	last, err := strconv.ParseInt(st["LAST_SYNC"], 10, 64)
+	if err != nil || last <= 0 {
+		return true
+	}
+	return at.After(time.Unix(last, 0))
+}
+
+var sinceRelRe = regexp.MustCompile(`^-([0-9]{1,9})(s|min|h)$`)
+
+// filterArgs are the query's options that narrow the entries (unit, tag, priority, span, text,
+// kernel) - not where they are read from, how many or from which cursor; matchArgs has its field
+// matches.
+func (j JournalLog) filterArgs(q LogQuery) []string {
+	var args []string
 	// journalctl ANDs matches on different fields, so a unit and a tag narrow each other (task
 	// 31: the Log page used to drop the tag once a unit was chosen)
 	if q.Unit != "" {
@@ -968,12 +1030,13 @@ func (j JournalLog) args(q LogQuery) []string {
 	if q.Kernel {
 		args = append(args, "-k")
 	}
-	if q.Boot != "" {
-		args = append(args, "--boot="+q.Boot)
-	}
-	if q.Follow {
-		args = append(args, "-f")
-	}
+	return args
+}
+
+// matchArgs are the query's field matches (journalctl ANDs them with the options), which follow
+// every option on its command line.
+func (j JournalLog) matchArgs(q LogQuery) []string {
+	var args []string
 	// task 102: one run's lines, a field match - ANDed with the transports below, which are one
 	// field of their own
 	if q.Run != "" {

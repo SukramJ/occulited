@@ -429,3 +429,65 @@ func TestJournalStickBootStart(t *testing.T) {
 		t.Errorf("no folder: ok %v ran %v", ok, ran)
 	}
 }
+
+// Task 197: a read of this boot since a time after the last copy is all in RAM.
+func TestJournalSinceLastCopy(t *testing.T) {
+	r := bootFolderRoot(t)
+	now := time.Unix(1789240000, 0)
+	j := JournalLog{Root: r, Now: func() time.Time { return now }}
+	// no copy in this boot yet: everything of it is in RAM
+	if a := j.args(LogQuery{Boot: "0", Since: "-60s"}); slices.Contains(a, argThisBoot) || !slices.Contains(a, argRAMActive) {
+		t.Errorf("before a copy: %v", a)
+	}
+	putFile(t, r, "run/occu-journal/sync.state", "LAST_SYNC="+strconv.FormatInt(now.Add(-30*time.Second).Unix(), 10)+"\n")
+	for _, tc := range []struct {
+		since string
+		ram   bool
+	}{
+		{"-20s", true}, {"-60s", false}, {"-1min", false}, {"-2h", false},
+		{"@" + strconv.FormatInt(now.Add(-10*time.Second).Unix(), 10), true},
+		{"@" + strconv.FormatInt(now.Add(-time.Hour).Unix(), 10), false},
+		{"2026-09-08 19:00", false}, {"", false}, {"@x", false},
+	} {
+		a := j.args(LogQuery{Boot: "0", Since: tc.since})
+		if got := !slices.Contains(a, argThisBoot); got != tc.ram || !slices.Contains(a, argRAMActive) {
+			t.Errorf("since %q: RAM only %v, want %v: %v", tc.since, got, tc.ram, a)
+		}
+	}
+	// every boot, or an earlier one: as before
+	if a := j.args(LogQuery{Since: "-20s"}); !slices.Contains(a, argEarlier) {
+		t.Errorf("every boot: %v", a)
+	}
+}
+
+// Task 197: ReadNew gives what is new after the first read, and the whole boot without copies.
+func TestJournalReadNew(t *testing.T) {
+	r := bootFolderRoot(t)
+	var calls [][]string
+	answer := `{"MESSAGE":"one","__REALTIME_TIMESTAMP":"1789236000000000"}` + "\n-- cursor: c1\n"
+	j := JournalLog{Root: r, Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		calls = append(calls, args)
+		return []byte(answer), nil
+	}}
+	var tail JournalTail
+	q := LogQuery{Unit: "hmipserver", Contains: "x", Limit: 5}
+	lines, fresh, err := j.ReadNew(&tail, q)
+	if err != nil || !fresh || len(lines) != 1 || lines[0].Message != "one" {
+		t.Fatalf("first: %v %v %+v", err, fresh, lines)
+	}
+	a := strings.Join(calls[0], " ")
+	if !strings.HasPrefix(a, "-b -o json") || !strings.Contains(a, "-u hmipserver.service") || !strings.Contains(a, "-g x") || strings.Contains(a, "-n 5") {
+		t.Errorf("first args: %s", a)
+	}
+	answer = `{"MESSAGE":"two","__REALTIME_TIMESTAMP":"1789236001000000"}` + "\n-- cursor: c2\n"
+	lines, fresh, _ = j.ReadNew(&tail, q)
+	if fresh || len(lines) != 1 || lines[0].Message != "two" || !slices.Contains(calls[1], "--after-cursor=c1") {
+		t.Errorf("second: %v %+v %v", fresh, lines, calls[1])
+	}
+	// without copies: the whole boot, its newest q.Limit
+	putFile(t, r, "proc/mounts", "/dev/sda1 /media/usb1 vfat rw 0 0\n")
+	_, fresh, _ = j.ReadNew(&tail, q)
+	if a := strings.Join(calls[2], " "); !fresh || !strings.Contains(a, "-n 5") || strings.Contains(a, "--file=") {
+		t.Errorf("no copies: %v %s", fresh, a)
+	}
+}

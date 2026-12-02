@@ -421,6 +421,8 @@ type SystemAPI struct {
 	LED *led.Controller
 	// bootList keeps journalctl --list-boots for a moment: the Log page asks on every visit
 	bootList bootsCache
+	// task 197: the inclusion lines the pairing warning has read in this boot
+	pairingLog pairingLog
 	// BootChart is the boot timeline of the Services page (task 93); nil = GET /boot answers 501.
 	BootChart *bootchart.Reader
 	// BootSnapshots keeps finished boots' timelines (task 93); nil = this boot only.

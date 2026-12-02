@@ -744,7 +744,8 @@ func TestHmIPKeyDeclinedWarning(t *testing.T) {
 		t.Fatalf("quiet: %+v %v", w, ok)
 	}
 	args := strings.Join(gotArgs, " ")
-	for _, want := range []string{"-u hmipserver.service", "--boot=0", "-g " + radio.InclusionLinesPattern} {
+	// (this boot: -b, read again and again through JournalTail since task 197)
+	for _, want := range []string{"-u hmipserver.service", "-b ", "-g " + radio.InclusionLinesPattern} {
 		if !strings.Contains(args, want) {
 			t.Errorf("journalctl args %q miss %q", args, want)
 		}

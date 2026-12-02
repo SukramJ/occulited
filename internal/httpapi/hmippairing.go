@@ -3,7 +3,9 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/hobbyquaker/occulited/internal/radio"
@@ -34,6 +36,11 @@ func (a *SystemAPI) readInclusionLines(since time.Time) ([]radio.InclusionLogLin
 	if err != nil {
 		return nil, err
 	}
+	return inclusionLines(lines, since), nil
+}
+
+// inclusionLines are journal lines as the pairing reads them, the ones before since left out.
+func inclusionLines(lines []system.LogLine, since time.Time) []radio.InclusionLogLine {
 	out := make([]radio.InclusionLogLine, 0, len(lines))
 	for _, l := range lines {
 		at := l.Timestamp
@@ -47,7 +54,35 @@ func (a *SystemAPI) readInclusionLines(since time.Time) ([]radio.InclusionLogLin
 		}
 		out = append(out, radio.InclusionLogLine{Message: l.Message, At: at})
 	}
-	return out, nil
+	return out
+}
+
+// pairingLog keeps this boot's inclusion lines the warning has read so far (task 197): the
+// warnings evaluate it every tick, and with the journal's copies on a stick a read of the whole
+// boot read the running boot's copies there each time; ReadNew reads only what is new.
+type pairingLog struct {
+	mu    sync.Mutex
+	tail  system.JournalTail
+	lines []system.LogLine
+}
+
+// bootInclusionLines are this boot's inclusion lines for the warning: the newest pairingLines of them.
+func (a *SystemAPI) bootInclusionLines() ([]radio.InclusionLogLine, error) {
+	p := &a.pairingLog
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	lines, fresh, err := a.Journal.ReadNew(&p.tail, system.LogQuery{Unit: hmipserverUnit, Contains: radio.InclusionLinesPattern, Limit: pairingLines})
+	if err != nil {
+		return nil, err
+	}
+	if fresh {
+		p.lines = nil
+	}
+	p.lines = append(p.lines, lines...)
+	if n := len(p.lines); n > pairingLines {
+		p.lines = slices.Clone(p.lines[n-pairingLines:])
+	}
+	return inclusionLines(p.lines, time.Time{}), nil
 }
 
 // keyServerMode is HmIP-RF's key-server mode as hmip_user.conf says it (the shipped template's
@@ -150,7 +185,7 @@ func (a *SystemAPI) hmipPairingWarnings(ctx context.Context) ([]warnings.Warning
 	if a.Journal == nil {
 		return nil, true
 	}
-	lines, err := a.readInclusionLines(time.Time{})
+	lines, err := a.bootInclusionLines()
 	if err != nil {
 		return nil, false
 	}

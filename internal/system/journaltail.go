@@ -1,8 +1,10 @@
 package system
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"slices"
@@ -153,4 +155,34 @@ func (r Root) JournalCopiesStamp() string {
 		return dir
 	}
 	return dir + "|" + st.ModTime().UTC().Format(time.RFC3339Nano) + "|" + strconv.FormatInt(st.Size(), 10)
+}
+
+// ReadNew is Read for a question about the running boot that is asked again and again (task 197):
+// with the copies on a stick or a share it reads only what came since the previous read (t), to be
+// added to what the reads before gave; fresh says the lines are the whole boot so far - its newest
+// q.Limit - and replace them. q.Boot, the page and following are not looked at.
+func (j JournalLog) ReadNew(t *JournalTail, q LogQuery) (lines []LogLine, fresh bool, err error) {
+	if q.Limit <= 0 {
+		q.Limit = 500
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	args := append(append([]string{"-o", "json", "--no-pager", "-q"}, j.filterArgs(q)...), j.matchArgs(q)...)
+	out, fresh, err := t.Read(ctx, j.Root, j.Run, args, []string{"-n", strconv.Itoa(q.Limit)})
+	if err != nil && !noMatchExit(q, out, err) {
+		return nil, false, fmt.Errorf("journalctl: %w", err)
+	}
+	lines = []LogLine{}
+	place := j.kernelClock(ctx)
+	sc := bufio.NewScanner(strings.NewReader(string(out)))
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		if l, ok := parseJournalLine(sc.Bytes(), place); ok {
+			lines = append(lines, l)
+		}
+	}
+	if q.Contains != "" && newestFirst(lines) {
+		slices.Reverse(lines) // as Read: systemd 258 answers -g with -n newest first
+	}
+	return lines, fresh, nil
 }
