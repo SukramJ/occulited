@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -340,5 +341,59 @@ func TestJournalSettingDoesNotWalkTheStick(t *testing.T) {
 	}
 	if c := r.ReadJournalConfig(); c.TargetUsage == nil {
 		t.Errorf("view without the usage")
+	}
+}
+
+// Task 197: the boot list reads an earlier boot's folder once while it stays the same; the rest
+// (RAM, the running boot, unsorted copies) every time; the rows are merged and numbered.
+func TestJournalBootsByFolder(t *testing.T) {
+	r := bootFolderRoot(t)
+	putFile(t, r, "media/usb2/journal/"+tailEarlier+"/system@a-1-2.journal", "c")
+	const second = "22222222222222222222222222222222"
+	putFile(t, r, "media/usb2/journal/"+second+"/system@a-5-5.journal", "c")
+	row := func(id string, first, last int64) string {
+		return `{"index":0,"boot_id":"` + id + `","first_entry":` + strconv.FormatInt(first, 10) + `,"last_entry":` + strconv.FormatInt(last, 10) + `}`
+	}
+	var calls [][]string
+	j := JournalLog{Root: r, Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		calls = append(calls, args)
+		switch {
+		case slices.Contains(args, argEarlier):
+			return []byte("[" + row(tailEarlier, 1757000000000000, 1757100000000000) + "]"), nil
+		case slices.ContainsFunc(args, func(s string) bool { return strings.Contains(s, second) }):
+			return []byte("[" + row(second, 1757200000000000, 1757300000000000) + "]"), nil
+		}
+		// the rest: the running boot, and the unsorted file of the earlier boot as well
+		return []byte("[" + row(tailEarlier, 1756900000000000, 1757050000000000) + "," + row(tailBoot, 1757400000000000, 1757500000000000) + "]"), nil
+	}}
+	boots, err := j.Boots(context.Background())
+	if err != nil || len(calls) != 3 || len(boots) != 3 {
+		t.Fatalf("first: %v %d calls %+v", err, len(calls), boots)
+	}
+	if boots[0].BootID != tailEarlier || boots[0].Index != -2 || boots[1].BootID != second || boots[1].Index != -1 || boots[2].BootID != tailBoot || boots[2].Index != 0 {
+		t.Errorf("order and numbers: %+v", boots)
+	}
+	if boots[0].First != time.UnixMicro(1756900000000000).Format(time.RFC3339) || boots[0].Last != time.UnixMicro(1757100000000000).Format(time.RFC3339) {
+		t.Errorf("merged span: %+v", boots[0])
+	}
+	for _, c := range calls {
+		if slices.Contains(c, argEarlier) && slices.Contains(c, argThisBoot) {
+			t.Errorf("an earlier boot read with the running one: %v", c)
+		}
+	}
+	// unchanged folders: the rest only
+	calls = nil
+	if _, err := j.Boots(context.Background()); err != nil || len(calls) != 1 || slices.Contains(calls[0], argEarlier) {
+		t.Errorf("kept: %v %v", err, calls)
+	}
+	// a folder that changed is read again; one that is gone is forgotten
+	putFile(t, r, "media/usb2/journal/"+second+"/system@a-6-6.journal", "cc")
+	if err := os.RemoveAll(r.join("media/usb2/journal/" + tailEarlier)); err != nil {
+		t.Fatal(err)
+	}
+	calls = nil
+	boots, _ = j.Boots(context.Background())
+	if len(calls) != 2 || len(boots) != 3 {
+		t.Errorf("changed: %d calls, %+v", len(calls), boots)
 	}
 }

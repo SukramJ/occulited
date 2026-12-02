@@ -6,10 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -77,7 +81,14 @@ func (r Root) Uptime() (time.Duration, bool) {
 
 // Boots lists the boots the journal holds, oldest first as journalctl lists them.
 func (j JournalLog) Boots(ctx context.Context) ([]Boot, error) {
-	args := append([]string{"--list-boots", "-o", "json", "--no-pager", "-q"}, j.sourceArgs()...)
+	if earlier, rest, ok := j.bootFolders(); ok {
+		return j.bootsByFolder(ctx, earlier, rest)
+	}
+	return j.listBoots(ctx, j.sourceArgs())
+}
+
+func (j JournalLog) listBoots(ctx context.Context, files []string) ([]Boot, error) {
+	args := append([]string{"--list-boots", "-o", "json", "--no-pager", "-q"}, files...)
 	var out []byte
 	var err error
 	if j.Run != nil {
@@ -89,6 +100,144 @@ func (j JournalLog) Boots(ctx context.Context) ([]Boot, error) {
 		return nil, fmt.Errorf("journalctl --list-boots: %w", err)
 	}
 	return ParseListBoots(out, time.Local)
+}
+
+// bootFolders splits the copies on a stick or a share into the earlier boots' folders (their
+// files, below the Root) and the rest - the RAM journal, the running boot's folder and any folder
+// that is not a boot's - as --file arguments. ok is false without such copies.
+func (j JournalLog) bootFolders() (earlier map[string][]string, rest []string, ok bool) {
+	if j.Root == "" {
+		return nil, nil, false
+	}
+	dir := j.Root.JournalStickDir()
+	if dir == "" {
+		return nil, nil, false
+	}
+	this, mid := j.Root.BootID(), j.Root.machineID()
+	entries, _ := os.ReadDir(j.Root.join(dir))
+	earlier = map[string][]string{}
+	var others []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		files, _ := filepath.Glob(j.Root.join(dir + "/" + e.Name() + "/*.journal"))
+		if len(files) == 0 {
+			continue
+		}
+		if bootIDRe.MatchString(e.Name()) && e.Name() != this && e.Name() != mid {
+			earlier[e.Name()] = files
+			continue
+		}
+		others = append(others, files...)
+	}
+	if len(earlier) == 0 && len(others) == 0 {
+		return nil, nil, false
+	}
+	return earlier, fileArgs(j.Root, append(j.Root.ramJournalFiles(), others...)), true
+}
+
+// bootFolderLists keeps each earlier boot's folder's --list-boots answer while its files stay the
+// same (task 197): an earlier boot's copies only change when the limit removes them, so the boot
+// list after a copy reads the running boot's files and the folders that changed, not every copy.
+var bootFolderLists struct {
+	mu sync.Mutex
+	m  map[string]folderBoots
+}
+
+type folderBoots struct {
+	sig   string
+	boots []Boot
+}
+
+// folderSig names a folder's files by name and size.
+func folderSig(files []string) string {
+	var b strings.Builder
+	for _, f := range files {
+		b.WriteString(filepath.Base(f))
+		if st, err := os.Stat(f); err == nil {
+			b.WriteString(":" + strconv.FormatInt(st.Size(), 10))
+		}
+		b.WriteByte('|')
+	}
+	return b.String()
+}
+
+// bootsByFolder is Boots from one --list-boots per earlier boot's folder (kept while the folder is
+// unchanged) and one over the rest, merged by boot and numbered as journalctl numbers them: the
+// newest 0, the ones before it -1, -2, …
+func (j JournalLog) bootsByFolder(ctx context.Context, earlier map[string][]string, rest []string) ([]Boot, error) {
+	var all []Boot
+	if len(rest) > 0 {
+		var err error
+		if all, err = j.listBoots(ctx, rest); err != nil {
+			return nil, err
+		}
+	}
+	c := &bootFolderLists
+	for _, files := range earlier {
+		key := filepath.Dir(files[0])
+		sig := folderSig(files)
+		c.mu.Lock()
+		kept, ok := c.m[key]
+		c.mu.Unlock()
+		if !ok || kept.sig != sig {
+			boots, err := j.listBoots(ctx, fileArgs(j.Root, files))
+			if err != nil {
+				return nil, err
+			}
+			kept = folderBoots{sig: sig, boots: boots}
+			c.mu.Lock()
+			if c.m == nil {
+				c.m = map[string]folderBoots{}
+			}
+			c.m[key] = kept
+			c.mu.Unlock()
+		}
+		all = append(all, kept.boots...)
+	}
+	// the folders that are gone go from the kept answers
+	c.mu.Lock()
+	for key := range c.m {
+		if _, ok := earlier[filepath.Base(key)]; !ok && strings.HasPrefix(key, string(j.Root)) {
+			delete(c.m, key)
+		}
+	}
+	c.mu.Unlock()
+	return mergeBoots(all), nil
+}
+
+// mergeBoots joins the rows of one boot (its first entry the earliest, its last the latest), puts
+// them in the order of their last entries and numbers them, the newest 0.
+func mergeBoots(rows []Boot) []Boot {
+	at := func(s string) time.Time { t, _ := time.Parse(time.RFC3339, s); return t }
+	byID := map[string]int{}
+	var out []Boot
+	for _, b := range rows {
+		i, ok := byID[b.BootID]
+		if !ok {
+			byID[b.BootID] = len(out)
+			out = append(out, b)
+			continue
+		}
+		if b.First != "" && (out[i].First == "" || at(b.First).Before(at(out[i].First))) {
+			out[i].First = b.First
+		}
+		if b.Last != "" && (out[i].Last == "" || at(b.Last).After(at(out[i].Last))) {
+			out[i].Last = b.Last
+		}
+	}
+	sort.SliceStable(out, func(a, b int) bool {
+		la, lb := at(out[a].Last), at(out[b].Last)
+		if !la.Equal(lb) {
+			return la.Before(lb)
+		}
+		return at(out[a].First).Before(at(out[b].First))
+	})
+	for i := range out {
+		out[i].Index = i - (len(out) - 1)
+	}
+	return out
 }
 
 // listBootsRe is one row of the text table an older journalctl prints whatever -o says:
