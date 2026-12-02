@@ -56,6 +56,39 @@ describe('the install bar', () => {
         expect(at({step: 7, steps: 7})).toMatchObject({step: 7, key: 'p7'});
     });
 
+    it('a streamed install (openccu-lite task 530): nothing unpacked, the check is the long prepare step', () => {
+        const at = (x: Record<string, unknown>) => installView(u({stream: true, ...x}));
+        // 1 + 13 + 1 + 1 + 96 + 0.5 prepare, 1.5 install, 122 + 25 for the partitions
+        const total = 112.5 + 1.5 + 147;
+        expect(at({step: 4, steps: 6})).toMatchObject({step: 4, steps: 11, key: 'p5s'});
+        expect(at({step: 5, steps: 6})).toMatchObject({step: 5, key: 'p6'});
+        expect(at({step: 5, steps: 6}).fraction).toBeCloseTo(16 / total, 3);
+        expect(at({step: 6, steps: 6}).fraction).toBeCloseTo(112 / total, 3);
+    });
+
+    it('a streamed install writes the system partition in step 3 and the boot partition in step 4', () => {
+        const at = (x: Record<string, unknown>) => installView(u({stream: true, phase: 'install', steps: 5, ...x}));
+        const total = 112.5 + 1.5 + 147;
+        const root = at({step: 3, flashing: 'rootfs', written: 1, total: 2});
+        expect(root).toMatchObject({step: 9, steps: 11, key: 'rootfs', flashPercent: 50});
+        expect(root.fraction).toBeCloseTo((112.5 + 0.75 + 122 / 2) / total, 3);
+        const boot = at({step: 4, flashing: 'bootfs', written: 1, total: 4});
+        expect(boot).toMatchObject({step: 10, key: 'bootfs', flashPercent: 25});
+        expect(boot.fraction).toBeCloseTo((112.5 + 1 + 122 + 25 / 4) / total, 3);
+        // the bar goes on from the one to the other, and the last step has nothing left to write
+        expect(boot.fraction).toBeGreaterThan(at({step: 3, flashing: 'rootfs', written: 2, total: 2}).fraction);
+        expect(at({step: 5})).toMatchObject({step: 11, key: 'check'});
+        expect(at({step: 5}).fraction).toBeCloseTo((112.5 + 1 + 147) / total, 3);
+        // before the write of step 3 starts: its checks, nothing of the partitions yet
+        expect(at({step: 3}).fraction).toBeCloseTo(113 / total, 3);
+    });
+
+    it('takes the stream flag only as true', () => {
+        expect(parseUpdate({running: true, phase: 'prepare', stream: true})).toEqual({running: true, phase: 'prepare', stream: true});
+        expect(parseUpdate({running: true, phase: 'prepare', stream: 'yes'})).toEqual({running: true, phase: 'prepare'});
+        expect(parseUpdate({running: true, phase: 'prepare', stream: false})).toEqual({running: true, phase: 'prepare'});
+    });
+
     it('is real inside the flash steps: bytes on the card', () => {
         const boot = installView(u({phase: 'install', step: 5, steps: 5, flashing: 'bootfs', written: 50, total: 100}));
         expect(boot.key).toBe('bootfs');

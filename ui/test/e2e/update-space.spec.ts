@@ -16,11 +16,11 @@ test('a download that does not fit: free and needed space, and the hint to remov
     await page.route('**/api/system/v1/system-update/download', (route) => route.fulfill({status: 422, json: noSpace}));
     await page.goto('/system/updates');
     await page.getByRole('button', {name: 'Download and stage'}).click();
-    await expect(page.getByText('Not enough space for this update: 2.3 GB free on the system, 2.5 GB needed to unpack it. Remove old backups on the Backup page, or keep them on a USB stick or a share.')).toBeVisible();
+    await expect(page.getByText('Not enough space for this update: 2.3 GB free on the system, 2.5 GB needed to install it. Remove old backups on the Backup page, or keep them on a USB stick or a share.')).toBeVisible();
 });
 
 // B-99: a download refused before a byte is written: the file and its unpacking are named
-test('a download refused before it starts: the room to store and to unpack it', async ({page}) => {
+test('a download refused before it starts: the room to store and to install it', async ({page}) => {
     await page.route('**/api/system/v1/system-update', async (route) => {
         if (route.request().method() !== 'GET') return route.fallback();
         const response = await route.fetch();
@@ -32,7 +32,7 @@ test('a download refused before it starts: the room to store and to unpack it', 
     await page.route('**/api/system/v1/system-update/download', (route) => route.fulfill({status: 422, json: before}));
     await page.goto('/system/updates');
     await page.getByRole('button', {name: 'Download and stage'}).click();
-    await expect(page.getByText('Not enough space for this update: 1.4 GB free on the system, 2.7 GB needed to store and unpack it. Remove old backups on the Backup page, or keep them on a USB stick or a share.')).toBeVisible();
+    await expect(page.getByText('Not enough space for this update: 1.4 GB free on the system, 2.7 GB needed to store and install it. Remove old backups on the Backup page, or keep them on a USB stick or a share.')).toBeVisible();
 });
 
 test('an install refused for space, in German', async ({page}) => {
@@ -48,7 +48,7 @@ test('an install refused for space, in German', async ({page}) => {
     await page.goto('/system/updates');
     await page.getByRole('button', {name: 'Neu starten und installieren'}).click();
     await page.getByRole('dialog').getByRole('button').last().click();
-    await expect(page.getByText('Nicht genug Platz für dieses Update: 2.3 GB frei auf dem System, 2.5 GB nötig zum Entpacken.', {exact: false})).toBeVisible();
+    await expect(page.getByText('Nicht genug Platz für dieses Update: 2.3 GB frei auf dem System, 2.5 GB nötig zum Installieren.', {exact: false})).toBeVisible();
 });
 
 test('Status: a nightly backup skipped to keep room for an update says so', async ({page}) => {

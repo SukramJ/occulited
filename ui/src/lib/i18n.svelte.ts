@@ -4200,8 +4200,8 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'Not enough free space on the system for this backup: it holds {size}, and making it needs {need} (the archive twice while it is built, and {reserve} that stay free); {free} are free. Nothing was written.': {de: 'Nicht genug freier Platz auf dem System für diese Sicherung: Sie umfasst {size}, und für ihre Erstellung sind {need} nötig (das Archiv zweimal, während es entsteht, und {reserve}, die frei bleiben); {free} sind frei. Es wurde nichts geschrieben.'},
     'The largest directories and files: {dirs}.': {de: 'Die größten Verzeichnisse und Dateien: {dirs}.'},
     'A directory that holds a file named .nobackup is left out of the backup.': {de: 'Ein Verzeichnis, das eine Datei namens .nobackup enthält, wird nicht gesichert.'},
-    'Not enough space for this update: {free} free on the system, {required} needed to store and unpack it. Remove old backups on the Backup page, or keep them on a USB stick or a share.': {de: 'Nicht genug Platz für dieses Update: {free} frei auf dem System, {required} nötig zum Speichern und Entpacken. Entfernen Sie alte Sicherungen auf der Seite Sicherung oder legen Sie sie auf einem USB-Stick oder einer Freigabe ab.'},
-    'Not enough space for this update: {free} free on the system, {required} needed to unpack it. Remove old backups on the Backup page, or keep them on a USB stick or a share.': {de: 'Nicht genug Platz für dieses Update: {free} frei auf dem System, {required} nötig zum Entpacken. Entfernen Sie alte Sicherungen auf der Seite Sicherung oder legen Sie sie auf einem USB-Stick oder einer Freigabe ab.'},
+    'Not enough space for this update: {free} free on the system, {required} needed to store and install it. Remove old backups on the Backup page, or keep them on a USB stick or a share.': {de: 'Nicht genug Platz für dieses Update: {free} frei auf dem System, {required} nötig zum Speichern und Installieren. Entfernen Sie alte Sicherungen auf der Seite Sicherung oder legen Sie sie auf einem USB-Stick oder einer Freigabe ab.'},
+    'Not enough space for this update: {free} free on the system, {required} needed to install it. Remove old backups on the Backup page, or keep them on a USB stick or a share.': {de: 'Nicht genug Platz für dieses Update: {free} frei auf dem System, {required} nötig zum Installieren. Entfernen Sie alte Sicherungen auf der Seite Sicherung oder legen Sie sie auf einem USB-Stick oder einer Freigabe ab.'},
     // occulited task 150: backup targets an addon provides
     'Backups to this kind of target are always encrypted with the recovery key.': {de: 'Sicherungen auf ein Ziel dieser Art werden immer mit dem Wiederherstellungsschlüssel verschlüsselt.'},
     'Cloud storage (OneDrive, Google Drive, Dropbox, S3 …): install the addon Sync.': {de: 'Cloud-Speicher (OneDrive, Google Drive, Dropbox, S3 …): das Addon Sync installieren.'},
@@ -4780,6 +4780,7 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'Checking the free space': {de: 'Freien Speicher prüfen'},
     'Testing the storage speed': {de: 'Speichergeschwindigkeit testen'},
     'Unpacking the update': {de: 'Update entpacken'},
+    'Reading the update': {de: 'Update lesen'},
     'Verifying the update': {de: 'Update prüfen'},
     'Preparing the installation': {de: 'Installation vorbereiten'},
     'Checking the system images': {de: 'System-Images prüfen'},

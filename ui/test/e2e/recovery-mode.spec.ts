@@ -138,6 +138,40 @@ test('a direct URL while the recovery answers opens the recovery view, and the p
     await expect(page.locator('[data-recovery-bar]')).toHaveCount(0);
 });
 
+// openccu-lite task 530: the recovery installs the zip from the archive ("stream": true) - it
+// reads the image instead of unpacking it, checks it, and writes the system partition in the
+// install's third step and the boot partition in its fourth; the bar only goes forward through them
+for (const lang of [
+    {code: 'en', read: 'Step 4 of 11: Reading the update', check: 'Step 5 of 11: Verifying the update', rootfs: 'Step 9 of 11: Writing the system partition – 50 %', bootfs: 'Step 10 of 11: Writing the boot partition – 25 %'},
+    {code: 'de', read: 'Schritt 4 von 11: Update lesen', check: 'Schritt 5 von 11: Update prüfen', rootfs: 'Schritt 9 von 11: System-Partition schreiben – 50 %', bootfs: 'Schritt 10 von 11: Boot-Partition schreiben – 25 %'},
+]) {
+    test(`a streamed install: the image is read, checked, then the system and the boot partition are written (${lang.code})`, async ({page}) => {
+        await page.addInitScript((code) => localStorage.setItem('ol.language', code), lang.code);
+        const m = await recoveryMock(page);
+        m.on = true;
+        m.update = {running: true, phase: 'prepare', step: 4, steps: 6, stream: true};
+        await page.goto('/system/log');
+        await expect(page).toHaveURL(/\/recovery$/);
+        const stepLine = page.locator('[data-install-step]');
+        const progress = page.locator('[data-recovery-view]').getByRole('progressbar').first();
+        const now = async () => Number(await progress.getAttribute('aria-valuenow'));
+        await expect(stepLine).toHaveText(lang.read);
+        const box = await stepLine.boundingBox();
+        m.update = {running: true, phase: 'prepare', step: 5, steps: 6, stream: true};
+        await expect(stepLine).toHaveText(lang.check, {timeout: 8000});
+        const checking = await now();
+        m.update = {running: true, phase: 'install', step: 3, steps: 5, stream: true, flashing: 'rootfs', written: 512, total: 1024};
+        await expect(stepLine).toHaveText(lang.rootfs, {timeout: 8000});
+        const root = await now();
+        expect(root).toBeGreaterThan(checking);
+        m.update = {running: true, phase: 'install', step: 4, steps: 5, stream: true, flashing: 'bootfs', written: 256, total: 1024};
+        await expect(stepLine).toHaveText(lang.bootfs, {timeout: 8000});
+        expect(await now()).toBeGreaterThan(root);
+        // the line keeps its box while its text changes
+        expect(await stepLine.boundingBox()).toEqual(box);
+    });
+}
+
 // occulited B-187: the update's boot watch reloads the page once the system answers; on an OVA the
 // reload came before the shell had left the recovery view, and the way back was gone with the page
 test('a reload on the recovery view keeps the way back: in the recovery it stays, after it the page returns', async ({page}) => {

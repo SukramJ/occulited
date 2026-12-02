@@ -1,0 +1,22 @@
+aligned.zip yes a.img 1048576 1048576 2097152 1048576
+badsumfile.zip no
+beyond.zip no
+emptysumfile.zip no
+fat0b.zip yes a.img 512 1048576 1049088 1048576
+fat0e.zip yes a.img 512 1048576 1049088 1048576
+fatsecond.zip no
+gap.zip yes a.img 512 1048576 2097152 1048576
+gpt.zip no
+linuxfirst.zip no
+nosum.zip no
+notable.zip no
+notazip.zip no
+oddbootsize.zip no
+oddrootsize.zip no
+onepartition.zip no
+release.zip yes a.img 512 1048576 1049088 1048576
+shortimage.zip no
+spacemember.zip no
+subdir.zip no
+twoimages.zip no
+uppersum.zip yes a.img 512 1048576 1049088 1048576

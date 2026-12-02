@@ -25,6 +25,7 @@
         p3: 'Checking the free space',
         p4: 'Testing the storage speed',
         p5: 'Unpacking the update',
+        p5s: 'Reading the update',
         p6: 'Verifying the update',
         p7: 'Preparing the installation',
         check: 'Checking the system images',

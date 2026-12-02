@@ -309,8 +309,8 @@ func TestUpdateSpace(t *testing.T) {
 	}
 }
 
-// B-99: before a file of a known size is written, the room for it and for its unpacking is
-// checked - on ova-1 a 1.3 GB image filled the user partition beside a nightly backup. A staged
+// B-99: before a file of a known size is written, the room for it and for what the recovery
+// writes beside it is checked - on ova-1 a 1.3 GB image filled the user partition beside a nightly backup. A staged
 // update counts as free (it is discarded first); the refusal writes nothing and keeps the staged one.
 func TestDownloadSpace(t *testing.T) {
 	var free int64
@@ -326,12 +326,13 @@ func TestDownloadSpace(t *testing.T) {
 		staged   int64 // a staged update of that size, 0: none
 		required int64 // 0: passes the check
 	}{
-		{"a zip: the file and its unpacking", "openccu-lite-x86_64-ova-1.0.1.zip", 2*size + updateSpaceMargin + 1, 0, 0},
-		{"a zip: one byte short", "openccu-lite-x86_64-ova-1.0.1.zip", 2*size + updateSpaceMargin, 0, 2*size + updateSpaceMargin},
-		{"ova-1: room for the file alone", "openccu-lite-x86_64-ova-1.0.1.zip", size + 32<<20, 0, 2*size + updateSpaceMargin},
+		// a zip is installed from the archive (openccu-lite task 530): the file and the boot partition the recovery keeps
+		{"a zip: the file and the kept boot partition", "openccu-lite-x86_64-ova-1.0.1.zip", size + streamKeepTypical + updateSpaceMargin + 1, 0, 0},
+		{"a zip: one byte short", "openccu-lite-x86_64-ova-1.0.1.zip", size + streamKeepTypical + updateSpaceMargin, 0, size + streamKeepTypical + updateSpaceMargin},
+		{"ova-1: room for the file alone", "openccu-lite-x86_64-ova-1.0.1.zip", size + 32<<20, 0, size + streamKeepTypical + updateSpaceMargin},
 		{"a tgz", "openccu-lite-aarch64-rpi4-1.0.1-ccu3.tgz", size + updateSpaceMargin + 1, 0, 2*size + updateSpaceMargin},
 		{"a disk image is not unpacked", "openccu-lite-x86_64-ova-1.0.1.img", size + updateSpaceMargin + 1, 0, 0},
-		{"the staged update's room counts", "openccu-lite-x86_64-ova-1.0.1.zip", size, int64(len(zipBody)), 2*size + updateSpaceMargin},
+		{"the staged update's room counts", "openccu-lite-x86_64-ova-1.0.1.zip", size, int64(len(zipBody)), size + streamKeepTypical + updateSpaceMargin},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := rootWith(t, map[string]string{"usr/local/.keep": ""})
@@ -353,7 +354,7 @@ func TestDownloadSpace(t *testing.T) {
 			if !errors.As(err, &se) || !se.Download || se.Free != c.free+c.staged || se.Required != c.required {
 				t.Fatalf("err %#v, want free %d required %d", err, c.free+c.staged, c.required)
 			}
-			if !strings.Contains(err.Error(), "needed to store and unpack it") || !strings.Contains(err.Error(), "remove old backups") {
+			if !strings.Contains(err.Error(), "needed to store and install it") || !strings.Contains(err.Error(), "remove old backups") {
 				t.Errorf("text: %v", err)
 			}
 		})

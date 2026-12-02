@@ -166,7 +166,8 @@ func (r Root) StageSystemUpdate(ctx context.Context, name string, size int64, sr
 		os.Remove(tmp)
 		return nil, err
 	}
-	// B-247: the recovery unpacks the file beside itself; refuse now what it would refuse then
+	// B-247: the recovery writes beside the file (what it keeps of a zip it installs from the
+	// archive, or the whole unpacked archive); refuse now what it would refuse then
 	if err := checkUpdateSpace(path, kind); err != nil {
 		_ = remove(path)
 		return nil, err
@@ -198,8 +199,8 @@ func (r Root) ArmSystemUpdate() error {
 	return touch(r.join(recoveryFlag), 0o644)
 }
 
-// UpdateSpaceError: the staged update would not fit where the recovery unpacks it (B-247), or,
-// with Download, the file to be staged would not fit together with that room (B-99).
+// UpdateSpaceError: the recovery would not have the room it needs beside the staged update
+// (B-247), or, with Download, the file to be staged would not fit together with that room (B-99).
 type UpdateSpaceError struct {
 	Free, Required int64
 	// Download: refused before the file was written - Required is the file and its unpacking.
@@ -207,19 +208,22 @@ type UpdateSpaceError struct {
 }
 
 func (e *UpdateSpaceError) Error() string {
-	what := "to unpack it"
+	what := "to install it"
 	if e.Download {
-		what = "to store and unpack it"
+		what = "to store and install it"
 	}
 	return fmt.Sprintf("not enough space for the update on the system's own storage: %d MB free, %d MB needed %s - remove old backups (Backup page) or move them to a USB stick or a share", e.Free>>20, e.Required>>20, what)
 }
 
 // checkDownloadSpace is the check before a file of size bytes is written (B-99): on ova-1 a 1.3 GB
 // image passed the old one (the file plus 16 MB), filled the user partition while the nightly
-// backup was writing there, and the backup's list was lost. An archive needs its own size again
-// to be unpacked - a lower bound (the unpacked size is known, and checked exactly, once the file
-// is there); a disk image, a rootfs or a bootfs is written as it is. A staged update counts as
-// free: it is discarded before the copy. The margin is the recovery check's.
+// backup was writing there, and the backup's list was lost. What the recovery needs beside the
+// file is known exactly only once the file is there (checkUpdateSpace); before that it is a
+// lower bound by the file's name: a zip is installed from the archive, and the recovery keeps
+// the image's boot partition of it (openccu-lite task 530; streamKeepTypical, or the file's
+// size when that is less); a tar or a name that tells nothing is unpacked and needs its own size
+// again; a disk image, a rootfs or a bootfs is written as it is. A staged update counts as free:
+// it is discarded before the copy. The margin is the recovery check's.
 func (r Root) checkDownloadSpace(dir, name string, size int64) error {
 	free, err := updateFree(dir)
 	if err != nil {
@@ -229,7 +233,10 @@ func (r Root) checkDownloadSpace(dir, name string, size int64) error {
 		free += u.Size
 	}
 	need := size + updateSpaceMargin
-	if unpacks(name) {
+	switch {
+	case strings.HasSuffix(strings.ToLower(name), ".zip"):
+		need += min(size, streamKeepTypical)
+	case unpacks(name):
 		need += size
 	}
 	if need >= free {
@@ -238,8 +245,13 @@ func (r Root) checkDownloadSpace(dir, name string, size int64) error {
 	return nil
 }
 
-// unpacks: the recovery unpacks the file by its name - a zip, a tar or a tar.gz. A name it cannot
-// tell counts as one, the larger need.
+// streamKeepTypical is what the recovery keeps of a release zip it installs from the archive: the
+// image's first sector and its 256 MiB boot partition, on every product (genimage.cfg).
+const streamKeepTypical = 256<<20 + 512
+
+// unpacks: the recovery unpacks the file by its name - a tar or a tar.gz, and a zip that is not of
+// the release's shape (which only the file itself tells). A name it cannot tell counts as one, the
+// larger need.
 func unpacks(name string) bool {
 	n := strings.ToLower(name)
 	for _, ext := range []string{".img", ".ext4", ".vfat", ".bin"} {
@@ -263,11 +275,11 @@ var updateFree = func(dir string) (int64, error) {
 	return int64(fs.Bavail) * int64(fs.Bsize), nil
 }
 
-// checkUpdateSpace applies the recovery's check (fwinstall.sh, "[5/7] Preparing uploaded data"):
-// the archive's unpacked size must be below the free space of the directory it lies in, with the
-// file itself still there. A disk image, a rootfs or a bootfs is written as it is, not unpacked.
+// checkUpdateSpace applies the recovery's check (fwinstall.sh, "[4/6] Preparing uploaded data"):
+// what it writes beside the file must be below the free space of the directory the file lies in,
+// with the file itself still there. A disk image, a rootfs or a bootfs is written as it is.
 func checkUpdateSpace(path, kind string) error {
-	need, err := unpackedSize(path, kind)
+	need, err := recoveryNeeds(path, kind)
 	if err != nil || need == 0 {
 		return err
 	}
@@ -281,11 +293,16 @@ func checkUpdateSpace(path, kind string) error {
 	return nil
 }
 
-// unpackedSize is what the recovery unpacks: a zip's entries (unzip -v's total), a tar's files
-// (tar -tv's sizes); 0 for the kinds it does not unpack.
-func unpackedSize(path, kind string) (int64, error) {
+// recoveryNeeds is what the recovery writes to the userfs for the file: of a zip it installs from
+// the archive (openccu-lite task 530) the image's head and boot partition; of any other zip its
+// unpacked entries (unzip -v's total), of a tar its files (tar -tv's sizes); 0 for the kinds it
+// writes as they are.
+func recoveryNeeds(path, kind string) (int64, error) {
 	switch kind {
 	case "zip":
+		if l := zipStream(path, filepath.Join(updateDir, filepath.Base(path))); l != nil {
+			return l.keep(), nil
+		}
 		zr, err := zip.OpenReader(path)
 		if err != nil {
 			return 0, fmt.Errorf("zip: %w", err)

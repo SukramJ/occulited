@@ -12,12 +12,16 @@
 // dd and the target partition's sectors-written counter from outside). The object is absent when the
 // recovery runs for anything else, and every field may be: an older recovery sends only the error.
 //
-// fwinstall.sh's steps are [1/6]..[6/6] (prepare) and [1/5]..[5/5] (install); the last writes the
-// boot and the system partition. A recovery from before openccu-lite task 529 counts seven prepare
-// steps: its fourth was a storage benchmark on every update. They are few and very unevenly long,
-// so the bar weighs them by what one install took on a Raspberry Pi 4 with a 21 MB/s card (the
-// study of task 505, 361 s of recovery work, 333 s without the benchmark): the unpacking, the
-// verification and the two partitions are 98 % of it. Inside the flash steps the fraction is real (bytes on the card); inside the others it creeps
+// fwinstall.sh's steps are [1/6]..[6/6] (prepare) and [1/5]..[5/5] (install). A recovery from
+// before openccu-lite task 529 counts seven prepare steps: its fourth was a storage benchmark on
+// every update. Since task 530 the recovery installs a release zip from the archive ("stream":
+// true): it does not unpack the image (the fourth step is short), checks it in the fifth while
+// keeping its boot partition, and writes the system partition in install step 3 and the boot
+// partition in step 4. A zip of another shape is unpacked as before, and both partitions are
+// written in install step 5, the boot partition first. The steps are few and very unevenly long,
+// so the bar weighs them by what an install took (unpacked: a Raspberry Pi 4 with a 21 MB/s
+// card, the study of task 505; streamed: the lab runs of task 530): the image's check and the
+// two partitions are nearly all of it. Inside the flash steps the fraction is real (bytes on the card); inside the others it creeps
 // with the time the step has run against its weight, never past 90 % of the step, so the bar moves
 // without claiming what it does not know.
 
@@ -31,6 +35,8 @@ export interface UpdateStatus {
     /** the step within the phase, 1-based, and how many the phase has */
     step?: number;
     steps?: number;
+    /** the image is installed from the archive, not unpacked (openccu-lite task 530) */
+    stream?: boolean;
     /** the partition a dd writes now: "bootfs", "rootfs" or the device's name */
     flashing?: string;
     /** bytes on the card and the source's size, while a partition is written */
@@ -61,6 +67,7 @@ export function parseUpdate(u: unknown): UpdateStatus | null {
         out.step = x.step;
         out.steps = x.steps;
     }
+    if (x.stream === true) out.stream = true;
     if (typeof x.flashing === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(x.flashing)) out.flashing = x.flashing;
     if (out.flashing && nat(x.written) && nat(x.total) && x.total > 0) {
         out.written = Math.min(x.written, x.total);
@@ -78,15 +85,28 @@ export function recoveryOf(status: number | null, body: unknown): RecoveryState 
 
 // ---- the weights ------------------------------------------------------------------------------
 
-type PrepareKey = 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p6' | 'p7';
+/**
+ * A streamed install, as measured on a Raspberry Pi 3 with an 11 MB/s card (task 530's lab run,
+ * 2026-12-02, 255 s of recovery work where the unpacked install took 479 s): the archive's
+ * checksum, the image's check (inflating and hashing it once and keeping its boot partition), and
+ * the two partitions - the system partition is written faster than from an unpacked image,
+ * because the card is not read for it at the same rate.
+ */
+const STREAM_SUM_S = 13;
+const STREAM_CHECK_S = 96;
+const STREAM_ROOTFS_S = 122;
+const STREAM_BOOTFS_S = 25;
+type PrepareKey = 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p5s' | 'p6' | 'p7';
 type PrepareStep = readonly [PrepareKey, number];
 /**
- * fwprepare's steps and their seconds on the measured Pi 4 (task 505's study, 2026-11-25). The
- * keys name what a step does, not its number: p4 is the storage benchmark, which only a recovery
- * from before task 529 runs - it says "of 7", today's says "of 6".
+ * fwprepare's steps and their seconds (unpacked: the measured Pi 4 of task 505's study,
+ * 2026-11-25). The keys name what a step does, not its number: p4 is the storage benchmark, which
+ * only a recovery from before task 529 runs - it says "of 7", today's says "of 6"; p5 unpacks the
+ * zip, p5s only reads the image's partition table from it (a streamed install).
  */
 const PREPARE: PrepareStep[] = [['p1', 3], ['p2', 3], ['p3', 1], ['p5', 119], ['p6', 53], ['p7', 0.5]];
 const PREPARE_LEGACY: PrepareStep[] = [...PREPARE.slice(0, 3), ['p4', 28], ...PREPARE.slice(3)];
+const PREPARE_STREAM: PrepareStep[] = [['p1', 1], ['p2', STREAM_SUM_S], ['p3', 1], ['p5s', 1], ['p6', STREAM_CHECK_S], ['p7', 0.5]];
 const INSTALL_S = [0.25, 0.25, 0.25, 0.25, 0.5];
 const BOOTFS_S = 20;
 const ROOTFS_S = 133;
@@ -97,7 +117,7 @@ export const CREEP_CAP = 0.9;
 
 export type StepKey =
     | 'starting'
-    | 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p6' | 'p7'
+    | 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p5s' | 'p6' | 'p7'
     | 'check'
     | 'bootfs' | 'rootfs' | 'write'
     | 'done' | 'failed';
@@ -129,13 +149,20 @@ export function stepId(u: UpdateStatus | null): string {
  * current step (for the creep inside a step without real numbers).
  */
 export function installView(u: UpdateStatus, inStepS = 0): InstallView {
+    const stream = u.stream === true;
     // the prepare phase says which recovery runs; the install phase does not, and counts as today's
-    const prepare = u.steps === PREPARE_LEGACY.length && u.phase !== 'install' ? PREPARE_LEGACY : PREPARE;
+    const prepare = stream ? PREPARE_STREAM : u.steps === PREPARE_LEGACY.length && u.phase !== 'install' ? PREPARE_LEGACY : PREPARE;
     const prepareS = seconds(prepare);
-    const totalS = sum(prepareS) + sum(INSTALL_S) + BOOTFS_S + ROOTFS_S;
+    const bootS = stream ? STREAM_BOOTFS_S : BOOTFS_S;
+    const rootS = stream ? STREAM_ROOTFS_S : ROOTFS_S;
+    const totalS = sum(prepareS) + sum(INSTALL_S) + bootS + rootS;
     const steps = prepare.length + INSTALL_S.length;
     const base = {steps, flashPercent: null as number | null, done: false, failed: false};
     if (u.phase === 'done') return {...base, fraction: 1, step: steps, key: 'done', stepSeconds: 0, done: true};
+    // which install step writes which partition: unpacked both in the last, the boot partition
+    // first; streamed the rootfs in step 3, then the boot partition in step 4
+    const flashStep = stream ? {rootfs: 3, bootfs: 4} : {rootfs: 5, bootfs: 5};
+    const flashS = (n: number) => (flashStep.rootfs === n ? rootS : 0) + (flashStep.bootfs === n ? bootS : 0);
     let doneS = 0;
     let stepS = 0;
     let step: number | null = null;
@@ -148,19 +175,18 @@ export function installView(u: UpdateStatus, inStepS = 0): InstallView {
         step = s;
         key = prepare[s - 1]![0];
     } else if (u.steps === INSTALL_S.length && s) {
-        doneS = sum(prepareS) + sum(INSTALL_S.slice(0, s - 1));
-        stepS = INSTALL_S[s - 1]!;
+        doneS = sum(prepareS);
+        for (let n = 1; n < s; n++) doneS += INSTALL_S[n - 1]! + flashS(n);
+        stepS = INSTALL_S[s - 1]! + flashS(s);
         step = prepare.length + s;
-        key = s < 5 ? 'check' : 'write';
-        if (s === 5) {
-            stepS = INSTALL_S[4]! + BOOTFS_S + ROOTFS_S;
-            if (u.flashing) {
-                const boot = u.flashing === 'bootfs';
-                doneS += INSTALL_S[4]! + (boot ? 0 : BOOTFS_S);
-                stepS = boot ? BOOTFS_S : ROOTFS_S;
-                key = boot ? 'bootfs' : 'rootfs';
-                if (u.written !== undefined && u.total) inner = u.written / u.total;
-            }
+        key = s === 5 && !stream ? 'write' : 'check';
+        if (u.flashing) {
+            const boot = u.flashing === 'bootfs';
+            // within the step: its checks, and in an unpacked install the boot partition before the rootfs
+            doneS += INSTALL_S[s - 1]! + (!boot && flashStep.bootfs === s ? bootS : 0);
+            stepS = boot ? bootS : rootS;
+            key = boot ? 'bootfs' : 'rootfs';
+            if (u.written !== undefined && u.total) inner = u.written / u.total;
         }
     }
     const creep = stepS > 0 ? Math.min(CREEP_CAP, Math.max(0, inStepS) / stepS) : 0;

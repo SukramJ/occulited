@@ -90,7 +90,7 @@ test('a download that fails in the background is worded as the synchronous answe
     ]);
     await page.goto('/system/updates');
     await page.locator('[data-update-download]').click();
-    await expect(page.getByText('Not enough space for this update: 1.4 GB free on the system, 2.7 GB needed to store and unpack it.', {exact: false})).toBeVisible({timeout: 6000});
+    await expect(page.getByText('Not enough space for this update: 1.4 GB free on the system, 2.7 GB needed to store and install it.', {exact: false})).toBeVisible({timeout: 6000});
     await expect(page.locator('[data-update-busy]')).toHaveCount(0);
     await expect(page.locator('[data-update-download]')).toBeEnabled();
 });
