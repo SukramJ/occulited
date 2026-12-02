@@ -52,6 +52,14 @@
         const what = t(STEP_TEXT[view.key]) + (view.flashPercent !== null ? ` – ${view.flashPercent} %` : '');
         return view.step !== null && !view.done && !view.failed ? t('Step {n} of {m}: {what}', {n: view.step, m: view.steps, what}) : what;
     });
+    /** the line under the heading: what the recovery does, in one of these words */
+    const LEADS: readonly (readonly [string, string])[] = [
+        ['running', 'An update is being installed. Do not switch the system off.'],
+        ['done', 'The update is installed.'],
+        ['failed', 'The update was not installed.'],
+        ['none', 'The pages of the system are not available until it has restarted.'],
+    ];
+    const leadKey = $derived(!update ? 'none' : update.phase === 'done' ? 'done' : update.phase === 'failed' ? 'failed' : 'running');
     const silentS = $derived(inRecovery.lastSeen ? Math.floor((now - inRecovery.lastSeen) / 1000) : 0);
     const entry = $derived(inRecovery.active ? readEntry(now) : null);
     const ipUrl = recoveryUrl();
@@ -88,11 +96,13 @@
 <section class="ol-recoveryview" data-recovery-view>
     {#if inRecovery.active}
         <h1>{t('The system is in its recovery system')}</h1>
-        {#if update && update.phase !== 'done' && update.phase !== 'failed'}
-            <p class="ol-rv-lead">{t('An update is being installed. Do not switch the system off.')}</p>
-        {:else if !update}
-            <p class="ol-rv-lead">{t('The pages of the system are not available until it has restarted.')}</p>
-        {/if}
+        <!-- every lead text lies in the same cell, only the current one visible: the line keeps the
+             box of the longest one, so nothing below it moves when the install ends (B-209) -->
+        <p class="ol-rv-lead" data-recovery-lead={leadKey}>
+            {#each LEADS as [key, text] (key)}
+                <span class:current={key === leadKey} class:warn={key === 'running'} aria-hidden={key !== leadKey}>{t(text)}</span>
+            {/each}
+        </p>
 
         {#if view}
             <div class="ol-rv-install" class:failed={view.failed} data-install-progress>
@@ -146,7 +156,10 @@
     /* the recovery bar lies over the top of the page (App.svelte): the view starts below it */
     .ol-recoveryview { max-width: 640px; margin: 72px auto 24px; padding: 0 16px; }
     h1 { font-size: 20px; margin: 0 0 6px; }
-    .ol-rv-lead { margin: 0 0 18px; font-weight: 600; color: var(--hmm-warn); }
+    .ol-rv-lead { margin: 0 0 18px; font-weight: 600; display: grid; }
+    .ol-rv-lead > span { grid-area: 1 / 1; visibility: hidden; }
+    .ol-rv-lead > span.current { visibility: visible; }
+    .ol-rv-lead > span.warn { color: var(--hmm-warn); }
     .ol-rv-install { margin: 0 0 14px; }
     .ol-rv-step { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; min-height: 1.4em; }
     .ol-rv-track { height: 10px; border-radius: 5px; overflow: hidden; background: var(--hmm-accent-bg); }

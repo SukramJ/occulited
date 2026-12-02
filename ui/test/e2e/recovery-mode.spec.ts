@@ -172,6 +172,37 @@ for (const lang of [
     });
 }
 
+// occulited B-209: the line under the heading changed its words at "done" and "failed" by going
+// away, and the step line, the bar and everything below them moved up by a line
+for (const lang of [
+    {code: 'en', running: 'An update is being installed. Do not switch the system off.', done: 'The update is installed.', failed: 'The update was not installed.'},
+    {code: 'de', running: 'Ein Update wird installiert. Schalten Sie das System nicht aus.', done: 'Das Update ist installiert.', failed: 'Das Update wurde nicht installiert.'},
+]) {
+    test(`the end of the install moves no line: done and failed keep the boxes (${lang.code})`, async ({page}) => {
+        await page.addInitScript((code) => localStorage.setItem('ol.language', code), lang.code);
+        const m = await recoveryMock(page);
+        m.on = true;
+        m.update = {running: true, phase: 'install', step: 4, steps: 5, stream: true, flashing: 'bootfs', written: 1000, total: 1024};
+        await page.goto('/system/log');
+        await expect(page).toHaveURL(/\/recovery$/);
+        const view = page.locator('[data-recovery-view]');
+        const lead = view.locator('[data-recovery-lead]');
+        const stepLine = view.locator('[data-install-step]');
+        const percent = view.locator('[data-install-percent]');
+        const details = view.locator('[data-install-details]');
+        await expect(lead.locator('span.current')).toHaveText(lang.running);
+        const boxes = async () => Promise.all([lead, stepLine, percent, details].map((l) => l.boundingBox()));
+        const before = await boxes();
+        for (const [phase, words] of [['done', lang.done], ['failed', lang.failed]] as const) {
+            m.update = {running: false, phase};
+            await expect(lead).toHaveAttribute('data-recovery-lead', phase, {timeout: 8000});
+            await expect(lead.locator('span.current')).toHaveText(words);
+            await expect(lead).toBeVisible();
+            expect(await boxes()).toEqual(before);
+        }
+    });
+}
+
 // occulited B-187: the update's boot watch reloads the page once the system answers; on an OVA the
 // reload came before the shell had left the recovery view, and the way back was gone with the page
 test('a reload on the recovery view keeps the way back: in the recovery it stays, after it the page returns', async ({page}) => {

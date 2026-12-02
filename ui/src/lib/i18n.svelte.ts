@@ -4827,6 +4827,8 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'The system is in its recovery system': {de: 'Das System ist im Recovery-System'},
     'An update is being installed. Do not switch the system off.': {de: 'Ein Update wird installiert. Schalten Sie das System nicht aus.'},
     'The pages of the system are not available until it has restarted.': {de: 'Die Seiten des Systems sind erst nach seinem Neustart wieder erreichbar.'},
+    'The update is installed.': {de: 'Das Update ist installiert.'},
+    'The update was not installed.': {de: 'Das Update wurde nicht installiert.'},
     'Installation progress': {de: 'Fortschritt der Installation'},
     '{p} % of the installation': {de: '{p} % der Installation'},
     'No answer from the recovery system for {n} s – it may be restarting.': {de: 'Seit {n} s keine Antwort vom Recovery-System – es startet vielleicht gerade neu.'},
