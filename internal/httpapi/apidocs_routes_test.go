@@ -380,6 +380,8 @@ var routeDocs = map[string]apidoc.Doc{
 	"GET /api/system/v1/system-update/download":                          {Summary: "The download's progress: bytes, total, rate, the phase, the outcome"},
 	"POST /api/system/v1/system-update/install":                          {Summary: "Installs the staged update (reboots into the recovery system)"},
 	"GET /api/system/v1/system-update/releases":                          {Summary: "Lists this product's published releases in a channel"},
+	"GET /api/system/v1/system-update/history":                           {Summary: "The system updates' results, the newest first: what each installed and what differed after it"},
+	"POST /api/system/v1/system-update/history/ack":                      {Summary: "Marks the newest update's result as seen"},
 	"PUT /api/system/v1/system-update/settings":                          {Summary: "Switches the release feed's daily check and sets the update channel"},
 	"POST /api/system/v1/system-update/upload":                           {Summary: "Uploads a system update file", ReqContent: "application/octet-stream"},
 	"GET /api/system/v1/time":                                            {Summary: "Time: the zone, NTP and the clock"},

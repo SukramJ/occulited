@@ -382,6 +382,12 @@ export function warningText(w: Warning, words: Words): string {
             }).join(', ');
             return list.length === 1 ? t('Firmware update ready to install: {devices}.', {devices}) : t('Firmware updates ready to install on {n} devices: {devices}.', {n: String(list.length), devices});
         }
+        case 'system-update-health':
+            // openccu-lite task 532: the last update left something that differs from before it
+            if (p.running && p.target && p.running !== p.target) return t('The update to {version} was not installed: the system still runs {running}.', {version: p.target, running: p.running});
+            return Number(p.count) > 1
+                ? t('After the update to {version} something differs from before it: {n} findings on the Updates page.', {version: p.target ?? '', n: String(p.count)})
+                : t('After the update to {version} something differs from before it: see the Updates page.', {version: p.target ?? ''});
         case 'system-update-available':
             // occulited task 123: the feed's last check offers a newer release in the system's channel
             return p.channel && p.channel !== 'stable'
@@ -607,6 +613,7 @@ const LINK_LABELS: Record<string, string> = {
     'radio-firmware': 'Radio firmware',
     'addon-update': 'Manage addons',
     'system-update-available': 'Updates',
+    'system-update-health': 'Updates',
     'device-update-ready': 'Updates',
     'catalog-check': 'Manage addons',
     'radio-module-unusable': 'Radio firmware',

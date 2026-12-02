@@ -79,6 +79,7 @@ import (
 	"github.com/hobbyquaker/occulited/internal/sysupdate"
 	"github.com/hobbyquaker/occulited/internal/trust"
 	"github.com/hobbyquaker/occulited/internal/ui"
+	"github.com/hobbyquaker/occulited/internal/updatehealth"
 	"github.com/hobbyquaker/occulited/internal/warnings"
 )
 
@@ -1163,7 +1164,9 @@ func run(opts daemonOptions) error {
 	}, HmIPServerDiagrams: func() bool { return cfg.HmIPServer.Diagrams }, OnHmIPServerDiagrams: func(on bool) error {
 		cfg.HmIPServer.Diagrams = on // task 33: read by the radio steps at hmipserver's next start
 		return config.Save(*cfgPath, cfg)
-	}, WebBase: "http://" + cfg.Listen, MetaRecovered: loaded.RecoveredFromBackup, NetTx: netTx, IPv6: ipv6Tx, Run: run, RunStdin: runStdin, Firewall: fwm, Health: sampler, SysHist: sysHist, IOWatch: ioWatch, IOAccounting: ioAccounting, UserfsMount: userfsMount, Updates: updates, FirstBoot: firstBoot, ChangeKey: changeKey, SetLogLevel: setLogLevel, InitInterface: initInterface, AddonCtl: addonCtl, InstallToken: installToken, Feed: feed, Cert: certSvc, RadioFirmware: radioFW, RadioConnections: radioConn, RadioBusy: radioBusy, HmIPLocalKey: localKey, HmIPDeviceKeys: deviceKeys, ImportRecord: importRecord, NamesImport: metaAPI.ImportNamesFromSBK, ConfirmTicket: users.RedeemConfirmed, FirewallRules: fwRules, HTTPS: httpsCfg, ClassicRPC: &system.ClassicRPCConfig{Root: root, Run: run, Systemd: root.HasSystemd()}, WiFi: wifiService(root, root.HasSystemd()), Power: &system.Power{Root: root, Systemd: root.HasSystemd(), Run: run}, RadioInterfaces: radioIfs, Storage: storage, Thermal: thermal, Clock: clock, BootTiming: bootTiming, Version: version, Commit: commit, BackupHooks: backupHooks}
+	}, WebBase: "http://" + cfg.Listen, MetaRecovered: loaded.RecoveredFromBackup, NetTx: netTx, IPv6: ipv6Tx, Run: run, RunStdin: runStdin, Firewall: fwm, Health: sampler, SysHist: sysHist, IOWatch: ioWatch, IOAccounting: ioAccounting, UserfsMount: userfsMount, Updates: updates, FirstBoot: firstBoot, ChangeKey: changeKey, SetLogLevel: setLogLevel, InitInterface: initInterface, AddonCtl: addonCtl, InstallToken: installToken, Feed: feed, Cert: certSvc, RadioFirmware: radioFW, RadioConnections: radioConn, RadioBusy: radioBusy, HmIPLocalKey: localKey, HmIPDeviceKeys: deviceKeys, ImportRecord: importRecord, NamesImport: metaAPI.ImportNamesFromSBK, ConfirmTicket: users.RedeemConfirmed, FirewallRules: fwRules, HTTPS: httpsCfg, ClassicRPC: &system.ClassicRPCConfig{Root: root, Run: run, Systemd: root.HasSystemd()}, WiFi: wifiService(root, root.HasSystemd()), Power: &system.Power{Root: root, Systemd: root.HasSystemd(), Run: run}, RadioInterfaces: radioIfs, Storage: storage, Thermal: thermal, Clock: clock, BootTiming: bootTiming, Version: version, Commit: commit, BackupHooks: backupHooks,
+		// openccu-lite task 532: what an update expects, and the history of what each left
+		UpdateHealth: &updatehealth.Store{Dir: cfg.StateDir}}
 	// openccu-lite task 232: the server a purpose's pins are taken from - the OIDC issuer as the
 	// configuration file has it now, the ACME directory the settings point at
 	sysAPI.PinTarget = func(purpose string) string {
@@ -1611,6 +1614,9 @@ func run(opts daemonOptions) error {
 	// openccu-lite task 366: a flashed bootloader update's files out of /boot
 	go sysAPI.Bootloader.CleanAtStart(ctx)
 	go bootTiming.Run(ctx) // finishes the record of the reboot before this boot, if one was marked
+	// openccu-lite task 532: the update that was installed before this start is checked once the
+	// boot has settled - the version, the addons, the configuration, the units
+	go sysAPI.RunUpdateHealth(ctx, -1)
 	if bt, sh := sysAPI.BackupTargets, sysAPI.Shares; bt != nil && sh != nil {
 		// task 228: task 86's NFS/SMB targets become shares, before either renders units
 		migrateShares(ctx, bt, sh, log)

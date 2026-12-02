@@ -270,6 +270,7 @@ func (a *SystemAPI) warningSources() []warnings.Source {
 		{IDs: []string{"radio-module-unusable", "radio-firmware"}, Eval: a.radioFirmwareWarnings},
 		{IDs: []string{"addon-update"}, Eval: a.addonUpdateWarning},
 		{IDs: []string{warnings.SystemUpdateID}, Eval: a.systemUpdateWarning},               // occulited task 123
+		{IDs: []string{UpdateHealthID}, Eval: a.updateHealthWarning},                        // openccu-lite task 532
 		{IDs: []string{DeviceUpdateReadyID}, Lists: true, Eval: a.deviceUpdateReadyWarning}, // occulited task 126
 		{IDs: []string{"catalog-check"}, Eval: a.catalogCheckWarning},                       // occulited B-52
 		{IDs: []string{"rpc-stalled"}, Eval: a.rpcStallWarnings},

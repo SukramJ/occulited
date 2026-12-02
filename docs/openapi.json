@@ -16578,6 +16578,98 @@
         ],
         "type": "object"
       },
+      "UpdateHealthView": {
+        "properties": {
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdatehealthResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "latest",
+          "pending"
+        ],
+        "type": "object"
+      },
+      "UpdatehealthProblem": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "found": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "UpdatehealthResult": {
+        "properties": {
+          "acknowledged": {
+            "type": "boolean"
+          },
+          "checked": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/UpdatehealthProblem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "acknowledged",
+          "checked",
+          "file",
+          "from",
+          "ok",
+          "problems",
+          "started",
+          "to"
+        ],
+        "type": "object"
+      },
       "UsbDiskView": {
         "properties": {
           "loop": {
@@ -41986,6 +42078,16 @@
                         }
                       ]
                     },
+                    "health": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/UpdateHealthView"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "running": {
                       "$ref": "#/components/schemas/SystemVersion"
                     },
@@ -42004,6 +42106,7 @@
                     "busy",
                     "container",
                     "feed",
+                    "health",
                     "running",
                     "staged"
                   ],
@@ -42212,6 +42315,148 @@
           }
         ],
         "summary": "Downloads the available release, or a named version; with background a job that answers 202 at once",
+        "tags": [
+          "system/system-update"
+        ],
+        "x-occulite-scopes": [
+          "power"
+        ]
+      }
+    },
+    "/api/system/v1/system-update/history": {
+      "get": {
+        "operationId": "getSystemSystemUpdateHistory",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "history": {
+                      "items": {
+                        "$ref": "#/components/schemas/UpdatehealthResult"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "history"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "system:read"
+            ]
+          },
+          {
+            "cookie": [
+              "system:read"
+            ]
+          }
+        ],
+        "summary": "The system updates' results, the newest first: what each installed and what differed after it",
+        "tags": [
+          "system/system-update"
+        ],
+        "x-occulite-scopes": [
+          "system:read"
+        ]
+      }
+    },
+    "/api/system/v1/system-update/history/ack": {
+      "post": {
+        "operationId": "postSystemSystemUpdateHistoryAck",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "acknowledged": {
+                          "type": "boolean"
+                        },
+                        "latest": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/UpdatehealthResult"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "acknowledged",
+                        "latest"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "acknowledged": {
+                          "type": "boolean"
+                        },
+                        "latest": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "acknowledged",
+                        "latest"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "power"
+            ]
+          },
+          {
+            "cookie": [
+              "power"
+            ]
+          }
+        ],
+        "summary": "Marks the newest update's result as seen",
         "tags": [
           "system/system-update"
         ],

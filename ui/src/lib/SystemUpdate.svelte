@@ -17,6 +17,8 @@
     import {link} from './router.svelte';
     import {pageLife} from './pagelife.svelte';
     import BootBar from './BootBar.svelte';
+    import UpdateResult from './UpdateResult.svelte';
+    import type {UpdateHealth} from './updatehealth';
     import HSTSClearing from './HSTSClearing.svelte';
     import Help from './Help.svelte';
     import {EASE_MS, type BootEntry} from './bootbar';
@@ -41,6 +43,8 @@
     // will ask of it; `image` - what its image says about itself (the version it really is)
     interface Staged { file: string; size: number; kind: string; version?: string; board?: string; warning?: string; recovery_armed: boolean; way_back?: boolean; checked?: boolean; image?: {version?: string; lite?: string; product?: string; platform?: string}; direction?: 'upgrade' | 'same' | 'downgrade' | 'other' }
     let staged = $state<Staged | null>(null);
+    // openccu-lite task 532: the last update's check at the first start after it
+    let health = $state<UpdateHealth | null>(null);
     interface Feed { enabled: boolean; channel?: string; none_in_channel?: boolean; feed_url?: string; checked?: string; error?: string; error_host?: string; error_timeout?: number; installed_newer?: boolean; downloading?: string; download_error?: string; download?: DownloadProgress; available: {version: string; name: string; size: number; newer: boolean; notes_url?: string; published?: string} | null }
     let feed = $state<Feed | null>(null);
     // occulited task 170: the download's progress as GET /system-update's feed carries it
@@ -110,9 +114,10 @@
     let updNotice = $state('');
     async function loadUpdate() {
         try {
-            const r = await api.get<{running?: Running; staged: Staged | null; feed: Feed | null; busy?: Busy | null}>('/api/system/v1/system-update');
+            const r = await api.get<{running?: Running; staged: Staged | null; feed: Feed | null; busy?: Busy | null; health?: UpdateHealth | null}>('/api/system/v1/system-update');
             running = r.running ?? null;
             staged = r.staged;
+            health = r.health ?? null;
             feed = r.feed;
             // occulited task 170: this tab's download ended - its note, or its failure in words
             const d = r.feed?.download;
@@ -389,6 +394,8 @@
     <!-- task 51: what an uploaded release file is, behind the section's ?; a container has no
          upload, so nothing to explain there -->
     <h2>{t('System update')}{#if !container}<Help>{t('A release file for this platform: a newer openccu-lite, or OpenCCU\'s own release zip to go back. The file is checked and staged exactly as the CCU WebUI did it; the recovery system installs it at the next boot and keeps /usr/local (pairings, keys, addons, the names).')}</Help>{/if}</h2>
+    <!-- openccu-lite task 532: what the last update left, until it is acknowledged; the history behind it -->
+    {#if !installPhase}<UpdateResult {health} onchanged={loadUpdate} />{/if}
     {#if updNotice}<div class="ol-notice">{updNotice}</div>{/if}
     <!-- B-111: the last download's failure, for a tab that did not start it; the controls are back -->
     {#if !updNotice && !busy && feed?.download_error}<div class="ol-notice error" data-download-error>{t('The last download failed: {e}', {e: feed.download_error})}</div>{/if}

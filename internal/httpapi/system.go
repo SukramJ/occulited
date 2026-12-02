@@ -56,6 +56,7 @@ import (
 	"github.com/hobbyquaker/occulited/internal/system"
 	"github.com/hobbyquaker/occulited/internal/sysupdate"
 	"github.com/hobbyquaker/occulited/internal/trust"
+	"github.com/hobbyquaker/occulited/internal/updatehealth"
 	"github.com/hobbyquaker/occulited/internal/warnings"
 )
 
@@ -386,6 +387,9 @@ type SystemAPI struct {
 	// system update's install and the restore mark the reboot before they start it. nil = no
 	// marker, GET /boot-expect answers the product default and POST /boot-timing 501.
 	BootTiming *bootexpect.Recorder
+	// UpdateHealth is the check of a system update at the first start after it and the update
+	// history (openccu-lite task 532); nil = no check, the routes answer empty.
+	UpdateHealth *updatehealth.Store
 
 	// Warnings is the Status page's warnings and their silences (task 81, WarningTracker); nil =
 	// the routes answer 501.
@@ -676,6 +680,8 @@ func (a *SystemAPI) Register(mux *http.ServeMux) {
 	route(mux, auth.ScopePower, "POST "+p+"/system-update/download", a.systemUpdateDownload)
 	route(mux, auth.ScopeSystemRead, "GET "+p+"/system-update/download", a.systemUpdateDownloadProgress)
 	route(mux, auth.ScopePower, "GET "+p+"/system-update/releases", a.systemUpdateReleases)
+	route(mux, auth.ScopeSystemRead, "GET "+p+"/system-update/history", a.systemUpdateHistory)
+	route(mux, auth.ScopePower, "POST "+p+"/system-update/history/ack", a.systemUpdateHistoryAck)
 	route(mux, auth.ScopeSystemRead, "GET "+p+"/hmipserver/settings", a.hmipServerSettings)
 	route(mux, auth.ScopeAddonsWrite, "POST "+p+"/addons/{id}/remove-rc-entry", a.addonRemoveRCEntry)
 	route(mux, auth.ScopeSystemWrite, "PUT "+p+"/hmipserver/settings", a.hmipServerSettingsPut)
@@ -3248,7 +3254,7 @@ func (a *SystemAPI) systemUpdate(w http.ResponseWriter, _ *http.Request) {
 	// container: "lxc" when the rootfs is a template that is swapped on the host (task 34);
 	// the feed still says whether a newer template exists, nothing here downloads or installs it
 	running := a.Root.ReadVersion()
-	out := map[string]any{"running": running, "staged": stagedDirection(running, a.Root.StagedSystemUpdate()), "feed": nil, "container": a.Root.Container(), "busy": a.upd.view()}
+	out := map[string]any{"running": running, "staged": stagedDirection(running, a.Root.StagedSystemUpdate()), "feed": nil, "container": a.Root.Container(), "busy": a.upd.view(), "health": a.updateHealthView()}
 	if a.Feed != nil {
 		out["feed"] = a.Feed.State()
 	}
@@ -3586,8 +3592,14 @@ func (a *SystemAPI) systemUpdateInstall(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	a.markBoot(bootexpect.KindUpdate)
+	// openccu-lite task 532: what this update is to install and how the system looks now, for
+	// the check at the first start after it
+	a.expectUpdate(r.Context(), a.Root.StagedSystemUpdate())
 	if err := a.Manager.Reboot(context.Background()); err != nil {
 		a.unmarkBoot()
+		if a.UpdateHealth != nil {
+			a.UpdateHealth.Forget()
+		}
 		release()
 		writeJSON(w, 200, map[string]any{"armed": true, "rebooting": false, "message": err.Error()})
 		return
