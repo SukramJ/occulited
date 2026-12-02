@@ -64,6 +64,9 @@ func TestCompare(t *testing.T) {
 			a.Configs = map[string]string{"/etc/config/ids": "", "/etc/config/rfd.conf": "bb"}
 		},
 			[]Problem{{Code: ProblemConfigMissing, Subject: "/etc/config/ids"}}},
+		{"a file an older occulited kept and this one does not watch any more (task 532 narrowed the list)", func(e *Expectation, a *Snapshot) {
+			e.Before.Configs["/usr/local/etc/occulite/occulited.json"] = "ee"
+		}, nil},
 		{"a file that was not there before may appear", func(_ *Expectation, a *Snapshot) { a.Configs["/etc/config/keys"] = "dd" }, nil},
 		{"a unit failed that had not", func(_ *Expectation, a *Snapshot) {
 			a.Failed = []string{"rfd.service", "old-failure.service", "addon-hmm.service"}
@@ -78,7 +81,7 @@ func TestCompare(t *testing.T) {
 		{"several at once, in a fixed order", func(_ *Expectation, a *Snapshot) {
 			a.Version = "2.1.0-rc.0"
 			a.Addons = nil
-			a.Configs = map[string]string{}
+			a.Configs = map[string]string{"/etc/config/ids": "", "/etc/config/rfd.conf": "", "/etc/config/keys": ""}
 			a.Failed = []string{"b.service", "a.service"}
 			a.RootReadOnly = false
 		}, []Problem{

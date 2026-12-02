@@ -141,8 +141,12 @@ func Compare(e Expectation, after Snapshot) Result {
 	}
 	sort.Strings(paths)
 	for _, p := range paths {
-		before, got := e.Before.Configs[p], after.Configs[p]
+		before := e.Before.Configs[p]
+		got, watched := after.Configs[p]
 		switch {
+		case !watched:
+			// the running occulited no longer counts it among the kept files (an expectation
+			// written by an older one, whose list was longer): a release may change it
 		case before == "":
 			// it was not there before: nothing to keep
 		case got == "":

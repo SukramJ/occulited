@@ -65,7 +65,6 @@ func TestUpdateHealth(t *testing.T) {
 	write("proc/uptime", "500.00 400.00\n")
 	write("etc/config/ids", "identity of the radio\n")
 	write("etc/config/rfd.conf", "Listen Port = 32001\n")
-	write("usr/local/etc/occulite/occulited.json", "{}\n")
 	_ = os.MkdirAll(filepath.Join(root, "usr/local/tmp"), 0o755)
 
 	box := &healthBox{

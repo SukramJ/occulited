@@ -3,6 +3,7 @@ package system
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"testing"
 )
 
@@ -23,7 +24,8 @@ func TestUpdateSnapshotPieces(t *testing.T) {
 	if v, ok := got["/etc/config/keys"]; !ok || v != "" {
 		t.Errorf("a file that is not there: %q %v, want an empty entry", v, ok)
 	}
-	if len(UpdateKeptConfigs) < 5 {
+	// task 532: the radio's identity only - files a release may migrate are not kept
+	if strings.Join(UpdateKeptConfigs, " ") != "/etc/config/ids /etc/config/keys /etc/config/hmip_address.conf /etc/config/rfd.conf" {
 		t.Errorf("the kept files: %v", UpdateKeptConfigs)
 	}
 	if v := r.BootVersion(); v != "2.1.0-rc.1" {

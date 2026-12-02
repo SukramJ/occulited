@@ -11,17 +11,16 @@ import (
 // What an update must leave as it was (openccu-lite task 532): the pieces of a snapshot that
 // come from the filesystem. The services and the addons come from their managers.
 
-// UpdateKeptConfigs are the files no system update may change: the radio's identity and keys,
-// the interface list, and occulited's own configuration and names. What the build lanes compared
-// by checksum after every lab update, and the two files a lost pairing would begin with.
+// UpdateKeptConfigs are the files no system update may change: the radio's identity, its keys,
+// its address and the BidCos daemon's configuration - a lost pairing begins with one of them.
+// Files a release may migrate on purpose (the interface list, occulited's own configuration and
+// names) are not among them, or the check would report them after every such release (the
+// maintainer, 2026-12-02, task 532).
 var UpdateKeptConfigs = []string{
-	"/etc/config/InterfacesList.xml",
-	"/etc/config/rfd.conf",
 	"/etc/config/ids",
 	"/etc/config/keys",
 	"/etc/config/hmip_address.conf",
-	"/usr/local/etc/occulite/occulited.json",
-	"/usr/local/etc/occulite/meta.json",
+	"/etc/config/rfd.conf",
 }
 
 // ConfigChecksums is path -> sha256 for the files given, "" for one that is not there or cannot
