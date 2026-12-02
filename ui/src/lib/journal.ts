@@ -84,6 +84,7 @@ export interface JournalSettings {
     sync_interval: string;
     target_max_use: string;
     target_max_age: string;
+    target_max_boots: string;
 }
 
 /**
@@ -101,5 +102,7 @@ export function journalBody(j: JournalConfig): JournalSettings {
         sync_interval: j.sync_interval ?? '',
         target_max_use: j.target_max_use ?? '',
         target_max_age: j.target_max_age ?? '',
+        // task 197: a limit by boots is a stick's or a share's; the userfs is limited by size only
+        target_max_boots: (j.target || 'userfs') === 'userfs' ? '' : (j.target_max_boots ?? ''),
     };
 }

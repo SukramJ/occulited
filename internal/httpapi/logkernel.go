@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,10 +64,13 @@ func bootName(b string) string {
 }
 
 // bootsCache keeps the journal's boot list for bootsTTL: --list-boots reads the head and tail of
-// every journal file, and a persistent journal on a card has many.
+// every journal file, and a persistent journal on a card has many. With the copies on a USB stick
+// or a share it is kept until the next copy instead (task 197, JournalCopiesStamp): only a copy
+// changes the earlier boots there, and every list read the stick's every file.
 type bootsCache struct {
 	mu    sync.Mutex
 	at    time.Time
+	stamp string
 	boots []system.Boot
 	// starts: an earlier boot's start by its last entry (B-114), kept while the process runs - an
 	// ended boot's last entry does not change; a lookup that failed is asked again with the next list
@@ -84,7 +88,12 @@ func (a *SystemAPI) journalBoots(ctx context.Context) ([]system.Boot, error) {
 	c := &a.bootList
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.boots != nil && time.Since(c.at) < bootsTTL {
+	stamp := a.Root.JournalCopiesStamp()
+	if c.boots != nil && stamp != "" && stamp == c.stamp {
+		// the running boot goes on in RAM, which the kept list does not follow: it lasts until now
+		return runningUntilNow(c.boots, a.Root.BootID()), nil
+	}
+	if c.boots != nil && stamp == "" && c.stamp == "" && time.Since(c.at) < bootsTTL {
 		return c.boots, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -93,13 +102,24 @@ func (a *SystemAPI) journalBoots(ctx context.Context) ([]system.Boot, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.boots, c.at = boots, time.Now()
+	c.boots, c.at, c.stamp = boots, time.Now(), stamp
 	for id, s := range c.starts {
 		if !s.ok {
 			delete(c.starts, id)
 		}
 	}
 	return boots, nil
+}
+
+// runningUntilNow is a kept boot list whose running boot's last entry is now.
+func runningUntilNow(boots []system.Boot, current string) []system.Boot {
+	out := slices.Clone(boots)
+	for i := range out {
+		if current != "" && out[i].BootID == current {
+			out[i].Last = time.Now().Format(time.RFC3339)
+		}
+	}
+	return out
 }
 
 // resolveBoot names an earlier boot by its id for journalctl (B-114). On the Pi 4 without a

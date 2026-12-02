@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -383,20 +383,23 @@ func parentOf(status string) int {
 // them as sshd, a newer one as sshd-session; both are asked for. journalctl runs as occulited, which
 // reads the journal (the systemd-journal group), as the Log page does - not through the helper,
 // whose program list has no journalctl; run is a test's stand-in, nil runs journalctl.
+//
+// Task 197: with the journal's copies on a stick a read takes only what came since the last one
+// (JournalTail) and adds it to the logins found before.
 func (r Root) sshLogins(ctx context.Context, run Runner) map[int]SSHSession {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	args := append([]string{"-b", "-t", "sshd-session", "-t", "sshd", "-o", "json", "--no-pager", "-q", "-g", "^Accepted "}, JournalFileArgs(r)...)
-	var out []byte
-	var err error
-	if run != nil {
-		out, err = run(ctx, "journalctl", args...)
-	} else {
-		out, err = exec.CommandContext(ctx, "journalctl", args...).Output()
+	st := &sshLoginReads
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	args := []string{"-t", "sshd-session", "-t", "sshd", "-o", "json", "--no-pager", "-q", "-g", "^Accepted "}
+	out, fresh, err := st.tail.Read(ctx, r, run, args, nil)
+	if fresh || st.logins == nil {
+		st.logins = map[int]SSHSession{}
 	}
-	logins := map[int]SSHSession{}
+	logins := st.logins
 	if err != nil {
-		return logins
+		return maps.Clone(logins)
 	}
 	sc := bufio.NewScanner(strings.NewReader(string(out)))
 	sc.Buffer(make([]byte, 1<<16), 1<<20)
@@ -421,7 +424,14 @@ func (r Root) sshLogins(ctx context.Context, run Runner) map[int]SSHSession {
 		}
 		logins[pid] = s // a later line of the same pid (a reused one) wins
 	}
-	return logins
+	return maps.Clone(logins)
+}
+
+// sshLoginReads keeps the logins of this boot read so far (task 197, sshLogins).
+var sshLoginReads struct {
+	mu     sync.Mutex
+	tail   JournalTail
+	logins map[int]SSHSession
 }
 
 // ErrNoSession is an id that is not an open SSH connection.

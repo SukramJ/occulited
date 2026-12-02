@@ -12981,6 +12981,9 @@
           "target_max_age": {
             "type": "string"
           },
+          "target_max_boots": {
+            "type": "string"
+          },
           "target_max_use": {
             "type": "string"
           },
@@ -13037,6 +13040,7 @@
           "target",
           "target_free",
           "target_max_age",
+          "target_max_boots",
           "target_max_use",
           "target_max_use_default",
           "target_ok",

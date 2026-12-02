@@ -236,7 +236,7 @@ test('a save sends storage, the copy settings and no persist, and the answer not
     await page.locator('#ol-jr-runtime').fill('8M');
     await panel.getByRole('button', {name: 'Save'}).click();
     await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0]).toEqual({storage: 'ram', target: 'userfs', runtime_max_use: '8M', system_max_use: '', system_max_file: '', rate_limit_burst: '', sync_interval: '', target_max_use: '', target_max_age: ''});
+    expect(bodies[0]).toEqual({storage: 'ram', target: 'userfs', runtime_max_use: '8M', system_max_use: '', system_max_file: '', rate_limit_burst: '', sync_interval: '', target_max_use: '', target_max_age: '', target_max_boots: ''});
     expect(bodies[0]).not.toHaveProperty('persist');
     await expect(panel).toContainText('Saved. The journal stays on the userfs until the next boot; from then on it is in RAM.');
     await expect(panel.locator('.jr-pending')).toBeVisible();
@@ -436,13 +436,69 @@ test('in German: the stick target', async ({page}) => {
 });
 
 test('B-352: how far back the copies on a stick reach, and the stick\'s size limit when none is set', async ({page}) => {
-    await answer(page, {...STICK_ON, target_max_use: '', target_max_use_default: '1024M', target_oldest: '2026-11-15T20:48:00Z'});
+    await answer(page, {...STICK_ON, target_max_use: '', target_max_use_default: '150M', target_oldest: '2026-11-15T20:48:00Z'});
     await locations(page);
     const panel = await openJournal(page);
     await expect(panel.locator('[data-figure="oldest-copy"]')).toContainText('15');
     await expect(panel.locator('[data-figure="oldest-copy"]')).not.toHaveText('—');
     await expect(page.locator('#ol-jr-targetuse')).toHaveValue('');
-    await expect(page.locator('#ol-jr-targetuse')).toHaveAttribute('placeholder', '1024M');
+    await expect(page.locator('#ol-jr-targetuse')).toHaveAttribute('placeholder', '150M');
+});
+
+test('task 197: the copies on a stick limited by size or by boots, the field keeping its box', async ({page}) => {
+    await answer(page, {...STICK_ON, target_max_use: '', target_max_use_default: '150M'});
+    await locations(page);
+    const bodies: Record<string, unknown>[] = [];
+    await page.route(JOURNAL, async (route: Route) => {
+        if (route.request().method() !== 'PUT') return route.fallback();
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        bodies.push(body);
+        await route.fulfill({json: {...STICK_ON, ...body}});
+    });
+    const panel = await openJournal(page);
+    const field = panel.locator('[data-field="copies-limit"]');
+    const by = page.locator('#ol-jr-limitby');
+    await expect(by).toHaveValue('size');
+    await expect(field).toContainText('TARGET_MAX_USE');
+    const before = await field.boundingBox();
+    await by.selectOption('boots');
+    await expect(page.locator('#ol-jr-targetuse')).toHaveCount(0);
+    await expect(page.locator('#ol-jr-targetboots')).toHaveValue('10');
+    await expect(field).toContainText('TARGET_MAX_BOOTS');
+    const after = await field.boundingBox();
+    expect(after?.height).toBe(before?.height);
+    expect(after?.width).toBe(before?.width);
+    await page.locator('#ol-jr-targetboots').fill('5');
+    await panel.getByRole('button', {name: 'Save'}).click();
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0]).toMatchObject({target: 'usb:LOG_STICK/journal', target_max_boots: '5'});
+    // the answer keeps the choice; back to size clears it
+    await expect(by).toHaveValue('boots');
+    await by.selectOption('size');
+    await expect(page.locator('#ol-jr-targetuse')).toHaveAttribute('placeholder', '150M');
+    await panel.getByRole('button', {name: 'Save'}).click();
+    await expect.poll(() => bodies.length).toBe(2);
+    expect(bodies[1]).toMatchObject({target_max_boots: ''});
+});
+
+test('task 197: the userfs is limited by size only', async ({page}) => {
+    await answer(page, {...RAM_SYNC, target_max_use_default: '64M'});
+    await openJournal(page);
+    await expect(page.locator('#ol-jr-limitby')).toHaveCount(0);
+    await expect(page.locator('#ol-jr-targetuse')).toBeVisible();
+});
+
+test('task 197 in German: the limit by boots', async ({page}) => {
+    await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
+    await answer(page, {...STICK_ON, target_max_boots: '7'});
+    await locations(page);
+    await page.goto('/system/log');
+    await page.getByRole('button', {name: 'Protokoll-Einstellungen'}).click();
+    await page.getByRole('dialog', {name: 'Protokoll-Einstellungen'}).getByRole('tab', {name: 'Journal'}).click();
+    await expect(page.locator('#ol-jr-limitby option[value="boots"]')).toHaveText('nach Systemstarts');
+    await expect(page.locator('#ol-jr-limitby')).toHaveValue('boots');
+    await expect(page.locator('#ol-jr-targetboots')).toHaveValue('7');
+    await expect(page.locator('[data-field="copies-limit"]')).toContainText('Kopien: Limit');
 });
 
 test('B-352: no copies yet, and the userfs keeps 64M', async ({page}) => {

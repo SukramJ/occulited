@@ -713,8 +713,11 @@ export interface JournalConfig {
     sync_interval: string;
     target_max_use: string;
     target_max_age: string;
+    /** task 197: on a USB stick or a share, the copies limited by boots instead of by size - the newest
+     * that many stay, the running one always; '' = by size (target_max_use); refused on the userfs */
+    target_max_boots?: string;
     /** B-352: what an empty target_max_use means for this target - 64M on the userfs and a share, on a
-     * plugged-in USB stick 1G at most a tenth of its free space; '' for a stick that is not plugged in */
+     * plugged-in USB stick 150M (task 197) at most a tenth of its free space; '' for a stick that is not plugged in */
     target_max_use_default?: string;
     /** B-352: when the oldest entry in the copies was written (the start of the span they cover); null = none, or unknown */
     target_oldest?: string | null;

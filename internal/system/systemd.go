@@ -813,7 +813,21 @@ var priorityName = []string{"emerg", "alert", "crit", "err", "warning", "notice"
 // journalctl refuses a --file pattern that matches nothing. nil - the default places - without a
 // stick, or when the stick holds no copy yet. Not for following: that reads what journald writes
 // now, the RAM journal, and a stick's files would only hold the stick while the view is open.
-func (j JournalLog) sourceArgs() []string {
+//
+// Every boot's copies, which this is, only for a read over every boot: the Log page's "all boots",
+// the boot list and the disk usage. A read of one boot names that boot's files (sourceArgsFor).
+func (j JournalLog) sourceArgs() []string { return j.sourceArgsFor("") }
+
+// sourceArgsFor is sourceArgs for one boot (task 197): lite-journal-sync keeps the copies on a
+// stick or a share in one folder per boot (<dir>/<boot id>/), and a read of one boot names the
+// files of that boot's folder - plus the RAM journal for the running boot - instead of all of them:
+// on a Pi 3 with ~420 copies on its stick every read named all 420, journalctl mapped them, and
+// under memory pressure occulited read the stick at GB per hour, mostly for the running boot. A
+// folder that is not a boot's - the machine id's, where the copies lay before the script sorted
+// them - is read with every boot. boot is a boot id, "0" for the running one, or "" for every boot;
+// an offset that is not resolved to an id (-1) reads every boot as before. nil, as sourceArgs: no
+// stick, or no copy on it.
+func (j JournalLog) sourceArgsFor(boot string) []string {
 	if j.Root == "" {
 		return nil
 	}
@@ -821,14 +835,56 @@ func (j JournalLog) sourceArgs() []string {
 	if dir == "" {
 		return nil
 	}
-	stick, _ := filepath.Glob(j.Root.join(dir + "/*/*.journal"))
-	if len(stick) == 0 {
+	this := j.Root.BootID()
+	boot = NormalizeBoot(boot)
+	if boot == "0" {
+		boot = this
+	}
+	one := bootIDRe.MatchString(boot)
+	entries, _ := os.ReadDir(j.Root.join(dir))
+	copies := false
+	var stick []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		files, _ := filepath.Glob(j.Root.join(dir + "/" + e.Name() + "/*.journal"))
+		if len(files) == 0 {
+			continue
+		}
+		copies = true
+		if one && bootIDRe.MatchString(e.Name()) && e.Name() != boot && e.Name() != j.Root.machineID() {
+			continue // another boot's folder
+		}
+		stick = append(stick, files...)
+	}
+	if !copies {
 		return nil
 	}
-	ram, _ := filepath.Glob(j.Root.join("/run/log/journal/*/*.journal"))
-	root := filepath.Clean(string(j.Root))
+	var ram []string
+	if !one || boot == this {
+		ram = j.Root.ramJournalFiles()
+	}
+	return fileArgs(j.Root, append(ram, stick...))
+}
+
+// ramJournalFiles: the RAM journal's files, as paths below the Root.
+func (r Root) ramJournalFiles() []string {
+	ram, _ := filepath.Glob(r.join("/run/log/journal/*/*.journal"))
+	return ram
+}
+
+// machineID is /etc/machine-id; "" where it cannot be read.
+func (r Root) machineID() string {
+	return strings.TrimSpace(readFile(r.join("/etc/machine-id")))
+}
+
+// fileArgs names files below the Root as journalctl --file arguments, with the paths journalctl
+// sees.
+func fileArgs(r Root, files []string) []string {
+	root := filepath.Clean(string(r))
 	var out []string
-	for _, f := range append(ram, stick...) {
+	for _, f := range files {
 		if root != "/" {
 			f = "/" + strings.TrimPrefix(strings.TrimPrefix(f, root), "/")
 		}
@@ -839,8 +895,9 @@ func (j JournalLog) sourceArgs() []string {
 
 // JournalFileArgs is sourceArgs for the other readers of this boot's journal (an addon's last lines,
 // the ssh logins, the kernel's errors): with the copies on a USB stick, what this boot logged
-// before the last copy is only there.
-func JournalFileArgs(r Root) []string { return JournalLog{Root: r}.sourceArgs() }
+// before the last copy is only there - in this boot's folder (task 197), which with the RAM journal
+// is all such a read names.
+func JournalFileArgs(r Root) []string { return JournalLog{Root: r}.sourceArgsFor("0") }
 
 // namesFiles: the arguments name journal files (sourceArgs).
 func namesFiles(args []string) bool {
@@ -855,7 +912,12 @@ func namesFiles(args []string) bool {
 func (j JournalLog) args(q LogQuery) []string {
 	args := []string{"-o", "json", "--no-pager", "-q"}
 	if !q.Follow {
-		args = append(args, j.sourceArgs()...)
+		// task 197: one boot's files for a read of one boot; the kernel's log alone is this boot's
+		boot := q.Boot
+		if boot == "" && q.Kernel {
+			boot = "0"
+		}
+		args = append(args, j.sourceArgsFor(boot)...)
 	}
 	// -n 0 matters when following: without it journalctl -f replays its default ten lines - and
 	// Follow's default of 50 replayed the tail the page had just loaded (28.3, the Log filter
@@ -1045,7 +1107,7 @@ func (j JournalLog) kernelClock(ctx context.Context) func(bootID string) (time.T
 // __MONOTONIC_TIMESTAMP. The boot is named by its id, which journalctl finds whatever the entries'
 // dates say (B-114).
 func (j JournalLog) lastEntryStart(ctx context.Context, id string) (time.Time, bool) {
-	args := append([]string{"-o", "json", "--no-pager", "-q", "-n", "1", "--boot=" + id}, j.sourceArgs()...)
+	args := append([]string{"-o", "json", "--no-pager", "-q", "-n", "1", "--boot=" + id}, j.sourceArgsFor(id)...)
 	var out []byte
 	var err error
 	if j.Run != nil {

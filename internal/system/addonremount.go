@@ -3,7 +3,6 @@ package system
 import (
 	"context"
 	"encoding/json"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +29,8 @@ type remountScan struct {
 	mu  sync.Mutex
 	at  time.Time
 	ids map[string]bool
+	// task 197: with the journal's copies on a stick, each check reads only what is new
+	tail JournalTail
 }
 
 // RemountRefused answers the ids of the addons whose unit output in this boot holds a refused
@@ -40,22 +41,25 @@ func (a *SystemdAddons) RemountRefused(ctx context.Context) map[string]bool {
 	if a.remount.ids != nil && time.Since(a.remount.at) < remountCacheTTL {
 		return a.remount.ids
 	}
-	ids := map[string]bool{}
-	args := append([]string{"-b", "-q", "--no-pager", "-o", "json", "--output-fields=_SYSTEMD_UNIT", "-g", remountPattern}, JournalFileArgs(a.Scripts.Root)...)
-	var out []byte
-	var err error
+	var run Runner
 	if a.Journalctl != nil {
-		out, err = a.Journalctl(ctx, args...)
-	} else {
-		out, err = exec.CommandContext(ctx, "journalctl", args...).Output()
+		run = func(ctx context.Context, _ string, args ...string) ([]byte, error) { return a.Journalctl(ctx, args...) }
 	}
-	if err != nil && len(out) == 0 {
-		// nothing matched (exit 1), or no journalctl: nothing to mark; try again next time
-		a.remount.at, a.remount.ids = time.Now(), ids
-		return ids
+	args := []string{"-q", "--no-pager", "-o", "json", "--output-fields=_SYSTEMD_UNIT", "-g", remountPattern}
+	out, fresh, err := a.remount.tail.Read(ctx, a.Scripts.Root, run, args, nil)
+	ids := map[string]bool{}
+	if !fresh {
+		// what came since the last check, added to what the checks before found
+		for id := range a.remount.ids {
+			ids[id] = true
+		}
 	}
-	for _, id := range remountUnits(out) {
-		ids[id] = true
+	// err without output: nothing matched (exit 1), or no journalctl - nothing to mark; try again
+	// next time
+	if err == nil || len(out) > 0 {
+		for _, id := range remountUnits(out) {
+			ids[id] = true
+		}
 	}
 	a.remount.at, a.remount.ids = time.Now(), ids
 	return ids

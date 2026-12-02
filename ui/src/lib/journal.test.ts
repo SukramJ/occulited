@@ -75,9 +75,16 @@ describe('journalBody', () => {
             sync_interval: '1h',
             target_max_use: '',
             target_max_age: '30d',
+            target_max_boots: '',
         });
         expect('persist' in body).toBe(false);
         expect('last_sync' in body).toBe(false);
+    });
+    it('sends a limit by boots for a stick or a share only (task 197)', () => {
+        expect(journalBody({...view, target: 'usb:LOG/journal', target_max_boots: '10'}).target_max_boots).toBe('10');
+        expect(journalBody({...view, target: 'share:nas/journal', target_max_boots: '3'}).target_max_boots).toBe('3');
+        expect(journalBody({...view, target: 'userfs', target_max_boots: '10'}).target_max_boots).toBe('');
+        expect(journalBody({...view, target: 'usb:LOG/journal'}).target_max_boots).toBe('');
     });
     it('keeps an empty storage as the product default', () => {
         expect(journalBody({...view, storage: ''}).storage).toBe('');

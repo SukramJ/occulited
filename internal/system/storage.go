@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -257,6 +258,10 @@ type Storage struct {
 	kernel     []LogLine
 	kernelOK   bool
 	kernelAt   time.Time
+	// task 197: the kernel's errors of this boot read so far, and where the read got to
+	kernelTail JournalTail
+	kernelAcc  []LogLine
+	kernelRun  Runner // a test's journalctl; nil runs it
 	samplesMu  sync.Mutex
 
 	// task 84: the log files beside the journal, scanned at most every logScanEvery
@@ -892,22 +897,31 @@ func (s *Storage) readKernelLog(ctx context.Context) ([]LogLine, error) {
 		}
 		return lines, nil
 	}
-	cmd := exec.CommandContext(ctx, "journalctl", append([]string{"-k", "-b", "-p", "3", "-o", "json", "--no-pager", "-q", "-n", "5000"}, JournalFileArgs(s.Root)...)...)
-	out, err := cmd.Output()
+	// task 197: with the copies on a stick only what came since the last scan, added to what the
+	// scans before found (JournalTail); otherwise the boot's newest kernelLinesMax, as before
+	out, fresh, err := s.kernelTail.Read(ctx, s.Root, s.kernelRun, []string{"-k", "-p", "3", "-o", "json", "--no-pager", "-q"}, []string{"-n", strconv.Itoa(kernelLinesMax)})
 	var ee *exec.ExitError
 	if err != nil && !(errors.As(err, &ee) && len(out) == 0 && len(ee.Stderr) == 0) {
 		return nil, fmt.Errorf("journalctl: %w", err)
 	}
-	lines := []LogLine{}
+	if fresh {
+		s.kernelAcc = nil
+	}
 	sc := bufio.NewScanner(strings.NewReader(string(out)))
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
 		if l, ok := ParseJournalLine(sc.Bytes()); ok {
-			lines = append(lines, l)
+			s.kernelAcc = append(s.kernelAcc, l)
 		}
 	}
-	return lines, nil
+	if n := len(s.kernelAcc); n > kernelLinesMax {
+		s.kernelAcc = slices.Clone(s.kernelAcc[n-kernelLinesMax:])
+	}
+	return append([]LogLine{}, s.kernelAcc...), nil
 }
+
+// kernelLinesMax bounds the kernel's error lines of a boot the storage report counts: its newest.
+const kernelLinesMax = 5000
 
 // attributeKernelErrors counts each storage error line against the disk it names - by the disk,
 // a partition, or the MMC host the card hangs on. A line about a device that is not a listed disk

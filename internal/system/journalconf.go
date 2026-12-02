@@ -94,16 +94,17 @@ const (
 	JournalDefaultTargetMaxUse = "64M"
 )
 
-// The default size limit of the copies on a USB stick (B-352): 1G, but at most a tenth of what the
-// stick has free plus what the copies already take, at least 1M - lite-journal-sync's
-// target_max_use, which also takes the old default 64M as the default there.
+// The default size limit of the copies on a USB stick (B-352): 150M (1G until task 197, whose stick
+// that full occulited read at GB per hour), but at most a tenth of what the stick has free plus what
+// the copies already take, at least 1M - lite-journal-sync's target_max_use, which also takes the
+// old default 64M as the default there.
 const (
-	journalStickMaxUseKiB = 1 << 20
+	journalStickMaxUseKiB = 150 << 10
 	journalStickMinUseKiB = 1 << 10
 )
 
 // JournalStickMaxUse is the size limit lite-journal-sync gives the copies on a stick whose setting
-// is empty: free and copies are bytes, the answer a size as journald writes it (195M, 1024M).
+// is empty: free and copies are bytes, the answer a size as journald writes it (97M, 150M).
 func JournalStickMaxUse(free, copies int64) string {
 	if free < 0 {
 		free = 0
@@ -134,8 +135,13 @@ type JournalConfig struct {
 	SyncInterval string `json:"sync_interval"`
 	TargetMaxUse string `json:"target_max_use"`
 	TargetMaxAge string `json:"target_max_age"`
+	// TargetMaxBoots limits the copies on a USB stick or a network share by boots instead of by size
+	// (task 197): the newest that many boots stay, the running one always; "" = by size
+	// (TargetMaxUse). lite-journal-sync keeps those copies in one folder per boot; on the userfs the
+	// copies are limited by size only, and the setting is refused there.
+	TargetMaxBoots string `json:"target_max_boots"`
 	// TargetMaxUseDefault is what an empty TargetMaxUse means for this target (B-352): 64M on the
-	// userfs and a share; on a stick that is plugged in 1G, at most a tenth of its free space plus
+	// userfs and a share; on a stick that is plugged in 150M, at most a tenth of its free space plus
 	// the copies (JournalStickMaxUse); "" for a stick that is not.
 	TargetMaxUseDefault string `json:"target_max_use_default"`
 	// TargetOldest is when the oldest entry in the copies was written - the start of the span they
@@ -205,6 +211,8 @@ var (
 	journalIntervalRe = regexp.MustCompile(`^([1-9][0-9]{0,4})(min|h|d)$`)
 	// TARGET_MAX_AGE: a span journalctl --vacuum-time takes
 	journalAgeRe = regexp.MustCompile(`^[1-9][0-9]{0,4}(h|d|w)$`)
+	// TARGET_MAX_BOOTS: a count of boots, 1 to 9999, as lite-journal-sync takes it
+	journalBootsRe = regexp.MustCompile(`^[1-9][0-9]{0,3}$`)
 	// a stick's label as udev's ID_FS_LABEL has it: letters, digits (any script), #+-.:=@_ - which is
 	// also safe unquoted in the file the boot script sources
 	journalLabelRe = regexp.MustCompile(`^[\p{L}\p{N}#+.:=@_-]{1,64}$`)
@@ -350,6 +358,8 @@ func (r Root) readJournalConfig(shareFigures bool) JournalConfig {
 			c.TargetMaxUse = v
 		case "TARGET_MAX_AGE":
 			c.TargetMaxAge = v
+		case "TARGET_MAX_BOOTS":
+			c.TargetMaxBoots = v
 		}
 	}
 	switch storage {
@@ -788,6 +798,7 @@ func (r Root) SetJournalConfig(c JournalConfig) (JournalConfig, error) {
 		"SYNC_INTERVAL":    strings.TrimSpace(c.SyncInterval),
 		"TARGET_MAX_USE":   strings.ToUpper(strings.TrimSpace(c.TargetMaxUse)),
 		"TARGET_MAX_AGE":   strings.TrimSpace(c.TargetMaxAge),
+		"TARGET_MAX_BOOTS": strings.TrimSpace(c.TargetMaxBoots),
 	}
 	body := renderSyslogConfig(readFile(r.join(journalConfig)), set)
 	// an empty value is "the default": leave no KEY= behind, the script tests -n
@@ -852,6 +863,15 @@ func checkJournalConfig(c JournalConfig) error {
 	}
 	if s := strings.TrimSpace(c.TargetMaxAge); s != "" && !journalAgeRe.MatchString(s) {
 		return fmt.Errorf("the age limit is hours, days or weeks, e.g. 30d")
+	}
+	if s := strings.TrimSpace(c.TargetMaxBoots); s != "" {
+		if !journalBootsRe.MatchString(s) {
+			return fmt.Errorf("the limit by boots is a count of boots, 1 to 9999")
+		}
+		t := strings.TrimSpace(c.Target)
+		if !strings.HasPrefix(t, JournalUSBPrefix) && !strings.HasPrefix(t, JournalSharePrefix) {
+			return fmt.Errorf("a limit by boots needs a USB stick or a network share as the target: the copies on the userfs are limited by size")
+		}
 	}
 	return nil
 }

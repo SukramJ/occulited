@@ -73,6 +73,14 @@
     // a stick or a share: copies only
     const onStick = $derived(targetLocation !== 'userfs');
     const onShare = $derived(targetLocation.startsWith('share:'));
+    // task 197: the copies on a stick or a share limited by boots instead of by size
+    let limitBoots = $state(false);
+    const limitByBoots = $derived(onStick && (limitBoots || !!journal?.target_max_boots));
+    function setLimitBy(v: string) {
+        if (!journal) return;
+        limitBoots = v === 'boots';
+        journal.target_max_boots = limitBoots ? journal.target_max_boots || '10' : '';
+    }
     function journalBytes(n: number | null | undefined): string {
         return n === null || n === undefined ? '—' : formatBytes(n);
     }
@@ -457,10 +465,28 @@
                                             {#each SYNC_INTERVALS as iv (iv)}<option value={iv}></option>{/each}
                                         </datalist>
                                     </label>
-                                    <label class="lv-field" for="ol-jr-targetuse">
-                                        <span>{t('Copies: size limit')} <span class="ol-muted">· TARGET_MAX_USE</span><Help>{t('The most the copies may take; the oldest go first. Empty = 64M on the userfs and on a network share; on a USB stick 1G, but at most a tenth of its free space.')}</Help></span>
-                                        <input id="ol-jr-targetuse" class="hmm-input hmm-mono" bind:value={journal.target_max_use} placeholder={journal.target_max_use_default || (onStick && !onShare ? '1G' : '64M')} disabled={journalBusy} />
-                                    </label>
+                                    {#if onStick}
+                                        <!-- task 197: on a stick or a share the copies lie in one folder per boot and are limited by size or by boots -->
+                                        <div class="lv-field" data-field="copies-limit">
+                                            <span><label for="ol-jr-limitby">{t('Copies: limit')}</label> <span class="ol-muted">· {limitByBoots ? 'TARGET_MAX_BOOTS' : 'TARGET_MAX_USE'}</span><Help>{t('By size: the most the copies may take; whole boots go, the oldest first, never the running one - only when the running boot alone is over the limit do its oldest files go. Empty = 150M on a USB stick, but at most a tenth of its free space; 64M on a network share. By boots: the copies of the newest so many boots stay, the running one included.')}</Help></span>
+                                            <div class="jr-limit">
+                                                <select id="ol-jr-limitby" class="hmm-input" value={limitByBoots ? 'boots' : 'size'} onchange={(e) => setLimitBy((e.currentTarget as HTMLSelectElement).value)} disabled={journalBusy}>
+                                                    <option value="size">{t('by size')}</option>
+                                                    <option value="boots">{t('by boots')}</option>
+                                                </select>
+                                                {#if limitByBoots}
+                                                    <input id="ol-jr-targetboots" class="hmm-input hmm-mono" aria-label={t('Boots to keep')} inputmode="numeric" bind:value={journal.target_max_boots} placeholder="10" disabled={journalBusy} />
+                                                {:else}
+                                                    <input id="ol-jr-targetuse" class="hmm-input hmm-mono" aria-label={t('Copies: size limit')} bind:value={journal.target_max_use} placeholder={journal.target_max_use_default || (onShare ? '64M' : '150M')} disabled={journalBusy} />
+                                                {/if}
+                                            </div>
+                                        </div>
+                                    {:else}
+                                        <label class="lv-field" for="ol-jr-targetuse">
+                                            <span>{t('Copies: size limit')} <span class="ol-muted">· TARGET_MAX_USE</span><Help>{t('The most the copies may take; the oldest go first. Empty = 64M on the userfs.')}</Help></span>
+                                            <input id="ol-jr-targetuse" class="hmm-input hmm-mono" bind:value={journal.target_max_use} placeholder={journal.target_max_use_default || '64M'} disabled={journalBusy} />
+                                        </label>
+                                    {/if}
                                     <label class="lv-field" for="ol-jr-targetage">
                                         <span>{t('Copies: age limit')} <span class="ol-muted">· TARGET_MAX_AGE</span><Help>{t('Copies older than this are removed, e.g. 30d or 2w; empty = no age limit.')}</Help></span>
                                         <input id="ol-jr-targetage" class="hmm-input hmm-mono" bind:value={journal.target_max_age} placeholder="30d" disabled={journalBusy} />
@@ -509,6 +535,8 @@
     /* 27.8: the level grid, one card per daemon */
     .lv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px 20px; margin-bottom: 10px; }
     .lv-field { display: flex; flex-direction: column; gap: var(--ol-label-gap); }
+    /* task 197: the limit's kind and its value side by side; both values take the same box */
+    .jr-limit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ol-label-gap); }
     .lv-field > span:first-child { font-weight: 600; }
     .lv-check { display: flex; align-items: center; gap: 6px; }
     /* task 101: occulited's row across the grid, its areas wrapping on a phone; the notes under a select */
