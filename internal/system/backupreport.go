@@ -174,12 +174,15 @@ func backupAddonID(name string) bool {
 
 // InspectBackup reads what the backup is and holds, without touching the system.
 func InspectBackup(sbk string) (BackupReport, error) {
-	f, err := os.Open(sbk)
-	if err != nil {
-		return BackupReport{}, err
-	}
-	defer f.Close()
-	return inspectBackupFrom(f)
+	// openccu-lite B-373: gigabytes of gzip to walk, at the lowest priority
+	return LowPriority(func() (BackupReport, error) {
+		f, err := os.Open(sbk)
+		if err != nil {
+			return BackupReport{}, err
+		}
+		defer f.Close()
+		return inspectBackupFrom(f)
+	})
 }
 
 func inspectBackupFrom(f io.Reader) (BackupReport, error) {

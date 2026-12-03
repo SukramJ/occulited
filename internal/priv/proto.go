@@ -1471,7 +1471,7 @@ func (s *Server) do(ctx context.Context, req request) response {
 				return refuse("argument")
 			}
 		}
-		// occulited B-146: the backup script runs at the lowest priority (backuprun.go)
+		// occulited B-146, openccu-lite B-373: the backup and restore scripts run at the lowest priority (backuprun.go)
 		name, args := backupScriptCommand(req.Name, req.Args)
 		r, err := ops.Run(ctx, name, args, req.Stdin)
 		if err != nil {

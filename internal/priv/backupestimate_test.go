@@ -109,7 +109,16 @@ func TestBackupScriptCommand(t *testing.T) {
 			t.Errorf("%q lacks %q", line, want)
 		}
 	}
-	if name, args := backupScriptCommand("/bin/restoreBackup.sh", []string{"-c", "x"}); name != "/bin/restoreBackup.sh" || len(args) != 2 {
+	// openccu-lite B-373: the restore script likewise, in its own unit, its standard input (the
+	// key) passed through
+	name, args = backupScriptCommand("/bin/restoreBackup.sh", []string{"-c", "-f", "/usr/local/tmp/restore-x.sbk"})
+	line = name + " " + strings.Join(args, " ")
+	for _, want := range []string{"systemd-run --wait --pipe --collect --quiet --unit=occulite-restore-script", "-p IOSchedulingClass=idle", "-p Nice=19", "-p CPUWeight=idle", "-p MemoryHigh=256M", "-- /bin/restoreBackup.sh -c -f /usr/local/tmp/restore-x.sbk"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("%q lacks %q", line, want)
+		}
+	}
+	if name, args := backupScriptCommand("/bin/crypttool", []string{"-v", "-t", "0"}); name != "/bin/crypttool" || len(args) != 3 {
 		t.Errorf("another program: %s %v", name, args)
 	}
 	backupSystemdDir = filepath.Join(backupSystemdDir, "none")

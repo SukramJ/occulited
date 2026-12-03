@@ -207,6 +207,25 @@ func StageUpload(r Root, prefix string, src io.Reader, max int64) (string, int64
 
 // stageFile stores src under StagingDir/<name> and returns the path and the size.
 func stageFile(r Root, name string, src io.Reader) (string, int64, error) {
+	return stageFileWith(r, name, src, false)
+}
+
+// stageFileGently is stageFile for a restore upload (openccu-lite B-373): on a LowPriority thread
+// and through a gentleWriter, so the source's work (the decryption) and the write run at the
+// lowest priority and the file never piles up in the page cache.
+func stageFileGently(r Root, name string, src io.Reader) (string, int64, error) {
+	type staged struct {
+		path string
+		n    int64
+	}
+	s, err := LowPriority(func() (staged, error) {
+		p, n, err := stageFileWith(r, name, src, true)
+		return staged{p, n}, err
+	})
+	return s.path, s.n, err
+}
+
+func stageFileWith(r Root, name string, src io.Reader, gentle bool) (string, int64, error) {
 	dir := r.join(StagingDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", 0, err
@@ -216,7 +235,16 @@ func stageFile(r Root, name string, src io.Reader) (string, int64, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	n, err := io.Copy(f, src)
+	var dst io.Writer = f
+	var g *gentleWriter
+	if gentle {
+		g = &gentleWriter{f: f}
+		dst = g
+	}
+	n, err := io.Copy(dst, src)
+	if g != nil && err == nil {
+		g.settle()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

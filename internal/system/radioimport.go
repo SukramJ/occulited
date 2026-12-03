@@ -184,12 +184,15 @@ var ErrNotSBK = errors.New("not a CCU backup: no usr_local.tar.gz in the archive
 // walkSBK opens the .sbk (a tar) and hands every member of the inner usr_local.tar.gz to fn,
 // along with the outer key_index and firmware_version.
 func walkSBK(sbk string, fn func(h *tar.Header, r io.Reader) error) (keyIndex int, version string, err error) {
-	f, err := os.Open(sbk)
-	if err != nil {
-		return 0, "", err
-	}
-	defer f.Close()
-	info, err := walkSBKFrom(f, fn)
+	// openccu-lite B-373: the whole inner archive is decompressed, at the lowest priority
+	info, err := LowPriority(func() (sbkInfo, error) {
+		f, err := os.Open(sbk)
+		if err != nil {
+			return sbkInfo{}, err
+		}
+		defer f.Close()
+		return walkSBKFrom(f, fn)
+	})
 	return info.KeyIndex, info.Firmware["VERSION"], err
 }
 

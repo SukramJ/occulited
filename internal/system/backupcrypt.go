@@ -154,7 +154,8 @@ func (r Root) storeUpload(content io.Reader, name string) (string, error) {
 	// B-256: the callers already cap content (MaxSBKUpload), but stageFile is bounded here too so
 	// no path stages an unbounded reader - the invariant the walker test in staging_test.go checks;
 	// B-141: with an error past the cap, never a quiet cut
-	tmp, _, err := stageFile(r, "restore-"+name+".part", newCapReader(content, MaxSBKUpload))
+	// openccu-lite B-373: decrypted and written at the lowest priority, a chunk at a time
+	tmp, _, err := stageFileGently(r, "restore-"+name+".part", newCapReader(content, MaxSBKUpload))
 	if err != nil {
 		return "", err
 	}
