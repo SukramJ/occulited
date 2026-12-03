@@ -2,6 +2,7 @@
 import type {Thermal} from './thermal';
 import type {StatusDevice} from './storagepanels';
 import type {AddonImages} from './addonimages';
+import {upload, type UploadState} from './upload';
 
 export class ApiError extends Error {
     constructor(
@@ -126,12 +127,13 @@ async function requestTagged<T>(path: string): Promise<T> {
     return data;
 }
 
-// task 38: a multipart body (files chosen on the page) - the browser sets the boundary
-async function requestForm<T>(method: string, path: string, form: FormData): Promise<T> {
+// task 38: a multipart body (files chosen on the page) - the browser sets the boundary; with
+// onProgress over XMLHttpRequest, which reports the bytes sent (occulited task 216)
+async function requestForm<T>(method: string, path: string, form: FormData, onProgress?: (s: UploadState) => void): Promise<T> {
     const headers: Record<string, string> = {...REQUEST_HEADER};
     const sid = storedSid();
     if (sid) headers['Authorization'] = `Bearer ${sid}`;
-    const res = await fetch(path, {method, headers, body: form});
+    const res = onProgress ? await upload(path, form, {method, headers, onProgress}) : await fetch(path, {method, headers, body: form});
     const text = await res.text();
     let data: unknown = undefined;
     try {
@@ -183,7 +185,8 @@ export const api = {
     del: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),
     delWith: <T>(path: string, headers: Record<string, string>) => request<T>('DELETE', path, undefined, headers),
     putForm: <T>(path: string, form: FormData) => requestForm<T>('PUT', path, form),
-    postForm: <T>(path: string, form: FormData) => requestForm<T>('POST', path, form),
+    /** onProgress: the upload's bytes and then the server's check (occulited task 216) */
+    postForm: <T>(path: string, form: FormData, onProgress?: (s: UploadState) => void) => requestForm<T>('POST', path, form, onProgress),
 };
 
 export interface Version {

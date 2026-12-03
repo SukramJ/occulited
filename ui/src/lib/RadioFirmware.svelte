@@ -15,6 +15,8 @@
     import {t} from './i18n.svelte';
     import {pageLife} from './pagelife.svelte';
     import Help from './Help.svelte';
+    import UploadProgress from './UploadProgress.svelte';
+    import type {UploadState} from './upload';
     import Loading from './Loading.svelte';
     import RunLog from './RunLog.svelte';
 
@@ -102,16 +104,19 @@
             fwBusy = false;
         }
     }
+    // occulited task 216: the running upload, by the module's device node
+    let fwUpload = $state<{node: string; state: UploadState} | null>(null);
     async function uploadFirmware(e: Event, m: FirmwareModule) {
         e.preventDefault();
         const file = fwFiles[m.device_node];
         if (!file) return;
         fwBusy = true;
         fwNotice = '';
+        fwUpload = {node: m.device_node, state: {phase: 'sending', loaded: 0, total: file.size, rate: 0}};
         try {
             const fd = new FormData();
             fd.append('file', file);
-            const r = await api.postForm<FirmwareFile>(`/api/system/v1/radio/firmware/upload?module=${encodeURIComponent(m.device)}`, fd);
+            const r = await api.postForm<FirmwareFile>(`/api/system/v1/radio/firmware/upload?module=${encodeURIComponent(m.device)}`, fd, (s) => (fwUpload = {node: m.device_node, state: s}));
             fwNotice = t('Uploaded: {name} ({sha}).', {name: r.name, sha: r.sha256.slice(0, 12) + '…'});
             fwFiles = {...fwFiles, [m.device_node]: null};
             await loadFirmware();
@@ -119,6 +124,7 @@
             fwNotice = (err as Error).message;
         } finally {
             fwBusy = false;
+            fwUpload = null;
         }
     }
 
@@ -169,7 +175,10 @@
                         <button class="hmm-button" type="submit" disabled={!fwFiles[m.device_node] || fwBusy}>{t('Upload')}</button>
                         <Help>{t('Keep the name eQ-3 gives the file: the version is read from it. The file lands in {dir} on the userfs and survives an update.', {dir: fw.upload_dir})}</Help>
                     </form>
-                    <p class="ol-muted meta fw-upload-hint" data-upload-hint>{t('An .eq3 or .enc file from eQ-3, at most 4 MiB.')}</p>
+                    <!-- occulited task 216: the upload's bar takes the hint's line while it runs -->
+                    <UploadProgress upload={fwUpload?.node === m.device_node ? fwUpload.state : null} id="radio-firmware">
+                        {#snippet idle()}<p class="ol-muted meta fw-upload-hint" data-upload-hint>{t('An .eq3 or .enc file from eQ-3, at most 4 MiB.')}</p>{/snippet}
+                    </UploadProgress>
                 {/if}
                 {#if m.files.length}
                     <div class="ol-scroll">

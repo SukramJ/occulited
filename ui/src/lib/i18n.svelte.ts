@@ -1992,6 +1992,7 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     // occulited task 170: the download's progress bar
     'Starting…': {de: 'Startet…'},
     'Checking the file…': {de: 'Die Datei wird geprüft…'},
+    'Checking the backup…': {de: 'Die Sicherung wird geprüft…'},
     'Uploading and checking {name}…': {de: '{name} wird hochgeladen und geprüft…'},
     'The update file is damaged or incomplete; nothing was changed. Download or upload it again.': {de: 'Die Update-Datei ist beschädigt oder unvollständig; es wurde nichts geändert. Laden Sie sie erneut herunter oder hoch.'},
     'The update file is incomplete: {member} is missing in it; nothing was changed. Download or upload it again.': {de: 'Die Update-Datei ist unvollständig: {member} fehlt darin; es wurde nichts geändert. Laden Sie sie erneut herunter oder hoch.'},
@@ -2219,6 +2220,8 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     expired: {de: 'abgelaufen'},
     '1 day left': {de: 'noch 1 Tag'},
     '{n} days left': {de: 'noch {n} Tage'},
+    '{n} min left': {de: 'noch {n} min'},
+    '{n} s left': {de: 'noch {n} s'},
     'until {date}': {de: 'bis {date}'},
     'No certificate could be read': {de: 'Es konnte kein Zertifikat gelesen werden'},
     'Next renewal check: {when}. Renewal below {n} days.': {de: 'Nächste Prüfung: {when}. Erneuerung unter {n} Tagen.'},

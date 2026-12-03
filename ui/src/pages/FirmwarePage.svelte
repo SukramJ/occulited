@@ -9,6 +9,8 @@
     import {auth} from '../lib/auth.svelte';
     import Loading from '../lib/Loading.svelte';
     import Help from '../lib/Help.svelte';
+    import UploadProgress from '../lib/UploadProgress.svelte';
+    import {upload as uploadBody, type UploadState} from '../lib/upload';
     import ModalDialog from '../lib/ModalDialog.svelte';
     import {bundleFilePath, viewableBundleFile} from '../lib/bundlefiles';
     import SystemUpdate from '../lib/SystemUpdate.svelte';
@@ -424,15 +426,18 @@
     const interfaceOf = (name: string) => (/^hm-/i.test(name) ? 'BidCos-RF' : 'HmIP-RF');
     // the files that are not the two texts: the firmware (.efw/.eq3/.zip), and anything else a bundle carries
     const firmwareFiles = (b: Bundle) => b.files.filter((f) => f !== 'changelog.txt' && f !== 'info');
+    // occulited task 216: the bundle's upload, its bytes and then the server's check
+    let upState = $state<UploadState | null>(null);
     async function upload(e: Event) {
         e.preventDefault();
         if (!file) return;
         busy = true;
         notice = '';
+        upState = {phase: 'sending', loaded: 0, total: file.size, rate: 0};
         try {
             const fd = new FormData();
             fd.append('file', file);
-            const res = await fetch('/api/system/v1/firmware/upload', {method: 'POST', headers: REQUEST_HEADER, body: fd});
+            const res = await uploadBody('/api/system/v1/firmware/upload', fd, {headers: REQUEST_HEADER, onProgress: (s) => (upState = s)});
             const data = (await res.json()) as Bundle & {error?: string; message?: string};
             if (data.error) throw new Error(data.message ?? data.error);
             notice = `${t('Deployed')}: ${data.name} ${data.version}`;
@@ -442,6 +447,7 @@
             notice = (err as Error).message;
         } finally {
             busy = false;
+            upState = null;
             await load();
         }
     }
@@ -686,6 +692,7 @@
         <input type="file" accept=".tgz,.tar.gz,application/gzip" aria-label={t('Firmware bundle')} onchange={(e) => (file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null)} />
         <button class="hmm-button primary" type="submit" disabled={!file || busy}>{t('Deploy')}</button>
     </form>
+    <UploadProgress upload={upState} id="firmware" />
 </ModalDialog>
 
 <!-- task 49: the versions of a type; older ones from the OpenCCU firmware archive -->

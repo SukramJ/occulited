@@ -4144,6 +4144,43 @@ function recoveryRoute(req, u, res) {
     return true;
 }
 
+// occulited task 216: a slow upload, for the progress bar - the cookie stub-slow-upload=<KB/s>:<ms>
+// has the stub read the body at that rate (TCP holds the browser back, so its upload progress
+// moves), wait <ms> once the last byte is in (the server's check), and answer as the route would.
+// The body is read and dropped chunk by chunk, never collected. Bounded: the rate is at least
+// 64 KB/s, after SLOW_UPLOAD_MAX_MS the rest is read at full speed, the check waits at most
+// SLOW_CHECK_MAX_MS, and a request the browser drops (a test that ended) leaves no timer behind -
+// an upload that never ends cannot hold a worker or the CI job (the first CI runs of 216 died here).
+const SLOW_UPLOAD_MAX_MS = 20_000;
+const SLOW_CHECK_MAX_MS = 10_000;
+const SLOW_UPLOAD = {
+    '/api/system/v1/system-update/upload': [200, {}],
+    '/api/system/v1/radio/firmware/upload': [200, {name: 'dualcopro_update_blhmip-4.4.23.eq3', path: '/usr/local/etc/config/radio-firmware/HmIP-RFUSB/dualcopro_update_blhmip-4.4.23.eq3', source: 'uploaded', version: '4.4.23', size: 12, sha256: '0000000000000000000000000000000000000000000000000000000000000000', direction: 'upgrade'}],
+    '/api/system/v1/firmware/upload': [200, {name: 'HmIP-STHD', version: '1.4.8', files: []}],
+    '/api/system/v1/restore/check': [422, {error: 'bad-backup', message: 'not a backup of this kind'}],
+    '/api/system/v1/addons/install': [422, {error: 'bad-archive', message: 'no update_script in the archive'}],
+};
+function slowUpload(req, res, path, spec) {
+    const [kbps, checkMs] = String(spec).split(':').map(Number);
+    const rate = Math.max(64, kbps || 256) * 1024;
+    const wait = Math.min(Math.max(0, checkMs || 0), SLOW_CHECK_MAX_MS);
+    const started = Date.now();
+    let timer;
+    const done = () => clearTimeout(timer);
+    // the response's close before it was sent: the browser dropped the connection
+    res.on('close', done);
+    req.on('data', (c) => {
+        if (Date.now() - started > SLOW_UPLOAD_MAX_MS) return;
+        req.pause();
+        timer = setTimeout(() => req.resume(), (c.length * 1000) / rate);
+    });
+    req.on('end', () => {
+        timer = setTimeout(() => {
+            if (!res.destroyed && !res.headersSent) sendJSON(res, SLOW_UPLOAD[path][1], SLOW_UPLOAD[path][0]);
+        }, wait);
+    });
+}
+
 const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const key = `${req.method} ${u.pathname}`;
@@ -4154,6 +4191,7 @@ const srv = http.createServer((req, res) => {
         res.writeHead(403, {'Content-Type': 'application/json'});
         return res.end(JSON.stringify({error: 'request-header', message: 'a state-changing call with the session cookie alone must carry the header X-Occulite-Request'}));
     }
+    if (req.method === 'POST' && SLOW_UPLOAD[u.pathname] && cookieJar(req)['stub-slow-upload']) return slowUpload(req, res, u.pathname, cookieJar(req)['stub-slow-upload']);
     if (req.method === 'GET' && u.pathname === '/__stub/meta-writes') {
         const client = u.searchParams.get('client') ?? '';
         res.writeHead(200, {'Content-Type': 'application/json'});

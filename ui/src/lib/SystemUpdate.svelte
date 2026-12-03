@@ -25,6 +25,8 @@
     import {beginBoot, readEntry, removeEntry, watchBoot} from './bootwatch';
     import {boxUptime} from './power';
     import CheckDaily from './CheckDaily.svelte';
+    import UploadProgress from './UploadProgress.svelte';
+    import {upload, type UploadState} from './upload';
     import UpdateChannel, {channelName} from './UpdateChannel.svelte';
     import {normalChannel, type Channel} from './updatechannel';
     import {lookupBoxAddress, type BoxAddress, type NetworkView} from './recovery';
@@ -153,6 +155,8 @@
     // what this tab's own request is, shown until the API reports the phase itself
     let localPhase = $state<'' | 'download' | 'upload' | 'install' | 'check' | 'discard'>('');
     let cancelling = $state(false);
+    // occulited task 216: this tab's upload, its bytes and then the server's check
+    let upState = $state<UploadState | null>(null);
     async function cancelDownload() {
         cancelling = true;
         try {
@@ -171,10 +175,11 @@
         updBusy = true;
         localPhase = 'upload';
         updNotice = '';
+        upState = {phase: 'sending', loaded: 0, total: updFile.size, rate: 0};
         try {
             const fd = new FormData();
             fd.append('file', updFile);
-            const res = await fetch('/api/system/v1/system-update/upload', {method: 'POST', headers: REQUEST_HEADER, body: fd});
+            const res = await upload('/api/system/v1/system-update/upload', fd, {headers: REQUEST_HEADER, onProgress: (s) => (upState = s)});
             const data = (await res.json()) as Staged & {error?: string; message?: string; detail?: Record<string, unknown>; hsts_error?: string};
             if (data.error) throw new Error(updateError(data.error, data.message ?? data.error, data.detail));
             updNotice = [data.warning ?? '', data.hsts_error ? t('HSTS could not be switched off: {e}', {e: data.hsts_error}) : ''].filter(Boolean).join(' ');
@@ -184,6 +189,7 @@
         } finally {
             updBusy = false;
             localPhase = '';
+            upState = null;
             await loadUpdate();
             // a way back switched HSTS off (task 96): the staged block says what to do now
             try { https = await api.get<HTTPSView>('/api/system/v1/https'); } catch { /* the next poll */ }
@@ -416,6 +422,10 @@
             {#if busy.phase === 'download'}<button type="button" class="hmm-button" disabled={cancelling || apiBusy?.phase !== 'download'} onclick={cancelDownload} data-update-cancel>{t('Cancel')}</button>{/if}
             <!-- occulited task 170: a determinate bar with the bytes, the percent and the rate, from the
                  first moment (empty until the first poll) to the end; one line whatever the state -->
+            <!-- occulited task 216: this tab's upload - the bytes, then the server's check of the file -->
+            {#if busy.phase === 'upload' && upState}
+                <div class="ol-updprog"><UploadProgress upload={upState} id="system-update" /></div>
+            {/if}
             {#if busy.phase === 'download'}
                 <div class="ol-updprog" data-download-progress={progress?.phase ?? 'starting'}>
                     <div class="ol-updprog-bar" role="progressbar" aria-label={progress?.phase === 'checking' ? t('Check') : t('Download')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={(progress?.phase === 'checking' ? checkPct : pct) ?? undefined}><span class:checking={progress?.phase === 'checking'} style:width={`${progress?.phase === 'checking' ? (checkPct ?? 100) : (pct ?? 0)}%`}></span></div>

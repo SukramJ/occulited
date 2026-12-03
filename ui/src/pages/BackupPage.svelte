@@ -14,6 +14,8 @@
     import {firmwareRefusalLines, refusalOf, type FirmwareRefusal} from '../lib/hmipfirmware';
     import BackupEncryption, {type EncryptionView} from '../lib/BackupEncryption.svelte';
     import Help from '../lib/Help.svelte';
+    import UploadProgress from '../lib/UploadProgress.svelte';
+    import {upload, type UploadState} from '../lib/upload';
     import BidCosKeyCheck, {keyConfirmed, keyWarning, type Verdict} from '../lib/BidCosKeyCheck.svelte';
     import BackupFile, {radioEmpty, type BackupAddon, type BackupReport, type Encryption, type RadioBackup, type ThisSystem} from '../lib/BackupFile.svelte';
     import {link} from '../lib/router.svelte';
@@ -446,7 +448,8 @@
             if (refused) throw new Error(refused);
             const fd = new FormData();
             fd.append('file', file, file.name);
-            const res = await fetch('/api/system/v1/restore/check', {method: 'POST', headers: REQUEST_HEADER, body: fd});
+            upState = {phase: 'sending', loaded: 0, total: file.size, rate: 0};
+            const res = await upload('/api/system/v1/restore/check', fd, {headers: REQUEST_HEADER, onProgress: (s) => (upState = s)});
             // lighttpd's own refusal (a 413 above its ceiling) is a page, not JSON
             const data = await res.json().catch(() => ({message: t('The system refused the upload ({status}).', {status: `${res.status} ${res.statusText}`.trim()})}));
             if (!res.ok) throw new Error(data.message ?? res.statusText);
@@ -455,8 +458,11 @@
             error = (e as Error).message;
         } finally {
             busy = '';
+            upState = null;
         }
     }
+    // occulited task 216: the backup's upload, its bytes and then the server's check
+    let upState = $state<UploadState | null>(null);
 
     async function apply() {
         if (!check || !uploaded) return;
@@ -570,6 +576,7 @@
         <input class="hmm-input" type="file" accept=".sbk,.age" onchange={(e) => { file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null; check = null; encInfo = null; report = null; applied = ''; restoreFrom = ''; }} />
         <button class="hmm-button" onclick={runCheck} disabled={!file || busy !== ''}>{t('Check')}</button>
     </div>
+    <UploadProgress upload={upState} checking={t('Checking the backup…')} id="restore" />
     {#if restoreFrom && uploaded}<p class="ol-muted" data-restore="from-target">{t('From a backup target: {name}', {name: restoreFrom})}</p>{/if}
     {#if encInfo?.encrypted && encInfo.needs_recovery_key}
         <div class="ol-subblock ol-decrypt" data-restore="needs-recovery-key">

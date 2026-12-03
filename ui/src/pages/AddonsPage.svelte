@@ -31,6 +31,8 @@
     import Loading from '../lib/Loading.svelte';
     import TokenNotice from '../lib/TokenNotice.svelte';
     import Help from '../lib/Help.svelte';
+    import UploadProgress from '../lib/UploadProgress.svelte';
+    import {upload, type UploadState} from '../lib/upload';
     import {warnEdge} from '../lib/systemmenu.svelte';
     import {ADDON_CARD_WARNINGS, worse, type Edge} from '../lib/warnedge';
     import InstallProgress, {type InstallBusy, type Progress} from '../lib/InstallProgress.svelte';
@@ -565,6 +567,9 @@
             if (rebootAsked(job.result)) rebootRequired = true; // B-178: not when the system started the addon itself
         }
     }
+    // occulited task 216: the archive's upload, its bytes and then the server's check; gone once the
+    // install job runs, whose own status says the rest
+    let upState = $state<UploadState | null>(null);
     async function installFile(e: Event) {
         e.preventDefault();
         if (!file) return;
@@ -572,10 +577,12 @@
         installSeconds = 0;
         result = null;
         notice = '';
+        upState = {phase: 'sending', loaded: 0, total: file.size, rate: 0};
         try {
             const fd = new FormData();
             fd.append('file', file);
-            const res = await fetch('/api/system/v1/addons/install', {method: 'POST', headers: REQUEST_HEADER, body: fd});
+            const res = await upload('/api/system/v1/addons/install', fd, {headers: REQUEST_HEADER, onProgress: (s) => (upState = s)});
+            upState = null;
             const data = (await res.json()) as InstallJob & {error?: string; message?: string};
             if (!res.ok) throw new ApiError(res.status, data.error ?? '', data.message ?? data.error ?? `HTTP ${res.status}`);
             file = null;
@@ -585,6 +592,7 @@
             notice = installError(err);
         } finally {
             installing = false;
+            upState = null;
             await load();
             addonsChanged(); // openccu-lite B-297
         }
@@ -1155,8 +1163,9 @@
         <form class="ol-toolbar" onsubmit={installFile}>
             <input type="file" accept=".tar.gz,.tgz,application/gzip" disabled={installRunning} onchange={(e) => (file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null)} data-install-file />
             <button class="hmm-button" type="submit" disabled={!file || installRunning} data-install-file-submit>{t('Install')}</button>
-            {#if installing}<span class="ol-muted" role="status" data-install-file-status>{t('Installing…')}{installSeconds > 0 ? ` ${installSeconds} s` : ''}</span>{/if}
+            {#if installing && !upState}<span class="ol-muted" role="status" data-install-file-status>{t('Installing…')}{installSeconds > 0 ? ` ${installSeconds} s` : ''}</span>{/if}
         </form>
+        <UploadProgress upload={upState} id="addon-install" />
     {/if}
 {/if}
 
