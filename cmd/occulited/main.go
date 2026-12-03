@@ -601,7 +601,11 @@ func run(opts daemonOptions) error {
 	// a box that has no ReGa database to import, or whose store is no longer empty
 	enabledBefore := enabledAddons(root)
 	disabledBinary := firstBootAddonABI(root, cfg.StateDir, area("addons"))
-	firstBoot := firstBootImport(store, root, cfg.StateDir, area("metadata"), disabledBinary)
+	firstBoot := firstBootImport(store, root, cfg.StateDir, area("metadata"), disabledBinary, func() {
+		if !users.SetupRequired() {
+			syncFavorites()
+		}
+	})
 	// B-58: what the two scans disabled just now still has the unit the generator wrote while its
 	// script was executable, and a start job addons.target queued for it
 	settleFirstBootDisabled(sa, enabledBefore, area("addons"))
@@ -2447,13 +2451,24 @@ func importSettled(root system.Root, store *meta.Store, stateDir string) bool {
 		}
 		return false
 	}
-	snap := store.Snapshot()
+	return storeHoldsNames(store.Snapshot())
+}
+
+// storeHoldsNames: the store holds what a first-boot import would overwrite - an object, or a
+// node in an enum. The favorites enum's nodes do not count while they have no children: the
+// favorites sync makes one per account by itself at every start, before the import (B-191, a
+// kept users.json and an empty store skipped the import silently), and without objects they hold
+// no members. The import's own favorites enum replaces them, and the sync after the import puts
+// the accounts' nodes back and adopts the CCU users' pages of their names.
+func storeHoldsNames(snap *meta.Document) bool {
 	if len(snap.Objects) > 0 {
 		return true
 	}
-	for _, e := range snap.Enums {
-		if len(e.Tree) > 0 {
-			return true
+	for id, e := range snap.Enums {
+		for _, n := range e.Tree {
+			if id != favorites.EnumID || len(n.Children) > 0 {
+				return true
+			}
 		}
 	}
 	return false
@@ -2474,7 +2489,10 @@ func importSettled(root system.Root, store *meta.Store, stateDir string) bool {
 // start while nothing was tried. A given-up import has no report for the welcome page either.
 //
 // disabledBinary is what firstBootAddonABI disabled, carried into the report the Status page reads.
-func firstBootImport(store *meta.Store, root system.Root, stateDir string, log *slog.Logger, disabledBinary []string) *httpapi.FirstBootImport {
+//
+// imported runs after names went into the store (nil: nothing): the favorites sync, whose account
+// nodes the import's favorites enum replaced (B-191).
+func firstBootImport(store *meta.Store, root system.Root, stateDir string, log *slog.Logger, disabledBinary []string, imported func()) *httpapi.FirstBootImport {
 	marker := filepath.Join(stateDir, "regadom-imported.json")
 	var failed *httpapi.FirstBootImport
 	if b, err := os.ReadFile(marker); err == nil {
@@ -2492,13 +2510,13 @@ func firstBootImport(store *meta.Store, root system.Root, stateDir string, log *
 	path := filepath.Join(string(root), "etc/config/homematic.regadom")
 	_, statErr := os.Stat(path)
 	snap := store.Snapshot()
-	empty := len(snap.Objects) == 0
-	for _, e := range snap.Enums {
-		if len(e.Tree) > 0 {
-			empty = false
+	named := storeHoldsNames(snap)
+	if statErr != nil || named {
+		if failed == nil && statErr == nil {
+			// B-191: said at every start while the database is there - no marker, so a store
+			// emptied later (meta.json removed to start over) still gets the import
+			log.Info("regadom: first-boot import skipped, the store holds names already", "source", path, "objects", len(snap.Objects))
 		}
-	}
-	if statErr != nil || !empty {
 		if failed != nil {
 			failed.GaveUp = "the store holds names already"
 			if statErr != nil {
@@ -2536,6 +2554,9 @@ func firstBootImport(store *meta.Store, root system.Root, stateDir string, log *
 		} else {
 			fb.Objects, fb.Devices, fb.Channels, fb.Rooms, fb.Functions, fb.Unnamed = len(res.Document.Objects), res.Devices, res.Channels, res.Rooms, res.Functions, res.Unnamed
 			log.Info("regadom: names imported on first boot", "objects", fb.Objects, "rooms", fb.Rooms, "functions", fb.Functions, "unnamed", fb.Unnamed)
+			if imported != nil {
+				imported()
+			}
 		}
 	}
 	// the addons that need the ReGa are disabled now, once; the Addons page lists them as
