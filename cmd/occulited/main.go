@@ -1788,7 +1788,9 @@ type repeatable []string
 func (r *repeatable) String() string     { return strings.Join(*r, ",") }
 func (r *repeatable) Set(v string) error { *r = append(*r, v); return nil }
 
-const tokenUsage = "usage: occulited token <name> [--scope SCOPE]... [--role admin|user|led] [--expires DATE|DURATION] [--ip RANGE]... [--state-dir DIR] [--gate-dir DIR]"
+const tokenUsage = "usage: occulited token <name> [--scope SCOPE]... [--role admin|user|led] [--expires DATE|DURATION] [--ip RANGE]... [--state-dir DIR] [--gate-dir DIR]\n" +
+	"       occulited token list [--state-dir DIR]\n" +
+	"       occulited token delete|revoke <name|prefix> [--state-dir DIR] [--gate-dir DIR]"
 
 // token is the console way to an API token for headless provisioning (task 66): `occulited
 // token <name> --scope meta:read --scope system:read` prints the secret - once, to stdout,
@@ -1796,7 +1798,19 @@ const tokenUsage = "usage: occulited token <name> [--scope SCOPE]... [--role adm
 // the read scopes, led = led), taken when no --scope is given; --expires is a date
 // (2027-01-01, or RFC 3339) or a duration (30d, 12h); --ip an address or a CIDR range the token
 // is accepted from, more than once for more than one.
+//
+// `occulited token list` shows the stored tokens and `occulited token delete <name>` (or revoke)
+// removes one, by its name or the prefix the list shows (occulited task 210); a token named list,
+// delete or revoke is made on the Tokens page instead.
 func token(args []string) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "list":
+			return tokenList(args[1:])
+		case "delete", "revoke":
+			return tokenDelete(args[1:])
+		}
+	}
 	fs := flag.NewFlagSet("token", flag.ContinueOnError)
 	stateDir := fs.String("state-dir", "/usr/local/etc/occulite", "state directory")
 	gateDir := fs.String("gate-dir", "/run/occulite/gate-tokens", "the running daemon's token mirror for lighttpd's gate; written when it exists")
@@ -1865,6 +1879,84 @@ func token(args []string) error {
 		extra += ", from " + strings.Join(opt.IPs, " ")
 	}
 	fmt.Fprintf(os.Stderr, "token %s (%s%s) created in %s; it is not shown again\n", name, strings.Join(opt.Scopes.Strings(), " "), extra, *stateDir)
+	return nil
+}
+
+// tokenWords splits a token subcommand's arguments into its words and the flags of fs (each flag
+// with its value, unless written as --flag=value).
+func tokenWords(fs *flag.FlagSet, args []string) ([]string, error) {
+	var flags, words []string
+	for i := 0; i < len(args); i++ {
+		if strings.HasPrefix(args[i], "-") {
+			flags = append(flags, args[i])
+			if !strings.Contains(args[i], "=") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				flags = append(flags, args[i+1])
+				i++
+			}
+		} else {
+			words = append(words, args[i])
+		}
+	}
+	return words, fs.Parse(flags)
+}
+
+// tokenList prints the stored tokens, one per line: name, prefix, scopes, created, expiry, the
+// address ranges and the last use - never a secret or a hash.
+func tokenList(args []string) error {
+	fs := flag.NewFlagSet("token list", flag.ContinueOnError)
+	stateDir := fs.String("state-dir", "/usr/local/etc/occulite", "state directory")
+	words, err := tokenWords(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(words) != 0 {
+		return errors.New(tokenUsage)
+	}
+	list, err := auth.ConsoleTokens(*stateDir)
+	if err != nil {
+		return err
+	}
+	if len(list) == 0 {
+		fmt.Fprintf(os.Stderr, "no token in %s\n", *stateDir)
+		return nil
+	}
+	for _, t := range list {
+		expires, used, from := "never expires", "never used", "from anywhere"
+		if t.Expires != nil {
+			expires = "expires " + t.Expires.UTC().Format(time.RFC3339)
+			if !t.Expires.After(time.Now()) {
+				expires = "expired " + t.Expires.UTC().Format(time.RFC3339)
+			}
+		}
+		if t.LastUsed != nil {
+			used = "last used " + t.LastUsed.UTC().Format(time.RFC3339)
+		}
+		if len(t.IPs) > 0 {
+			from = "from " + strings.Join(t.IPs, " ")
+		}
+		fmt.Printf("%s\t%s%s\t%s\tcreated %s\t%s\t%s\t%s\n", t.Name, auth.TokenPrefix, t.Prefix, strings.Join(t.Scopes.Strings(), " "), t.Created.UTC().Format(time.RFC3339), expires, from, used)
+	}
+	return nil
+}
+
+// tokenDelete revokes one stored token by name or prefix (auth.ConsoleDeleteToken), the gate's
+// mirror included when the running daemon's directory is there.
+func tokenDelete(args []string) error {
+	fs := flag.NewFlagSet("token delete", flag.ContinueOnError)
+	stateDir := fs.String("state-dir", "/usr/local/etc/occulite", "state directory")
+	gateDir := fs.String("gate-dir", "/run/occulite/gate-tokens", "the running daemon's token mirror for lighttpd's gate; written when it exists")
+	words, err := tokenWords(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(words) != 1 || words[0] == "" {
+		return errors.New(tokenUsage)
+	}
+	name, err := auth.ConsoleDeleteToken(*stateDir, words[0], auth.ConsoleGate{Dir: *gateDir, AddonSegments: system.Root("/").AddonIngressSegments})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "token %s deleted (users.json in %s)\n", name, *stateDir)
 	return nil
 }
 

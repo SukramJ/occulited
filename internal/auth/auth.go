@@ -2538,13 +2538,7 @@ type ConsoleGate struct {
 // at once. The console therefore writes the mirror itself when the daemon's directory is there
 // (gate.Dir; it never creates one), from the same users.json the daemon reads.
 func ConsoleCreateToken(dir, name string, opt TokenOptions, gate ConsoleGate) (string, error) {
-	o := Options{AddonSegments: gate.AddonSegments}
-	if gate.Dir != "" {
-		if st, err := os.Stat(gate.Dir); err == nil && st.IsDir() {
-			o.GateTokenDir = gate.Dir
-		}
-	}
-	s, err := Open(dir, o)
+	s, err := consoleStore(dir, gate)
 	if err != nil {
 		return "", err
 	}
@@ -2552,6 +2546,63 @@ func ConsoleCreateToken(dir, name string, opt TokenOptions, gate ConsoleGate) (s
 		return "", ErrSetupRequired
 	}
 	return s.CreateToken(name, opt)
+}
+
+// consoleStore opens users.json for the console with the gate's mirror when the daemon's
+// directory is there (B-158; it never creates one).
+func consoleStore(dir string, gate ConsoleGate) (*Store, error) {
+	o := Options{AddonSegments: gate.AddonSegments}
+	if gate.Dir != "" {
+		if st, err := os.Stat(gate.Dir); err == nil && st.IsDir() {
+			o.GateTokenDir = gate.Dir
+		}
+	}
+	return Open(dir, o)
+}
+
+// ConsoleTokens is what `occulited token list` shows: the stored tokens, without secrets, by name.
+func ConsoleTokens(dir string) ([]Token, error) {
+	s, err := Open(dir, Options{})
+	if err != nil {
+		return nil, err
+	}
+	return s.Tokens(), nil
+}
+
+// ConsoleDeleteToken is `occulited token delete <name>` (occulited task 210): it revokes a stored
+// token by its name or, when no token has that name, by the prefix the list shows (with or
+// without "olt_"), which must match exactly one token. It writes users.json directly, merged as
+// every save is, and the gate's mirror when the daemon's directory is there, so the token opens
+// nothing at once - /api reloads users.json before its next credential check, /addons/ reads only
+// the mirror. It returns the name of the token it removed.
+func ConsoleDeleteToken(dir, which string, gate ConsoleGate) (string, error) {
+	s, err := consoleStore(dir, gate)
+	if err != nil {
+		return "", err
+	}
+	name := ""
+	var byPrefix []string
+	want := strings.TrimPrefix(which, TokenPrefix)
+	for _, t := range s.Tokens() {
+		if t.Name == which {
+			name = t.Name
+			break
+		}
+		if want != "" && t.Prefix == want {
+			byPrefix = append(byPrefix, t.Name)
+		}
+	}
+	if name == "" {
+		switch len(byPrefix) {
+		case 0:
+			return "", fmt.Errorf("%w: no token is named %q or has that prefix", ErrUnknownToken, which)
+		case 1:
+			name = byPrefix[0]
+		default:
+			return "", fmt.Errorf("the prefix %q is shared by %s - name the token", which, strings.Join(byPrefix, ", "))
+		}
+	}
+	return name, s.DeleteToken(name)
 }
 
 // ---- API tokens -------------------------------------------------------------------------------
