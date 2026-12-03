@@ -117,7 +117,7 @@ const routes = {
     'GET /api/auth/v1/config': {mode: 'oidc', modes: ['local','oidc','off'], name: 'authentik', issuer: 'https://auth.example.org/application/o/openccu-lite/', client_id: 'abc123', client_secret_set: true, username_claim: 'preferred_username', scopes: 'openid profile email', password_login: true, running: 'local', restart_required: true, session_idle: '30m0s', session_max: '12h0m0s', hide_password_form: false, provider_login_seen: true, passkey_offer: 'autofill', passkey_offers: ['autofill', 'prompt', 'off']},
     // task 85: the VM - persistent by default and mounted, nothing left in RAM after the flush
     // task 214: occulited's database file - the stub is the VM, persistent by default and open
-    'GET /api/system/v1/datastore': {mode: '', location: '', default_location: 'userfs:etc/occulite/data', sync_interval: '', default_mode: 'persistent', default_sync_interval: '1h', sync_intervals: ['5min', '15min', '1h', '6h', '24h'], platform: 'ova', effective: 'persistent', open: true, path: '/usr/local/etc/occulite/data/occulited.db', size: 65_536, rows_per_series: 500, last_sync: '2026-09-24T18:00:00Z', next_sync: '2026-09-24T19:00:00Z', kept: {state: 34}, delta_size: 0, last_full_write: '2026-09-24T12:00:00Z', radio_history: true, system_history: true},
+    'GET /api/system/v1/datastore': {mode: '', location: '', default_location: 'userfs:etc/occulite/data', sync_interval: '', default_mode: 'persistent', default_sync_interval: '1h', sync_intervals: ['5min', '15min', '1h', '6h', '24h'], platform: 'ova', effective: 'persistent', open: true, path: '/usr/local/etc/occulite/data/occulited.db', size: 65_536, rows_per_series: 500, last_sync: '2026-09-24T18:00:00Z', next_sync: '2026-09-24T19:00:00Z', kept: {state: 34}, delta_size: 4_096, last_full_write: '2026-09-24T12:00:00Z', radio_history: true, system_history: true},
     'GET /api/system/v1/datastore/history': {datapoints: {ACTUAL_TEMPERATURE: 'sampled', HUMIDITY: 'sampled', LEVEL: 'sampled', MOTION: 'event', PRESS_SHORT: 'event', STATE: 'event'}, defaults: ['ACTUAL_TEMPERATURE', 'HUMIDITY', 'LEVEL', 'MOTION', 'PRESS_SHORT', 'STATE'], add: [], remove: [], series: 7, capped: 0, rows_per_series: 500, max_series: 1000},
     'GET /api/system/v1/journal': {storage: '', target: 'userfs', runtime_max_use: '', system_max_use: '', system_max_file: '', rate_limit_burst: '', sync_interval: '', target_max_use: '', target_max_age: '', persist: '', platform: 'ova', default_storage: 'persistent', default_persistent: true, persistent: true, effective: 'persistent', reboot_pending: false, ram_usage: 0, target_usage: 23_400_000, target_free: 27_100_000_000, target_ok: true, usage: 'Archived and active journals take up 32.4M in the file system.', last_sync: null, last_sync_copied: 0, next_sync: null},
     // a box whose syslog file has no LOGLEVEL_HMIP: hmipserver's default, WARN since task 94
@@ -4750,7 +4750,7 @@ const srv = http.createServer((req, res) => {
             // occulited task 161: ram keeps the file too and writes it at a clean stop only
             view.open = true;
             view.next_sync = view.effective !== 'ram' ? '2026-09-24T19:00:00Z' : null; // task 194: persistent writes the deferred report times at the interval
-            view.delta_size = view.effective !== 'persistent' ? 12_288 : 0;
+            view.delta_size = 12_288; // occulited task 209: persistent appends to the delta as well
             sendJSON(res, view);
         });
         return;

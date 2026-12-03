@@ -163,6 +163,10 @@
     }
     // the persistent mode's deferred writes use the stored interval, or the product's default
     const deferredEvery = $derived(store ? spanLabel(store.sync_interval || store.default_sync_interval) : '');
+    // task 213: which hint is shown, and the interval the interval's hint names - the chosen one, or
+    // (hidden, for the box's height only) the longest choice
+    const risk = $derived(choice === 'immediately' ? 'immediately' : choice === 'shutdown' ? 'shutdown' : 'interval');
+    const riskSpan = $derived(risk === 'interval' ? spanLabel(choice) : spanLabel('15min'));
     const shown = $derived(store ? [...STORE_CHOICES, ...(STORE_CHOICES.includes(choice) ? [] : [choice])] : STORE_CHOICES);
 </script>
 
@@ -180,8 +184,9 @@
             {#if store.open}
                 <div><dt>{t('Last write')}</dt><dd data-figure="last-sync">{store.last_sync ? when(store.last_sync) : t('none yet')}</dd></div>
             {/if}
-            {#if store.open && store.effective !== 'persistent'}
-                <!-- occulited task 196: what was appended since the file was last written whole -->
+            {#if store.open}
+                <!-- occulited task 196: what was appended since the file was last written whole; every
+                     mode since task 209 -->
                 <div><dt>{t('Changes since the full write')}</dt><dd class="hmm-mono" data-figure="delta">{formatBytes(store.delta_size ?? 0)}</dd></div>
                 <div><dt>{t('Last full write')}</dt><dd data-figure="last-full">{store.last_full_write ? when(store.last_full_write) : t('none yet')}</dd></div>
             {/if}
@@ -222,16 +227,22 @@
                 {/each}
             </div><Help>{t('When the history, the device values and the last use of the API tokens go from RAM to the system storage. Settings, names and everything else you configure are not affected: they are always written at once.')}</Help>
         </div>
-        <p class="ol-muted ds-note" data-ds-risk={choice === 'immediately' ? 'immediately' : choice === 'shutdown' ? 'shutdown' : 'interval'}>
-            {#if choice === 'immediately'}
-                {t('Every sample, once a minute, and every device value that changes is written at once - the most writes. The times of values reported again unchanged and the last use of the API tokens are written every {every}. A power cut loses at most those times.', {every: deferredEvery})}
-            {:else if choice === 'shutdown'}
-                {t('Nothing is written while the system runs; everything when the system service stops, at every shutdown and reboot - the fewest writes. A power cut loses everything recorded since the system started.')}
-            {:else}
-                {t('What is new is appended every {every} and when the system service stops, at every shutdown and reboot; the whole file is written once a week. A power cut loses up to {every} of history, device values and the last use of the API tokens.', {every: spanLabel(choice)})}
-            {/if}
-            {t('Never settings or names: those are always written at once.')}
-            {t('Default of this system: {choice}.', {choice: choiceLabel(defaultChoice(store))})}
+        <!-- task 213: the three hints share one cell (a grid of one area), the inactive ones hidden, so
+             the box keeps the height of the longest whichever step is chosen -->
+        <p class="ol-muted ds-note ds-risk" data-ds-risk={risk}>
+            {#each ['immediately', 'interval', 'shutdown'] as r (r)}
+                <span class:ds-off={r !== risk} aria-hidden={r !== risk} data-risk-text={r}>
+                    {#if r === 'immediately'}
+                        {t('Every sample, once a minute, and every device value that changes is appended at once, a few hundred bytes each time - the most frequent writes; the whole file is written once a week. The times of values reported again unchanged and the last use of the API tokens are written every {every}. A power cut loses at most those times.', {every: deferredEvery})}
+                    {:else if r === 'shutdown'}
+                        {t('Nothing is written while the system runs; everything when the system service stops, at every shutdown and reboot - the fewest writes. A power cut loses everything recorded since the system started.')}
+                    {:else}
+                        {t('What is new is appended every {every} and when the system service stops, at every shutdown and reboot; the whole file is written once a week. A power cut loses up to {every} of history, device values and the last use of the API tokens.', {every: riskSpan})}
+                    {/if}
+                    {t('Never settings or names: those are always written at once.')}
+                    {t('Default of this system: {choice}.', {choice: choiceLabel(defaultChoice(store))})}
+                </span>
+            {/each}
         </p>
 
         <!-- occulited task 196: the Status page's two histories can be switched off, each apart -->
@@ -295,6 +306,9 @@
     /* the chosen one in the accent colour, not in bold: the buttons keep their width */
     .ds-seg > button[aria-pressed='true'] { color: var(--hmm-accent); background: var(--hmm-accent-bg); }
     .ds-note { margin: 6px 0 10px; overflow-wrap: anywhere; }
+    .ds-risk { display: grid; }
+    .ds-risk > span { grid-area: 1 / 1; }
+    .ds-risk > .ds-off { visibility: hidden; }
     .ds-check { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
     .ds-location { margin: 4px 0 12px; display: flex; flex-direction: column; gap: 8px; }
     .ds-error { overflow-wrap: anywhere; }

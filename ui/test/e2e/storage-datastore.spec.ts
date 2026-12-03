@@ -47,7 +47,9 @@ test('the choices, the figures and a save that applies at once', async ({page}) 
     // interval, so it has a next write
     await expect(panel.locator('[data-figure="state"]')).toHaveText('34 datapoints');
     await expect(panel.locator('[data-figure="next-sync"]')).toBeVisible();
-    await expect(panel.locator('[data-figure="delta"]')).toHaveCount(0); // persistent: no delta
+    // occulited task 209: persistent appends to the delta like the other steps
+    await expect(panel.locator('[data-figure="delta"]')).toHaveText('4.1 kB');
+    await expect(panel.locator('[data-figure="last-full"]')).toBeVisible();
     // nothing changed: nothing to save
     const save = panel.getByRole('button', {name: 'Save'}).first();
     await expect(save).toBeDisabled();
@@ -89,6 +91,26 @@ test('the choices, the figures and a save that applies at once', async ({page}) 
     await choice(page, 'immediately').click();
     await save.click();
     await expect.poll(() => body).toEqual({mode: '', sync_interval: '', location: '', radio_history: true, system_history: true});
+});
+
+// task 213: the hint under the choice keeps its box whichever step is chosen - the three share one
+// cell, the inactive ones hidden - and says what "Immediately" writes since task 209
+test('the hint keeps its size across the steps', async ({page}) => {
+    const panel = await openHistory(page);
+    const risk = panel.locator('[data-ds-risk]');
+    const visible = risk.locator('[data-risk-text]:not([aria-hidden="true"])');
+    await expect(visible).toHaveCount(1);
+    await expect(visible).toHaveAttribute('data-risk-text', 'immediately');
+    await expect(visible).toContainText('is appended at once, a few hundred bytes each time - the most frequent writes; the whole file is written once a week.');
+    await expect(risk.locator('[data-risk-text="interval"]')).toBeHidden();
+    const box = (await risk.boundingBox())!;
+    for (const [c, r] of [['15min', 'interval'], ['24h', 'interval'], ['shutdown', 'shutdown'], ['immediately', 'immediately']]) {
+        await choice(page, c).click();
+        await expect(risk).toHaveAttribute('data-ds-risk', r);
+        await expect(visible).toHaveAttribute('data-risk-text', r);
+        const now = (await risk.boundingBox())!;
+        expect([now.width, now.height], c).toEqual([box.width, box.height]);
+    }
 });
 
 test('every 5 minutes is a choice; a refused setting is said', async ({page}) => {
@@ -152,6 +174,7 @@ test('German', async ({page}) => {
     await expect(page.locator('[data-setting="datastore-write"] [data-choice]')).toHaveText(['Sofort', '5 min', '15 min', '1 h', '6 h', '24 h', 'Nur beim Herunterfahren']);
     await expect(page.locator('#ds-write-label')).toHaveText('Auf den Systemspeicher schreiben');
     await expect(panel.locator('[data-ds-risk]')).toContainText('Nie Einstellungen oder Namen: Die werden immer sofort geschrieben.');
+    await expect(panel.locator('[data-risk-text="immediately"]')).toContainText('wird sofort angehängt, jeweils einige hundert Bytes - die häufigsten Schreibvorgänge');
     await expect(panel.locator('[data-figure="state"]')).toHaveText('34 Datenpunkte');
     await expect(panel.getByText('Gerätewerte', {exact: true})).toBeVisible();
     await expect(page.getByRole('heading', {name: 'Aufgezeichnete Datenpunkte'})).toBeVisible();
