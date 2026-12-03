@@ -611,9 +611,16 @@ func TestPersistentDefersTheNonUrgentEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := db.ReadEntries("state")
+	gen, _ := db.Gen()
 	db.Close()
+	// task 209: the kick's and the interval's writes are appended to the delta log
+	d, err := readDelta(DeltaPath(path), gen)
+	if err != nil || d.records != 2 {
+		t.Fatalf("delta: %d records, %v", d.records, err)
+	}
+	replayEntries(got, "state", d.entries)
 	if string(got["HmIP-RF"]["changed"]) != "v1" || string(got["HmIP-RF"]["ts-only"]) != "v2" {
-		t.Errorf("file %q", got)
+		t.Errorf("file and delta %q", got)
 	}
 	// the next start restores them
 	e2 := &fakeEntries{}

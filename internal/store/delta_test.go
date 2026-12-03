@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -253,7 +254,8 @@ func TestDeltaOfAnotherGenerationIsIgnored(t *testing.T) {
 	m2.mu.Unlock()
 }
 
-// The delta past DeltaMax makes the next write a full one; so does leaving ram-sync for persistent.
+// The delta past DeltaMax makes the next write a full one. A switch to persistent keeps the delta
+// (task 209: persistent appends as well), and its writes go to the delta, not into the file.
 func TestDeltaFullWriteTriggers(t *testing.T) {
 	m, k, _, path := ramSyncManager(t)
 	k.add(1)
@@ -269,27 +271,35 @@ func TestDeltaFullWriteTriggers(t *testing.T) {
 	if err := m.Flush(); err != nil || m.wroteFull {
 		t.Fatal(err, m.wroteFull)
 	}
+	gen := m.gen
 	if err := m.Set(ModePersistent, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(DeltaPath(path)); !os.IsNotExist(err) {
-		t.Errorf("the delta survived the switch to persistent: %v", err)
+	if _, err := os.Stat(DeltaPath(path)); err != nil || m.gen != gen {
+		t.Errorf("the switch to persistent wrote the file whole: delta %v, gen %d (was %d)", err, m.gen, gen)
 	}
-	if got := fileOnly(t, m); !reflect.DeepEqual(got, []string{"1", "2", "3"}) {
-		t.Errorf("file %v", got)
-	}
-	// persistent commits into the file itself
 	k.add(4)
-	if err := m.Flush(); err != nil {
-		t.Fatal(err)
+	if err := m.Flush(); err != nil || m.wroteFull {
+		t.Fatal(err, m.wroteFull)
 	}
-	if got := fileOnly(t, m); !reflect.DeepEqual(got, []string{"1", "2", "3", "4"}) {
+	if got := fileOnly(t, m); !reflect.DeepEqual(got, []string{"1", "2"}) {
 		t.Errorf("file %v", got)
 	}
+	if got := diskRows(t, m); !reflect.DeepEqual(got, []string{"1", "2", "3", "4"}) {
+		t.Errorf("file and delta %v", got)
+	}
+	// persistent's delta past DeltaMax: whole
 	m.mu.Lock()
-	m.db.Close()
-	m.db = nil
+	m.deltaSize = DeltaMax
 	m.mu.Unlock()
+	k.add(5)
+	if err := m.Flush(); err != nil || !m.wroteFull {
+		t.Fatal(err, m.wroteFull)
+	}
+	if got := fileOnly(t, m); !reflect.DeepEqual(got, []string{"1", "2", "3", "4", "5"}) {
+		t.Errorf("file %v", got)
+	}
+	closeManager(m)
 }
 
 // A failed append leaves the file at its valid length and the rows pending.
@@ -616,7 +626,7 @@ func TestFirstWriteAfterAStart(t *testing.T) {
 		{name: "no delta yet appends", mode: ModeRAMSync, prep: func(t *testing.T, path string, _ uint64) {
 			os.Remove(DeltaPath(path))
 		}, after: []string{"3"}},
-		{name: "persistent commits in place: whole", mode: ModePersistent, full: true, after: []string{"1", "2", "3"}},
+		{name: "persistent appends (task 209)", mode: ModePersistent, after: []string{"1", "2", "3"}},
 		{name: "a delta of another generation: whole", mode: ModeRAMSync, full: true, prep: func(t *testing.T, path string, gen uint64) {
 			b, _ := os.ReadFile(DeltaPath(path))
 			binary.BigEndian.PutUint64(b[len(deltaMagic):], gen+1)
@@ -787,5 +797,58 @@ func TestFullAtWithoutGeneration(t *testing.T) {
 	os.Remove(path)
 	if at, ok := db.FullAt(); ok || !at.IsZero() {
 		t.Errorf("without the file: %v %v", at, ok)
+	}
+}
+
+// Task 209: persistent writes each round as a synced append to the delta, never into the bbolt
+// file; a power loss right after a round keeps it (the next start replays it), and a round torn by
+// the power loss is dropped with the records before it kept.
+func TestPersistentAppendsEachRound(t *testing.T) {
+	path, gen := deltaFile(t)
+	k := &fakeKeeper{}
+	m := &Manager{Path: path, Platform: "ova", KickDelay: time.Millisecond}
+	m.Register(k)
+	m.Start("", "")
+	if m.effective() != ModePersistent || m.full {
+		t.Fatalf("mode %s, full %v", m.effective(), m.full)
+	}
+	before, _ := os.ReadFile(path)
+	ctx, cancel := context.WithCancel(context.Background())
+	go m.Run(ctx)
+	for i := 3; i <= 4; i++ {
+		k.add(i)
+		m.Kick()
+		waitFor(t, func() bool {
+			k.mu.Lock()
+			defer k.mu.Unlock()
+			return k.synced == len(k.rows)
+		})
+	}
+	m.mu.Lock()
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) || m.gen != gen || m.wroteFull {
+		t.Error("a round changed the bbolt file")
+	}
+	m.mu.Unlock()
+	// the power loss: no stop, no flush; the file is closed as the kernel would leave it
+	d, err := readDelta(DeltaPath(path), gen)
+	if err != nil || d.records != 3 { // deltaFile's one, then a record per round
+		t.Fatalf("delta: %d records, %v", d.records, err)
+	}
+	full, _ := os.ReadFile(DeltaPath(path))
+	cancel()
+	<-m.Done()
+	if err := os.WriteFile(DeltaPath(path), full[:len(full)-3], 0o600); err != nil { // the last round torn
+		t.Fatal(err)
+	}
+	k2 := &fakeKeeper{}
+	m2 := &Manager{Path: path, Platform: "ova"}
+	m2.Register(k2)
+	m2.Start("", "")
+	defer closeManager(m2)
+	if v := fmt.Sprint(values(k2.restored["s"])); v != "[1 2 3]" {
+		t.Errorf("restored %s after a torn last round", v)
+	}
+	if m2.full {
+		t.Error("a torn tail made the first write a full one")
 	}
 }

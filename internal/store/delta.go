@@ -14,17 +14,17 @@ import (
 	"sort"
 )
 
-// The delta log (occulited task 196, the maintainer 2026-11-29: "nur änderungen schreiben"). In
-// ram-sync the interval no longer commits into the bbolt file - a commit rewrites every page it
+// The delta log (occulited task 196, the maintainer 2026-11-29: "nur änderungen schreiben"; every
+// mode since task 209, persistent's per-round writes included). In ram-sync the interval no longer
+// commits into the bbolt file - a commit rewrites every page it
 // touches, and with a few hundred series and a ring trimmed at both ends that was ~950 kB an hour on
 // production for a few kilobytes of new rows. What is new goes to <file>.delta instead: one record
 // per write, appended and synced, holding exactly the rows and entries the keepers handed over.
 // The bbolt file itself is written whole, packed, into a new file that is renamed over the old one
 // (fullWriteLocked): after an open where memory may differ from file and delta (task 208, applyLocked),
 // once a week (DefaultFullEvery, counted from the time stored in the file; daily with a copy on a USB stick),
-// when the delta grew past DeltaMax, when ram-sync is left for persistent, and before a copy to the
-// stick. At the open the delta is replayed in memory onto what
-// the file holds, before the keepers get it.
+// when the delta grew past DeltaMax, and before a copy to the stick. At the open the delta is
+// replayed in memory onto what the file holds, before the keepers get it.
 //
 // The file: the magic "OCDELTA1", the generation of the bbolt file it belongs to (8 bytes
 // big-endian), then records - a 4-byte big-endian length, the CRC-32C of the payload, the payload
