@@ -4,7 +4,7 @@
 //
 // openccu-lite task 378: every shot in the light and the dark theme - `<name>.png` and
 // `<name>-dunkel.png`, which the walkthrough shows by the reader's colour scheme (WALK_THEMES=light
-// or =dark for one of them). WALK_RELEASE is the version the pages show (default 1.0.0-rc.0).
+// or =dark for one of them). WALK_RELEASE is the version the pages show (default 2.1.0-rc.1), WALK_HMM_VERSION the manager's (3.10.1).
 // WALK_REAL_USER / WALK_REAL_PASS: a real system's pages (WALK_BOOT_URL, WALK_RADIO_URL) through a
 // password login instead of a token - the session is logged out after each shot.
 //
@@ -87,7 +87,8 @@ const DEMO_LOG = [
 ];
 const PINS = [{id: 'mh', pinned: true}, {id: 'redmatic', pinned: true}];
 const PINS_BEFORE = [{id: 'mh', pinned: false}, {id: 'redmatic', pinned: true}];
-const RELEASE = process.env.WALK_RELEASE ?? '1.0.0-rc.0';
+const RELEASE = process.env.WALK_RELEASE ?? '2.1.0-rc.1';
+const HMM_VERSION = process.env.WALK_HMM_VERSION ?? '3.10.1';
 // task 378: the Control page's newer tiles (blinds, locks, contacts, motion, a heating group, switches) in rooms of
 // their own; the stub keeps them unassigned for its specs
 const ROOMS_MORE = {
@@ -115,12 +116,19 @@ const ROOMS_MORE = {
     'VirtualDevices.INT0000011:1': {name: 'Heizgruppe Bad', enums: ['rooms/og/bad', 'functions/heizung'], meta: {}},
     'BidCos-RF.KEQ0012345:2': {name: 'Wandthermostat Keller', enums: ['rooms/keller', 'functions/heizung'], meta: {}},
     'BidCos-RF.KEQ0012346:4': {name: 'Heizkörper Keller', enums: ['rooms/keller', 'functions/heizung'], meta: {}},
+    // openccu-lite task 544: the addon Logic's system variables and programs as tiles, in a function of their own
+    'Logic.var-anwesend:1': {name: 'Anwesenheit', enums: ['functions/haus'], meta: {}},
+    'Logic.var-regen:1': {name: 'Regen', enums: ['functions/haus'], meta: {}},
+    'Logic.var-modus:1': {name: 'Heizmodus', enums: ['functions/haus'], meta: {}},
+    'Logic.var-temperatur:1': {name: 'Solltemperatur Urlaub', enums: ['functions/haus'], meta: {}},
+    'Logic.var-hinweis:1': {name: 'Hinweis', enums: ['functions/haus'], meta: {}},
+    'Logic.var-alarm-wasser:1': {name: 'Wasseralarm Keller', enums: ['functions/haus'], meta: {}},
+    'Logic.prg-markise:1': {name: 'Markise einfahren', enums: ['functions/haus'], meta: {}},
 };
 /** endpoint path (no query) -> function(json, shot) returning the patched json */
 const PATCH = {
     '/api/system/v1/health': (j) => ({...j, version: head, release: RELEASE}),
     '/api/system/v1/status': (j) => ({...j, occulited_version: head, version: {...j.version, lite: RELEASE, version: '3.89.9.20260914'}}),
-    '/api/system/v1/system-update': (j) => ({...j, running: {...j.running, lite: RELEASE, version: '3.89.9.20260914'}}),
     '/api/meta/v1/snapshot': (j) => {
         if (!j.objects || !j.enums?.rooms) return j;
         Object.assign(j.objects, ROOMS_MORE);
@@ -129,11 +137,15 @@ const PATCH = {
         if (!tree.some((r) => r.id === 'keller')) tree.push({id: 'keller', name: 'Keller'});
         const fn = j.enums.functions?.tree;
         if (fn && !fn.some((f) => f.id === 'heizung')) fn.splice(1, 0, {id: 'heizung', name: 'Heizung'});
+        if (fn && !fn.some((f) => f.id === 'haus')) fn.push({id: 'haus', name: 'Haus'});
         return j;
     },
     // the addons' own images, as their manifests declare them (the stub draws placeholder letters)
-    '/api/system/v1/addons': (j) => ({...j, addons: (j.addons ?? []).map((a) => (a.id === 'mh' ? {...a, version: '3.2.3', images: {icon: '/api/system/v1/addons/mh/images/icon'}} : a.id === 'mosquitto' ? {...a, images: {icon: '/api/system/v1/addons/mosquitto/images/icon', logo: '/api/system/v1/addons/mosquitto/images/logo'}} : a))}),
-    '/api/system/v1/catalog': (j) => (j.catalog?.addons ? {...j, catalog: {...j.catalog, addons: j.catalog.addons.map((e) => (e.id === 'xml-api' ? {...e, images: undefined} : e))}} : j),
+    '/api/system/v1/addons': (j) => ({...j, addons: (j.addons ?? []).map((a) => (a.id === 'mh' ? {...a, version: HMM_VERSION, images: {icon: '/api/system/v1/addons/mh/images/icon'}} : a.id === 'mosquitto' ? {...a, images: {icon: '/api/system/v1/addons/mosquitto/images/icon', logo: '/api/system/v1/addons/mosquitto/images/logo'}} : a))}),
+    // the stub's test texts (a summary, an overlong description) are not the addons' own
+    '/api/system/v1/catalog': (j) => (j.catalog?.addons ? {...j, catalog: {...j.catalog, addons: j.catalog.addons.map((e) => (e.id === 'xml-api' ? {...e, images: undefined}
+        : e.id === 'mosquitto' ? {...e, summary: {de: 'MQTT-Broker', en: 'MQTT broker'}}
+            : e.id === 'tm-devices' ? {...e, description: {de: 'Geräteunterstützung für Eigenbauten', en: 'Device support for home-built sensors'}} : e))}} : j),
     // two passkeys that both sign in, on the system's own name
     '/api/auth/v1/webauthn': (j) => ({...j, name: `${HOST}.home.arpa`}),
     '/api/auth/v1/me/webauthn': (j) => ({...j, name: `${HOST}.home.arpa`, keys: (j.keys ?? []).map((k) => ({...k, name: k.name === 'YubiKey blue' ? 'YubiKey' : k.name, passkey: true, last_used: k.last_used ?? '2026-10-20T07:12:00Z'}))}),
@@ -180,6 +192,11 @@ const PATCH = {
             {id: 'occu-etc-writable', kind: 'system', running: true, enabled: true, unit_file_state: 'enabled', managed: true, category: 'core', user: 'root'},
         ],
     }),
+    // the addon data in the backup: the large one simply not chosen (the stub's failed run is a spec's case)
+    '/api/system/v1/backup/addons': (j) => ({...j, addons: (j.addons ?? []).map((a) => (a.id === 'history' ? {...a, last: undefined} : a))}),
+    '/api/system/v1/backup/last': (j) => (j.automatic ? {...j, automatic: {...j.automatic, targets: (j.automatic.targets ?? []).filter((t) => t !== 'directory')}} : j),
+    // the release check has run: this system is on the newest release of its channel
+    '/api/system/v1/system-update': (j) => ({...j, running: {...j.running, lite: RELEASE, version: '3.89.9.20260914'}, feed: {...j.feed, available: {version: RELEASE, name: `openccu-lite-x86_64-ova-${RELEASE}.zip`, size: 306858143, newer: false, notes_url: `https://github.com/openccu-lite/openccu-lite/releases/tag/v${RELEASE}`}}}),
     '/api/system/v1/backup/schedule': (j) => ({...j, path: '/media/net/nas/openccu-lite', on_userfs: false, real_path: '/media/net/nas/openccu-lite'}),
 };
 
@@ -202,7 +219,7 @@ const RULES = [
     ['\\bSebastian R\\w+ \\(hobbyquaker\\)', 'hobbyquaker', 'author'],
     ['\\bSebastian R\\w+', 'hobbyquaker', 'author'],
     // the manager's demo build names a development version; the catalogue's release is the one shown
-    ['Homematic Manager 3\\.0\\.0-dev\\.0', 'Homematic Manager 3.2.3'],
+    ['Homematic Manager 3\\.0\\.0-dev\\.0', `Homematic Manager ${HMM_VERSION}`],
     ['\\b10\\.10\\.0\\.2\\b', '192.0.2.119'],
     ['\\b192\\.168\\.(0|1)\\.(\\d{1,3})(?![\\d/])', '192.0.2.$2'],
     ['\\b192\\.168\\.0\\.0/24\\b', '192.0.2.0/24'],
@@ -269,6 +286,35 @@ const fresh = {
         return {...c, installed};
     },
 };
+// occulited task 168: the welcome page's step for the programs and system variables, as the catalogue lists the addon
+const LOGIC_ENTRY = {git: 'https://github.com/openccu-lite/lite-addon-logic', id: 'logic', format: 1, name: {de: 'Logic', en: 'Logic'}, tags: ['automation'], latest: {version: '1.0.0', asset: 'logic-1.0.0.tar.gz'}};
+fresh['/api/system/v1/catalog'] = ((f) => (j) => {
+    const c = f(j);
+    return c.catalog?.addons && !c.catalog.addons.some((e) => e.id === 'logic') ? {...c, catalog: {...c.catalog, addons: [...c.catalog.addons, LOGIC_ENTRY]}} : c;
+})(fresh['/api/system/v1/catalog']);
+// openccu-lite task 544: the Status page of a Raspberry Pi 4 - the temperature panel (stub-thermal=pi), its SD card,
+// and programs that sent radio writes (stub-radio-writes=busy)
+const PI_COOKIES = {'stub-thermal': 'pi', 'stub-storage': 'sd', 'stub-radio-writes': 'busy'};
+const piStatus = {
+    // the duty-cycle row names the module the rest of the page shows
+    '/api/system/v1/radio/writes': (j) => ({...j, duty_cycle: (j.duty_cycle ?? []).map((d) => ({...d, name: 'HMIP-RFUSB 0000000A02'}))}),
+    '/api/system/v1/status': (j) => {
+        const st = PATCH['/api/system/v1/status'](j);
+        if (!Array.isArray(st.storage)) return st;
+        return {...st, storage: [
+            {name: 'mmcblk0', kind: 'sd', vendor: 'SanDisk', model: 'SC32G', size_bytes: 31914983424, unallocated_bytes: 0, partitions: [
+                {name: 'mmcblk0p3', mount: '/usr/local', role: 'userfs', label: 'userfs', size_bytes: 29470000000, total_bytes: 29000000000, used_bytes: 2300000000},
+                {name: 'mmcblk0p2', mount: '/', role: 'root', label: 'rootfs', read_only: true, size_bytes: 2147483648, total_bytes: 2040000000, used_bytes: 1610000000},
+                {name: 'mmcblk0p1', mount: '/boot', role: 'boot', label: 'bootfs', read_only: true, size_bytes: 268435456, total_bytes: 267000000, used_bytes: 68000000},
+            ]},
+            ...st.storage.slice(1),
+        ]};
+    },
+};
+// openccu-lite task 544: the shell while the system is in its recovery system installing an update - every API path
+// answers the recovery's 503 with the install's state (as occulited's recovery-mode spec has it)
+const RECOVERY_UPDATE = {running: true, phase: 'install', step: 5, steps: 5, flashing: 'rootfs', written: 3 * 1024 ** 3 / 4, total: 1024 ** 3, log_bytes: 900};
+const RECOVERY_LOG = 'Starting firmware update (DO NOT INTERRUPT!!!):<br/>\n[1/6] Checking uploaded data... OK<br/>\n[2/6] Checking free space... OK<br/>\n[3/6] Checking checksums... OK<br/>\n[4/6] Preparing uploaded data... zip identified, writing from the archive<br/>\n[5/6] Verifying image checksum... OK<br/>\n[6/6] Writing rootfs... 75%';
 const HMM = process.env.WALK_HMM_URL ?? '';
 // the boot timeline opened, services only, and scrolled into view: the page is shot from there down
 const bootTimeline = async (p) => {
@@ -309,7 +355,7 @@ const SHOTS = [
     {name: '01-einrichtung', path: '/', state: SETUP},
     {name: '02-willkommen', path: '/welcome', patch: fresh},
     {name: '03-anmeldung', path: '/login', state: SIGNED_OUT},
-    {name: '04-status', path: '/'},
+    {name: '04-status', path: '/', cookies: PI_COOKIES, patch: piStatus},
     {name: '05-bedienung', path: '/app/e/rooms/og', app: true},
     {name: '06-bedienung-kanal', path: '/app/e/rooms/og', app: true, act: (p) => p.locator('[data-app-tile]', {hasText: 'Bad Thermostat'}).click(), height: 900},
     {name: '07-systemmenue', path: '/', act: (p) => p.locator('.ol-systab').click(), height: 900},
@@ -348,7 +394,7 @@ const SHOTS = [
         const f = hmmFrame(p);
         const row = f.locator('[data-row-id="MEQ0123456"]');
         await row.waitFor({state: 'visible'});
-        await row.getByRole('button', {name: 'Expand row'}).click();
+        await row.getByRole('button', {name: /Expand row|Zeile aufklappen/}).click();
     }},
     {name: '34-hmm-anlernen', path: '/nav/mh', hmm: '#/HmIP-RF/devices', height: 900, act: async (p) => {
         const f = hmmFrame(p);
@@ -359,7 +405,7 @@ const SHOTS = [
         const f = hmmFrame(p);
         const row = f.locator('[data-row-id="MEQ0123456"]');
         await row.waitFor({state: 'visible'});
-        await row.getByRole('button', {name: 'Expand row'}).click();
+        await row.getByRole('button', {name: /Expand row|Zeile aufklappen/}).click();
         await f.getByTestId('paramset-MEQ0123456:1-MASTER').click();
         await f.getByTestId('paramset-dialog').waitFor({state: 'visible'});
     }},
@@ -411,7 +457,7 @@ const SHOTS = [
     // the tile's text, not its disc (which moves the blind)
     {name: '67-bedienung-rollladen', path: '/app/e/rooms/wohnzimmer', app: true, height: 900, act: (p) => p.locator('[data-app-tile]', {hasText: 'Rollladen'}).first().click({position: {x: 170, y: 90}})},
     {name: '68-bedienung-heizung', path: '/app/e/functions/heizung', app: true, height: 900},
-    {name: '69-status-servicemeldungen', path: '/', height: 410, act: (p) => p.getByRole('button', {name: 'Alle anzeigen'}).click()},
+    {name: '69-status-servicemeldungen', path: '/', height: 410, cookies: PI_COOKIES, patch: piStatus, act: (p) => p.getByRole('button', {name: 'Alle anzeigen'}).click()},
     {name: '46-protokoll-stufen', path: '/system/log', height: 900, patch: {'/api/system/v1/loglevels': (j) => ({...j, loghost: 'syslog.example.org:514'})}, act: (p) => p.locator('.lg-settings').click()},
     {name: '47-protokoll-journal', path: '/system/log', height: 900, act: async (p) => {
         await p.locator('.lg-settings').click();
@@ -422,14 +468,12 @@ const SHOTS = [
         await p.getByRole('tab', {name: 'Journal'}).click();
         await p.getByText('Systemspeicher (userfs)').first().click();
     }},
-    // task 378: the third tab, where the history of the Status page's charts is kept
-    {name: '49-protokoll-verlauf', path: '/system/log', height: 900, act: async (p) => {
-        await p.locator('.lg-settings').click();
-        await p.getByRole('tab', {name: 'Verlauf'}).click();
-    }},
     // the phone: Status, the App and a channel's sheet, the App as the whole window (Settings → "Bedienung als ganzes
     // Fenster", which the installed web app opens on), and the App in the dark
-    {name: '53-handy-status', path: '/', phone: true},
+    {name: '53-handy-status', path: '/', phone: true, cookies: PI_COOKIES, patch: piStatus},
+    // openccu-lite task 544: Logic's system variables and programs as tiles; an update in the recovery system
+    {name: '75-bedienung-variablen', path: '/app/e/functions/haus', app: true, height: 900},
+    {name: '76-update-recovery', path: '/system/updates', recovery: true, height: 900, act: (p) => p.getByText(/Details: die Ausgabe/).click()},
     {name: '54-handy-bedienung', path: '/app/e/rooms/og', app: true, phone: true},
     {name: '55-handy-bedienung-kanal', path: '/app/e/rooms/og', app: true, phone: true, act: (p) => p.locator('[data-app-tile]', {hasText: 'Bad Thermostat'}).click()},
     {name: '56-handy-app-vollbild', path: '/app/e/rooms/og', app: true, phone: true, patch: {'/api/auth/v1/me/preferences': (j) => ({...j, addons: PINS, app_fullscreen: true})}},
@@ -479,6 +523,7 @@ for (const base0 of SHOTS) for (const theme of THEMES) {
             /* no storage: the defaults */
         }
     }, theme);
+    if (shot.cookies) await ctx.addCookies(Object.entries(shot.cookies).map(([name, value]) => ({name, value, url: base})));
     if (shot.app) await ctx.addCookies([{name: 'stub-app', value: `walk-${shot.name}`, url: base}]);
     if (shot.real) console.error(`${shot.name}: from ${new URL(shot.real).protocol}//<real system>, ${shot.bearer ? 'token' : login ? 'password session' : 'signed out'}, no patching`);
     if (login) {
@@ -549,6 +594,18 @@ for (const base0 of SHOTS) for (const theme of THEMES) {
         await ctx.route(/\/addons\/red\/(\?.*)?$/, (route) => route.fulfill({contentType: 'text/html', body: '<!doctype html><html><head><link rel="icon" type="image/png" href="/addons/redmatic/favicon-96x96.png"></head><body></body></html>'}));
         await ctx.route('**/addons/redmatic/favicon-96x96.png', (route) => route.fulfill({contentType: 'image/png', body: redIcon}));
     }
+    if (shot.recovery) {
+        // registered after the /api/ route, so it wins: the recovery's lighttpd answers every API path
+        await ctx.addInitScript(() => {
+            try {
+                localStorage.setItem('occulite.recovery-url', 'http://192.0.2.10/');
+            } catch {
+                /* no storage */
+            }
+        });
+        await ctx.route((u) => u.pathname.startsWith('/api/'), (r) => r.fulfill({status: 503, headers: {'Retry-After': '30', 'Cache-Control': 'no-store'}, json: {error: 'updating', message: 'the system is in its recovery system', recovery: true, update: RECOVERY_UPDATE}}));
+        await ctx.route('**/fwinstall.log', (r) => r.fulfill({status: 200, contentType: 'text/plain', body: RECOVERY_LOG}));
+    }
     if (shot.hmm) {
         // registered last, so it wins over the /api/ route for the manager's own paths
         await ctx.route('**/addons/mh/**', async (route) => {
@@ -600,6 +657,8 @@ for (const base0 of SHOTS) for (const theme of THEMES) {
     }
     // a token's browser session says so above every page; the picture is of the page, not of how it was taken
     if (shot.bearer) await page.evaluate(() => document.querySelectorAll('[data-testid="token-readonly"]').forEach((e) => e.remove()));
+    // a lab system's own warnings (the dots beside System and Zusatzsoftware) are not the page's subject
+    if (shot.real) await page.addStyleTag({content: '.ol-sysdot { visibility: hidden !important; }'});
     const rules = shot.real ? [...RULES.filter((x) => x[2] !== 'author'), ...(shot.radio ? REAL_RULES : [])] : RULES;
     await page.evaluate(sweep, rules);
     // the addon frames (the manager) are swept the same way
