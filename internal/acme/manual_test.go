@@ -167,8 +167,9 @@ func TestManual(t *testing.T) {
 	if _, err := s.GenerateKey(KeyRequest{Algorithm: "dsa", CN: "x"}); err == nil || !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad algorithm: %v", err)
 	}
+	// no algorithm: P-384, the default since task 218
 	p2, err := s.GenerateKey(KeyRequest{CN: "box.lan"})
-	if err != nil || p2.Algorithm != "P-256" || p2.Fingerprint == p.Fingerprint {
+	if err != nil || p2.Algorithm != "P-384" || p2.Fingerprint == p.Fingerprint {
 		t.Fatalf("%v %+v", err, p2)
 	}
 }

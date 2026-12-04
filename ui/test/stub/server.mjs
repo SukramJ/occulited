@@ -4942,7 +4942,7 @@ const srv = http.createServer((req, res) => {
                 return res.end(JSON.stringify({error: 'invalid', message: 'the common name is empty - the name this system is reached by'}));
             }
             certState.lastCN = b.cn;
-            certState.pending = {algorithm: b.algorithm === 'p384' ? 'P-384' : b.algorithm === 'rsa2048' ? 'RSA-2048' : 'P-256', fingerprint: 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99', cn: b.cn, sans: b.sans ?? [], org: b.org ?? '', created: new Date().toISOString(), csr: STUB_CSR};
+            certState.pending = {algorithm: b.algorithm === 'p256' ? 'P-256' : b.algorithm === 'rsa2048' ? 'RSA-2048' : 'P-384', fingerprint: 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99', cn: b.cn, sans: b.sans ?? [], org: b.org ?? '', created: new Date().toISOString(), csr: STUB_CSR};
             res.writeHead(200, {'Content-Type': 'application/json'});
             res.end(JSON.stringify({pending: certState.pending, csr: STUB_CSR, status: certStatus()}));
         });

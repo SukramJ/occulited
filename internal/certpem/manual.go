@@ -295,13 +295,14 @@ const (
 	AlgRSA2048 = "rsa2048"
 )
 
-// GenerateKey makes a key for a CSR: P-256 by default (small, fast, what every CA takes),
-// P-384 (the CCU's own certificate's curve) or RSA-2048 for a CA that wants RSA.
+// GenerateKey makes a key for a CSR: P-384 by default (the system's own certificate's curve;
+// task 218 moved the default off the 256-bit curves), P-256 (small, what every CA takes) or
+// RSA-2048 for a CA that wants RSA.
 func GenerateKey(alg string) (crypto.Signer, error) {
 	switch alg {
-	case AlgP256, "":
+	case AlgP256:
 		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	case AlgP384:
+	case AlgP384, "":
 		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	case AlgRSA2048:
 		return rsa.GenerateKey(rand.Reader, 2048)

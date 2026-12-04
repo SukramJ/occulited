@@ -26,6 +26,10 @@ import (
 	"github.com/go-acme/lego/v4/registration"
 )
 
+// CertKeyType is the key a certificate from the CA gets: P-384, not the 256-bit curve lego
+// defaults to (task 218). A certificate issued before keeps its key until its renewal.
+const CertKeyType = certcrypto.EC384
+
 // LegoIssuer runs the flow with lego (github.com/go-acme/lego/v4) as a library: no second
 // process, no shell hooks (D-48). UserAgent identifies the box to the CA.
 type LegoIssuer struct {
@@ -94,7 +98,7 @@ func (li LegoIssuer) Issue(ctx context.Context, req Request) (*Result, error) {
 	cfg := lego.NewConfig(user)
 	cfg.CADirURL = req.DirectoryURL
 	cfg.UserAgent = li.UserAgent
-	cfg.Certificate.KeyType = certcrypto.EC256
+	cfg.Certificate.KeyType = CertKeyType
 	cfg.HTTPClient = req.HTTP
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = httpClient()

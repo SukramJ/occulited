@@ -196,7 +196,7 @@ func TestCSR(t *testing.T) {
 			}
 		default:
 			p, ok := csr.PublicKey.(*ecdsa.PublicKey)
-			if !ok || (alg == AlgP384 && p.Curve.Params().Name != "P-384") || (alg != AlgP384 && p.Curve.Params().Name != "P-256") {
+			if !ok || (alg != AlgP256 && p.Curve.Params().Name != "P-384") || (alg == AlgP256 && p.Curve.Params().Name != "P-256") {
 				t.Fatalf("%s: %T %v", alg, csr.PublicKey, ok)
 			}
 		}
@@ -204,6 +204,13 @@ func TestCSR(t *testing.T) {
 		if fp != DescribeKey(k).Fingerprint {
 			t.Fatal("the request carries another key")
 		}
+	}
+	// task 218: the default is P-384; P-256 stays selectable
+	if k, _ := GenerateKey(""); k.Public().(*ecdsa.PublicKey).Curve.Params().Name != "P-384" {
+		t.Fatal("the default key is not P-384")
+	}
+	if k, _ := GenerateKey(AlgP256); k.Public().(*ecdsa.PublicKey).Curve.Params().Name != "P-256" {
+		t.Fatal("p256 is not P-256")
 	}
 	if _, err := GenerateKey("dsa"); err == nil {
 		t.Fatal("unknown algorithm accepted")

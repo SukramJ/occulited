@@ -326,7 +326,7 @@
     }
 
     // ---- task 38: the key and the request ------------------------------------------------------
-    let keyAlg = $state<'p256' | 'p384' | 'rsa2048'>('p256');
+    let keyAlg = $state<'p256' | 'p384' | 'rsa2048'>('p384');
     let keyCN = $state('');
     let keySANs = $state('');
     let keyOrg = $state('');
@@ -569,8 +569,8 @@
             <div class="ol-form ol-certform">
                 <label><span>{t('Key algorithm')}</span>
                     <select class="hmm-select" bind:value={keyAlg}>
-                        <option value="p256">ECDSA P-256 ({t('default')})</option>
-                        <option value="p384">ECDSA P-384</option>
+                        <option value="p384">ECDSA P-384 ({t('default')})</option>
+                        <option value="p256">ECDSA P-256</option>
                         <option value="rsa2048">RSA 2048</option>
                     </select>
                 </label>

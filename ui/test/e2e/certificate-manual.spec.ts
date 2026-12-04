@@ -64,7 +64,11 @@ test('a key and request made on the box, the CSR downloaded', async ({page}) => 
     const cn = page.getByPlaceholder('ccu.example.org').last();
     await cn.fill('ccu.example.org');
     await page.getByPlaceholder('ccu.lan, 192.0.2.119').fill('ccu.lan');
-    await page.locator('select').last().selectOption('p384');
+    // task 218: P-384 is the default, P-256 stays selectable
+    const alg = page.locator('select').last();
+    await expect(alg).toHaveValue('p384');
+    await expect(alg.locator('option[value="p384"]')).toContainText('(default)');
+    await expect(alg.locator('option[value="p256"]')).not.toContainText('default');
     const gen = page.getByRole('button', {name: /Generate (a new )?key and request/});
     const reqP = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/system/v1/certificate/key'));
     await gen.click();
