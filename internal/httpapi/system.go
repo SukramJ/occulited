@@ -198,6 +198,9 @@ type SystemAPI struct {
 	// ServiceMessages is the service-message store the feed and the sweep fill (task 75); nil =
 	// the route answers 501.
 	ServiceMessages *servicemsg.Store
+	// Suppressions is the suppression of service messages (occulited task 224); nil = nothing is
+	// suppressed and the two routes answer 501.
+	Suppressions Suppressions
 	// LiteRPC is lite-rpc (task 77, D-115): the request paths and the stream under /api/rpc/v1;
 	// nil = 501 there, and the Remote access page says it is not available.
 	LiteRPC *literpc.Service
@@ -557,6 +560,9 @@ func (a *SystemAPI) Register(mux *http.ServeMux) {
 	// task 75: the service messages, and their stream for an open Status page
 	route(mux, auth.ScopeSystemRead, "GET "+p+"/service-messages", a.serviceMessages)
 	route(mux, auth.ScopeSystemRead, "GET "+p+"/service-messages/stream", a.serviceMessagesStream)
+	// occulited task 224: suppressing is configuration, as lite-rpc's suppressServiceMessages
+	route(mux, auth.ScopeRPCConfigure, "POST "+p+"/service-messages/suppress", a.serviceMessagesSuppress)
+	route(mux, auth.ScopeRPCConfigure, "POST "+p+"/service-messages/unsuppress", a.serviceMessagesUnsuppress)
 	route(mux, auth.ScopeSystemRead, "GET "+p+"/usb", a.usb)
 	route(mux, auth.ScopeSystemRead, "GET "+p+"/usb/storage", a.usbStorage)
 	a.registerStorageUSB(mux, p)    // storageusb.go, task 228

@@ -152,6 +152,11 @@ type Message struct {
 	BootID     string        `json:"boot_id,omitempty"`
 	Interfaces []IfaceStatus `json:"interfaces,omitempty"`
 	Reason     string        `json:"reason,omitempty"`
+
+	// ClientsOnly marks a message occulited made for the remote streams alone (occulited task
+	// 224: the value a suppressed service message's datapoint takes for the clients). The state
+	// store and the attached handlers never see it; the ring and the streams do.
+	ClientsOnly bool `json:"-"`
 }
 
 // Datapoint is a state message's datapoint (it rides in Key).

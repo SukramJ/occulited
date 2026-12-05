@@ -70,7 +70,7 @@ func (b *bus) publish(m Message) {
 	if m.TS == "" {
 		m.TS = now.UTC().Format(time.RFC3339Nano)
 	}
-	if b.enrich != nil {
+	if b.enrich != nil && !m.ClientsOnly {
 		b.enrich(&m, now)
 	}
 	b.ring = append(b.ring, m)
@@ -136,6 +136,9 @@ func (s *Subscriber) Attach(handlers ...Handler) {
 
 func (s *Subscriber) drain(r *reader, h Handler) {
 	for m := range r.ch {
+		if m.ClientsOnly {
+			continue
+		}
 		at, _ := time.Parse(time.RFC3339Nano, m.TS)
 		switch m.Type {
 		case "event":

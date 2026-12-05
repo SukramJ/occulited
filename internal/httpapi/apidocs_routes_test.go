@@ -331,6 +331,8 @@ var routeDocs = map[string]apidoc.Doc{
 	"GET /api/system/v1/sbom":                                            {Summary: "The image's software bill of materials (CycloneDX)"},
 	"GET /api/system/v1/service-messages":                                {Summary: "The service messages the system collects"},
 	"GET /api/system/v1/service-messages/stream":                         {Summary: "The service messages as server-sent events"},
+	"POST /api/system/v1/service-messages/suppress":                      {Summary: "Suppresses a service message of a device, or all of them, permanently or until the message is gone", Description: "An interface process that suppresses service messages itself keeps a permanent suppression; every other interface, and every suppression until the message is gone, is a rule in the metadata store that lite-rpc applies to what its clients are told. Answers the view of GET /service-messages."},
+	"POST /api/system/v1/service-messages/unsuppress":                    {Summary: "Lifts a suppression of a service message, whichever mechanism holds it", Description: "Answers the view of GET /service-messages."},
 	"GET /api/system/v1/stream":                                          {Summary: "The shell's stream: addons, service messages and pairing requests as server-sent events"},
 	"GET /api/system/v1/services":                                        {Summary: "The managed services and addon services, with their state"},
 	"GET /api/system/v1/services/{id}/unit":                              {Summary: "A service's unit and its override"},

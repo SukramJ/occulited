@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {allOn, confirmable, counts, kindOf, messageLook, panelEdge, places, rows, toggleAll, toggleKind, visibleRows} from './servicemessages';
-import type {ServiceMessage} from './api';
+import {allOn, confirmable, counts, kindOf, mechanismFor, messageLook, panelEdge, places, rows, suppressedId, suppressedRows, suppressedStatus, suppressible, toggleAll, toggleKind, visibleRows} from './servicemessages';
+import type {ServiceMessage, SuppressedMessage} from './api';
 
 const m = (address: string, key: string, since: string, extra: Partial<ServiceMessage> = {}): ServiceMessage => ({interface: 'HmIP-RF', address, channel: '0', key, value: true, since, seen: 'event', ...extra});
 
@@ -124,5 +124,61 @@ describe('the panel edge (occulited task 53)', () => {
     });
     it('counts every device, whatever pill is on', () => {
         expect(panelEdge(rows([m('A', 'LOW_BAT', at), m('B', 'CONFIG_PENDING', at), m('A', 'UNREACH', at)]))).toBe('err');
+    });
+});
+
+// occulited task 224: the suppressed messages
+const sup = (address: string, key: string, extra: Partial<SuppressedMessage> = {}): SuppressedMessage => ({interface: 'BidCos-RF', address, channel: key === '*' ? '' : '0', key, mechanism: 'rule', until_clear: false, active: false, present: true, ...extra});
+
+describe('suppressed service messages (task 224)', () => {
+    it('says one thing about a suppression: absent, unknown, until gone, active or not', () => {
+        expect(suppressedStatus(sup('A', 'LOWBAT', {active: true}))).toBe('active');
+        expect(suppressedStatus(sup('A', 'LOWBAT'))).toBe('inactive');
+        expect(suppressedStatus(sup('A', 'LOWBAT', {active: true, until_clear: true}))).toBe('until');
+        // the interface's own suppression: nobody knows the state
+        expect(suppressedStatus(sup('A', 'LOW_BAT', {mechanism: 'interface', active: null}))).toBe('unknown');
+        // a device that is gone, whatever else
+        expect(suppressedStatus(sup('A', 'LOWBAT', {present: false, active: true, until_clear: true}))).toBe('absent');
+        expect(suppressedStatus(sup('A', 'LOWBAT', {present: false, mechanism: 'interface', active: null}))).toBe('absent');
+    });
+
+    it('groups the suppressions by device, in the order sent, with the name and the rooms', () => {
+        const list = [
+            sup('A', '*', {name: 'Alpha', type: 'HM-Sec-SC-2', enums: ['room/eg/bad', 'favorite/x'], enum_names: ['Bad', 'Favoriten']}),
+            sup('B', 'LOWBAT', {image: '/b.png'}),
+            sup('B', 'UNREACH', {until_clear: true, active: true}),
+            sup('A', 'LOWBAT', {interface: 'HmIP-RF', mechanism: 'interface', active: null}),
+        ];
+        const r = suppressedRows(list);
+        expect(r.map((x) => `${x.key}:${x.entries.map((e) => e.key).join('+')}`)).toEqual(['BidCos-RF|A:*', 'BidCos-RF|B:LOWBAT+UNREACH', 'HmIP-RF|A:LOWBAT']);
+        expect(r[0]!.name).toBe('Alpha');
+        expect(r[0]!.places).toEqual(['Bad']);
+        expect(r[1]!.image).toBe('/b.png');
+        expect(suppressedRows([])).toEqual([]);
+        // ids tell a whole device from its messages and the channels apart
+        expect(new Set(list.map(suppressedId)).size).toBe(4);
+        expect(suppressedId(list[0]!)).toBe('BidCos-RF:A::*');
+    });
+
+    it('offers suppressing for a message, not for a sticky one alone', () => {
+        expect(suppressible({key: 'UNREACH'})).toBe(true);
+        expect(suppressible({key: 'ERROR_CODE'})).toBe(true);
+        expect(suppressible({key: 'STICKY_UNREACH'})).toBe(false);
+    });
+
+    it('names the mechanism a choice will use', () => {
+        expect(mechanismFor('HmIP-RF', false, ['HmIP-RF'])).toBe('interface');
+        // until gone is the system's rule on every interface
+        expect(mechanismFor('HmIP-RF', true, ['HmIP-RF'])).toBe('rule');
+        expect(mechanismFor('BidCos-RF', false, ['HmIP-RF'])).toBe('rule');
+        expect(mechanismFor('HmIP-RF', false, undefined)).toBe('rule');
+    });
+
+    it('counts and the edge are of the visible messages only', () => {
+        // what the system sends as messages is what is shown; a suppressed one is not among them
+        const visible = [m('A', 'LOW_BAT', '2026-10-10T10:00:00Z')];
+        expect(rows(visible)).toHaveLength(1);
+        expect(panelEdge(rows(visible))).toBe('warn');
+        expect(panelEdge(rows([]))).toBe('');
     });
 });

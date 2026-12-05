@@ -84,6 +84,9 @@ type Store struct {
 	// File keeps the active sticky messages across a restart (openccu-lite B-322); "" = in memory
 	// only. Load reads it.
 	File string
+	// OnSweep is told after every sweep, changed or not (may be nil): the suppressions ask the
+	// interfaces for their own lists and drop the rules whose message is gone (task 224).
+	OnSweep func(ctx context.Context)
 
 	saveMu   sync.Mutex // one write of File at a time
 	saved    []byte     // what File holds
@@ -98,7 +101,10 @@ type Store struct {
 	sweepErr map[string]string
 	// paired: interface -> the devices its last answered sweep listed, the CCU's own receivers
 	// (RCV) left out (occulited task 89: the security-key warning asks whether BidCos-RF has any)
-	paired   map[string]int
+	paired map[string]int
+	// listed: interface -> the devices its last answered sweep listed (task 224: a suppression
+	// names a device the interface knows, and one whose device is gone says so)
+	listed   map[string]map[string]bool
 	sweeping bool
 	wake     chan struct{}
 	kick     chan struct{}
@@ -590,6 +596,10 @@ func (s *Store) Sweep(ctx context.Context) {
 			s.paired = map[string]int{}
 		}
 		s.paired[i.Name] = n
+		if s.listed == nil {
+			s.listed = map[string]map[string]bool{}
+		}
+		s.listed[i.Name] = listed
 		for typ, f := range flags {
 			s.flags[i.Name+"|"+typ+"|0"] = f
 		}
@@ -634,6 +644,83 @@ func (s *Store) Sweep(ctx context.Context) {
 	if replan {
 		s.nudge()
 	}
+	if s.OnSweep != nil {
+		s.OnSweep(ctx)
+	}
+}
+
+// Service says whether a datapoint of a device counts as a service message: by the paramset
+// description's service flag once the device's type is known, by the well-known names before.
+func (s *Store) Service(iface, device, channel, dp string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.isService(iface, device, channel, dp)
+}
+
+// ServiceKeys are the service datapoints of a device's maintenance channel, sorted; false while
+// the device's type or its description is not known (before the first sweep that listed it).
+func (s *Store) ServiceKeys(iface, device string) ([]string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	typ := s.types[iface+"|"+device]
+	f, ok := s.flags[iface+"|"+typ+"|0"]
+	if !ok || typ == "" {
+		return nil, false
+	}
+	out := make([]string, 0, len(f))
+	for k := range f {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out, true
+}
+
+// Device is a device's type and whether the interface's last answered sweep listed it.
+func (s *Store) Device(iface, device string) (typ string, listed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.listed[iface][device] {
+		return "", false
+	}
+	return s.types[iface+"|"+device], true
+}
+
+// Listed are the devices the interface's last answered sweep listed, sorted.
+func (s *Store) Listed(iface string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.listed[iface]))
+	for d := range s.listed[iface] {
+		out = append(out, d)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Answered says whether the interface answered the last sweep: only then is a message that is
+// not in the store known to be gone, and a device that is not listed known to be absent.
+func (s *Store) Answered(iface string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.swept.IsZero() || s.listed[iface] == nil {
+		return false
+	}
+	_, failed := s.sweepErr[iface]
+	return !failed
+}
+
+// ActiveOf are a device's active messages, sorted by channel and datapoint.
+func (s *Store) ActiveOf(iface, device string) []Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Message
+	for _, m := range s.active {
+		if m.Interface == iface && m.Address == device {
+			out = append(out, m)
+		}
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].Channel+":"+out[a].Key < out[b].Channel+":"+out[b].Key })
+	return out
 }
 
 // Paired is how many devices the interface's last answered sweep listed, the CCU's own receivers

@@ -196,10 +196,15 @@ func TestRouteTable(t *testing.T) {
 			t.Errorf("no route carries %s", s)
 		}
 	}
-	for _, s := range []auth.Scope{auth.ScopeRPCRead, auth.ScopeRPCOperate, auth.ScopeRPCConfigure, auth.ScopeRPCAdmin} {
+	// lite-rpc's own routes check the method's tier themselves; of the rpc scopes only
+	// rpc:configure stands in the table, for suppressing a service message (occulited task 224)
+	for _, s := range []auth.Scope{auth.ScopeRPCRead, auth.ScopeRPCOperate, auth.ScopeRPCAdmin} {
 		if seen[s] {
 			t.Errorf("%s has routes before task 77", s)
 		}
+	}
+	if !seen[auth.ScopeRPCConfigure] {
+		t.Errorf("no route carries %s", auth.ScopeRPCConfigure)
 	}
 	// a pattern the table does not know is refused for everybody, Full access included
 	if st, _ := callScoped(t, srv, "GET", "/api/system/v1/no-such-route", tokens[auth.ScopeAll]); st != 404 {

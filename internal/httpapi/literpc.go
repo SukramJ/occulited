@@ -373,6 +373,7 @@ func (a *SystemAPI) liteState(w http.ResponseWriter, r *http.Request) {
 		eventID = a.RPC.BootID() + "-" + strconv.FormatUint(a.RPC.Seq(), 10)
 	}
 	page := a.State.Read(devstate.Filter{Interfaces: f.Interfaces, Addresses: f.Addresses, Datapoints: f.Keys}, q.Get("after"), limit)
+	a.maskState(page.Entries)
 	out := map[string]any{"entries": page.Entries, "total": page.Total, "unconfirmed": page.Unconfirmed, "event_id": eventID, "sweeps": a.State.Sweeps()}
 	if page.Next != "" {
 		out["next"] = page.Next

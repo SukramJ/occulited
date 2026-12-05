@@ -4,7 +4,7 @@
  * its own symbol, so colour is never the only signal), "communication was disturbed" folded into
  * its "communication disturbed", sorted by severity and then newest first, filtered by kind.
  */
-import type {ServiceMessage} from './api';
+import type {ServiceMessage, SuppressedMessage} from './api';
 import type {IconName} from './Icon.svelte';
 
 export type Kind = 'unreach' | 'fault' | 'lowbat' | 'other' | 'config' | 'update' | 'sticky';
@@ -190,3 +190,60 @@ export function panelEdge(list: DeviceRow[]): PanelEdge {
 /** CAP rows are shown before "show all" */
 export const CAP = 8;
 
+
+/*
+ * occulited task 224: the suppressed messages. One row per device again; each suppression says
+ * what is known about its message in one status word, and the pill counts suppressions - not
+ * pending messages: for an interface that suppresses by itself nobody knows whether one is pending.
+ */
+export type SuppressedStatus = 'absent' | 'unknown' | 'until' | 'active' | 'inactive';
+
+/** suppressedStatus is the one thing the page says about a suppression: the device is gone, the
+ *  interface does not report the state, the rule ends with the message, or the message is (not) active */
+export function suppressedStatus(e: SuppressedMessage): SuppressedStatus {
+    if (!e.present) return 'absent';
+    if (e.mechanism === 'interface' || e.active === null) return 'unknown';
+    if (e.until_clear) return 'until';
+    return e.active ? 'active' : 'inactive';
+}
+
+export interface SuppressedRow {
+    key: string;
+    interface: string;
+    address: string;
+    name?: string;
+    type?: string;
+    image?: string;
+    places: string[];
+    entries: SuppressedMessage[];
+}
+
+/** suppressedId names one suppression, for the page's busy and error states */
+export function suppressedId(e: Pick<SuppressedMessage, 'interface' | 'address' | 'channel' | 'key'>): string {
+    return `${e.interface}:${e.address}:${e.channel}:${e.key}`;
+}
+
+/** suppressedRows groups the suppressions by device, in the order the system sends them */
+export function suppressedRows(list: SuppressedMessage[]): SuppressedRow[] {
+    const by = new Map<string, SuppressedRow>();
+    for (const e of list) {
+        const key = `${e.interface}|${e.address}`;
+        let row = by.get(key);
+        if (!row) {
+            row = {key, interface: e.interface, address: e.address, name: e.name, type: e.type, image: e.image, places: places(e as unknown as ServiceMessage), entries: []};
+            by.set(key, row);
+        }
+        row.entries.push(e);
+    }
+    return [...by.values()];
+}
+
+/** whether a message can be suppressed from its chip: a sticky one is confirmed instead, and goes with its cause's rule */
+export function suppressible(m: Pick<ServiceMessage, 'key'>): boolean {
+    return !m.key.startsWith('STICKY_');
+}
+
+/** which mechanism a suppression of the choice will use: the interface's own only for a permanent one where the process has it */
+export function mechanismFor(iface: string, untilClear: boolean, own: string[] | undefined): 'interface' | 'rule' {
+    return !untilClear && (own ?? []).includes(iface) ? 'interface' : 'rule';
+}

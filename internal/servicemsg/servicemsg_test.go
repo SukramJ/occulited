@@ -439,3 +439,51 @@ func TestAReadOlderThanAnEventDoesNotUndoIt(t *testing.T) {
 		t.Fatalf("event times kept: %d, only the one no read has overtaken yet", n)
 	}
 }
+
+// occulited task 224: what the suppressions ask the store - the service datapoints of a device,
+// whether its interface lists it and answered, its active messages - and the sweep's hook.
+func TestWhatTheSuppressionsAsk(t *testing.T) {
+	f := newFakeIface(t)
+	f.set("ABC0000001:0", map[string]any{"UNREACH": true, "LOWBAT": true, "RSSI_DEVICE": -60})
+	f.set("ABC0000002:0", map[string]any{"UNREACH": false})
+	swept := 0
+	st := &Store{Interfaces: f.interfaces, OnSweep: func(context.Context) { swept++ }}
+	if st.Answered("HmIP-RF") || len(st.Listed("HmIP-RF")) != 0 {
+		t.Fatal("answered before a sweep")
+	}
+	if _, ok := st.ServiceKeys("HmIP-RF", "ABC0000001"); ok {
+		t.Fatal("service keys before a sweep")
+	}
+	if !st.Service("HmIP-RF", "ABC0000001", "0", "UNREACH") || st.Service("HmIP-RF", "ABC0000001", "0", "RSSI_DEVICE") {
+		t.Fatal("before a sweep the well-known names decide")
+	}
+	st.Sweep(context.Background())
+	if swept != 1 || !st.Answered("HmIP-RF") || st.Answered("BidCos-RF") {
+		t.Fatalf("swept %d, answered %v", swept, st.Answered("HmIP-RF"))
+	}
+	if got := strings.Join(st.Listed("HmIP-RF"), " "); got != "ABC0000001 ABC0000002" {
+		t.Fatalf("listed %q", got)
+	}
+	if typ, ok := st.Device("HmIP-RF", "ABC0000002"); !ok || typ != "HmIP-PDT" {
+		t.Fatalf("device %q %v", typ, ok)
+	}
+	if _, ok := st.Device("HmIP-RF", "NOPE"); ok {
+		t.Fatal("a device nobody lists")
+	}
+	if keys, ok := st.ServiceKeys("HmIP-RF", "ABC0000001"); !ok || strings.Join(keys, " ") != "CONFIG_PENDING LOWBAT STICKY_UNREACH UNREACH" {
+		t.Fatalf("service keys %v %v", keys, ok)
+	}
+	var got []string
+	for _, m := range st.ActiveOf("HmIP-RF", "ABC0000001") {
+		got = append(got, m.Channel+":"+m.Key)
+	}
+	if strings.Join(got, " ") != "0:LOWBAT 0:UNREACH" || len(st.ActiveOf("HmIP-RF", "ABC0000002")) != 0 {
+		t.Fatalf("active %v", got)
+	}
+	// an interface that does not answer: not answered, its devices still the last ones listed
+	f.srv.Close()
+	st.Sweep(context.Background())
+	if swept != 2 || st.Answered("HmIP-RF") || len(st.Listed("HmIP-RF")) != 2 {
+		t.Fatalf("after a failed sweep: swept %d answered %v", swept, st.Answered("HmIP-RF"))
+	}
+}

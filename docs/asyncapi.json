@@ -1326,6 +1326,27 @@
                 "null"
               ]
             },
+            "own_suppression": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "suppressed": {
+              "items": {
+                "$ref": "#/components/schemas/SuppressedView"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "suppressed_count": {
+              "type": "integer"
+            },
             "swept": {
               "format": "date-time",
               "type": "string"
@@ -1335,6 +1356,9 @@
             "count",
             "errors",
             "messages",
+            "own_suppression",
+            "suppressed",
+            "suppressed_count",
             "swept"
           ],
           "type": "object"
@@ -1386,6 +1410,27 @@
                 "null"
               ]
             },
+            "own_suppression": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "suppressed": {
+              "items": {
+                "$ref": "#/components/schemas/SuppressedView"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "suppressed_count": {
+              "type": "integer"
+            },
             "swept": {
               "format": "date-time",
               "type": "string"
@@ -1395,6 +1440,9 @@
             "count",
             "errors",
             "messages",
+            "own_suppression",
+            "suppressed",
+            "suppressed_count",
             "swept"
           ],
           "type": "object"
@@ -1725,6 +1773,86 @@
           "seen",
           "since",
           "value"
+        ],
+        "type": "object"
+      },
+      "SuppressedView": {
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "address": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "enum_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "enums": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "image": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "mechanism": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "seen": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "until_clear": {
+            "type": "boolean"
+          },
+          "value": {}
+        },
+        "required": [
+          "active",
+          "address",
+          "channel",
+          "interface",
+          "key",
+          "mechanism",
+          "present",
+          "until_clear"
         ],
         "type": "object"
       },

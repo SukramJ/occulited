@@ -87,6 +87,36 @@ type Config struct {
 	// 108): the process is asked once per device model, firmware and channel type, every later
 	// call is served here. nil = every call goes to the process.
 	Descriptions Descriptions
+	// Suppression is the suppression of service messages (occulited task 224): the two methods
+	// on every interface and the mask on what a client is answered. nil = every call and every
+	// event passes as the process gave it. Set it with Service.SetSuppression where the
+	// suppression needs the service to reach the processes.
+	Suppression Suppression
+}
+
+// Suppression is the suppression of service messages as lite-rpc sees it (internal/svcmask).
+type Suppression interface {
+	// IsMethod says whether the call is one lite-rpc may answer itself.
+	IsMethod(c Call) bool
+	// Handle answers such a call, with send as the way to the process; handled false = forward.
+	Handle(ctx context.Context, iface string, c Call, send func(Call) (*xmlrpc.Value, error)) (v *xmlrpc.Value, handled bool, err error)
+	// Mask takes the suppressed messages out of an answer.
+	Mask(iface string, c Call, v *xmlrpc.Value) *xmlrpc.Value
+	// Drop says whether a bus message stays away from the streams.
+	Drop(m rpcsub.Message) bool
+}
+
+// SetSuppression sets Config.Suppression after New; call it before the first request.
+func (s *Service) SetSuppression(sup Suppression) { s.cfg.Suppression = sup }
+
+// Direct is one call to an interface process as it is: no mask, no method of lite-rpc's own,
+// no trace line of a client. The suppression's own calls go this way.
+func (s *Service) Direct(ctx context.Context, iface, method string, params ...*xmlrpc.Value) (*xmlrpc.Value, error) {
+	i, ok := s.Lookup(iface)
+	if !ok {
+		return nil, fmt.Errorf("%w: no such interface: %s", ErrDown, iface)
+	}
+	return s.send(ctx, i, Call{Method: method, Params: params})
 }
 
 // Descriptions is the paramset description cache as Forward sees it (task 108).
@@ -397,7 +427,92 @@ func (s *Service) Forward(ctx context.Context, i Interface, c Call) (v *xmlrpc.V
 			return s.cfg.Descriptions.Description(ctx, i.Name, addr, ps)
 		}
 	}
-	return s.send(ctx, i, c)
+	return s.answer(ctx, i, c)
+}
+
+// answer is the call sent, with the suppression of service messages applied (task 224): a
+// method lite-rpc answers itself, and the mask on the process's answer - per inner call of a
+// system.multicall, which is taken apart when it holds a method of lite-rpc's own.
+func (s *Service) answer(ctx context.Context, i Interface, c Call) (*xmlrpc.Value, error) {
+	sup := s.cfg.Suppression
+	if sup == nil || i.Addon != "" {
+		return s.send(ctx, i, c)
+	}
+	inner := Calls(c)
+	multi := c.Method == "system.multicall" && !(len(inner) == 1 && inner[0].Method == "system.multicall")
+	if multi {
+		own := false
+		for _, ic := range inner {
+			own = own || sup.IsMethod(ic)
+		}
+		if own {
+			out := &xmlrpc.Value{Array: &xmlrpc.Array{}}
+			for _, ic := range inner {
+				v, err := s.answer(ctx, i, ic)
+				var f *Fault
+				switch {
+				case err == nil:
+					if v == nil {
+						v = &xmlrpc.Value{}
+					}
+					out.Array.Data = append(out.Array.Data, &xmlrpc.Value{Array: &xmlrpc.Array{Data: []*xmlrpc.Value{v}}})
+				case errors.As(err, &f):
+					out.Array.Data = append(out.Array.Data, faultValue(f.Code, f.Message))
+				default:
+					return nil, err
+				}
+			}
+			return out, nil
+		}
+		v, err := s.send(ctx, i, c)
+		if err != nil || v == nil || v.Array == nil || len(v.Array.Data) != len(inner) {
+			return v, err
+		}
+		out := &xmlrpc.Value{Array: &xmlrpc.Array{Data: append([]*xmlrpc.Value{}, v.Array.Data...)}}
+		for n, e := range out.Array.Data {
+			if e == nil {
+				continue
+			}
+			if wrappedResult(inner[n].Method, e) {
+				out.Array.Data[n] = &xmlrpc.Value{Array: &xmlrpc.Array{Data: []*xmlrpc.Value{sup.Mask(i.Name, inner[n], e.Array.Data[0])}}}
+			} else if e.Struct == nil || inner[n].Method == "getParamset" {
+				out.Array.Data[n] = sup.Mask(i.Name, inner[n], e)
+			}
+		}
+		return out, nil
+	}
+	if sup.IsMethod(c) {
+		if v, handled, err := sup.Handle(ctx, i.Name, c, func(c Call) (*xmlrpc.Value, error) { return s.send(ctx, i, c) }); handled {
+			return v, err
+		}
+	}
+	v, err := s.send(ctx, i, c)
+	if err != nil {
+		return v, err
+	}
+	return sup.Mask(i.Name, c, v), nil
+}
+
+// wrappedResult says whether a multicall's result element is the one-element array the XML-RPC
+// multicall convention wraps a value in; some processes answer the bare value. A list of service
+// messages with one entry is such an array too, and is told apart by what it holds.
+func wrappedResult(method string, e *xmlrpc.Value) bool {
+	if e.Array == nil || len(e.Array.Data) != 1 || e.Array.Data[0] == nil {
+		return false
+	}
+	if method != "getServiceMessages" {
+		return true
+	}
+	in := e.Array.Data[0].Array
+	return in != nil && (len(in.Data) == 0 || (in.Data[0] != nil && in.Data[0].Array != nil))
+}
+
+// faultValue is a fault as a multicall's answer carries it.
+func faultValue(code int, msg string) *xmlrpc.Value {
+	return &xmlrpc.Value{Struct: &xmlrpc.Struct{Members: []*xmlrpc.Member{
+		{Name: "faultCode", Value: &xmlrpc.Value{I4: fmt.Sprint(code)}},
+		{Name: "faultString", Value: &xmlrpc.Value{FlatString: msg}},
+	}}}
 }
 
 // cacheKey marks a context as the description cache's own call, which Forward sends to the

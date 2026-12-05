@@ -30,8 +30,9 @@ test('the Status page lists the service messages with the device name and since 
     await expect(tc.locator('[data-message="JEQ9000001:0:UNREACH"] .sm-text')).toHaveText('Communication disturbed');
     await expect(tc.locator('.sm-meta')).toContainText('since');
     await expect(tc.locator('.sm-meta')).not.toContainText('at least');
-    // read-only: the filter chips are the only buttons, no action on a message
-    await expect(card.locator('.sm-list').getByRole('button')).toHaveCount(0);
+    // nothing to confirm here; the only action on a message is suppressing it (occulited task 224)
+    await expect(card.locator('.sm-list').getByRole('button')).toHaveCount(2);
+    await expect(card.locator('.sm-list [data-suppress]')).toHaveCount(2);
 });
 
 test('without messages the section says so, in German too', async ({page, baseURL}) => {

@@ -49,6 +49,7 @@ import (
 	"github.com/hobbyquaker/occulited/internal/servicemsg"
 	"github.com/hobbyquaker/occulited/internal/ssdp"
 	datastore "github.com/hobbyquaker/occulited/internal/store"
+	"github.com/hobbyquaker/occulited/internal/svcmask"
 
 	"github.com/mdzio/go-hmccu/v2/itf/xmlrpc"
 	"golang.org/x/term"
@@ -1373,6 +1374,30 @@ func run(opts daemonOptions) error {
 			}
 		}})
 	sysAPI.LiteRPC, sysAPI.Revalidate = liteSvc, authAPI.SessionOf
+	// occulited task 224: the suppression of service messages - an interface process that has
+	// suppressServiceMessages keeps its own, the others get a rule on the device's object in the
+	// metadata store, which lite-rpc applies to what its clients are told
+	suppress := &svcmask.Service{Meta: store, Messages: serviceMsgs, Call: liteSvc.Direct, Log: area("radio"),
+		Describe: func(ctx context.Context, iface, channel string) (*xmlrpc.Value, error) {
+			return paramsetCache.Description(ctx, iface, channel, "VALUES")
+		},
+		Publish:  rpcSub.Publish,
+		OnChange: httpapi.ServiceMessageWatchers.Changed,
+		Skip:     func(iface string) bool { _, addon := addoniface.Lookup(iface); return addon }}
+	liteSvc.SetSuppression(suppress)
+	sysAPI.Suppressions = suppress
+	serviceMsgs.OnChange = func() {
+		suppress.Reconcile() // an until_clear rule goes with its message
+		httpapi.ServiceMessageWatchers.Changed()
+	}
+	serviceMsgs.OnSweep = func(ctx context.Context) {
+		var names []string
+		for _, i := range radioIfs() {
+			names = append(names, i.Name)
+		}
+		suppress.Refresh(ctx, names)
+	}
+	suppress.Reload()
 	// occulited task 137: /version names the interfaces lite-rpc offers - the names alone, no URL,
 	// no state - so a client on the network proposes exactly what this system runs
 	metaAPI.RPCInterfaces = func() []string { return literpc.Names(liteSvc.Interfaces()) }
@@ -1495,6 +1520,7 @@ func run(opts daemonOptions) error {
 	if *rootDir != "/" {
 		close(rpcDone)
 	}
+	go suppress.Run(samplerCtx) // task 224: the rules follow the metadata store
 	if *rootDir == "/" {
 		go sampler.Run(samplerCtx)
 		go sysHist.Run(samplerCtx)

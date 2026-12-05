@@ -88,6 +88,8 @@ DC:A6:32:0F:00:01
 JEQ0000001
 JEQ9000001
 JEQ9000002
+JEQ9000003
+JEQ9000009
 KEQ0000000
 KEQ0012345
 KEQ0012346
@@ -177,6 +179,7 @@ NEQ0123459
 # occulited B-103: a heating group's members in the boost tests (invented)
 00010000000B42
 00010000000B43
+00010000000D01
 KEQ9000004
 KEQ9000007
 # occulited task 109: the switch-and-meter pairs in channels.test.ts (invented)

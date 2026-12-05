@@ -10110,6 +10110,106 @@
         ],
         "type": "object"
       },
+      "SuppressRequestInput": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "until_clear": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SuppressedView": {
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "address": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "enum_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "enums": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "image": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "mechanism": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "seen": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "until_clear": {
+            "type": "boolean"
+          },
+          "value": {}
+        },
+        "required": [
+          "active",
+          "address",
+          "channel",
+          "interface",
+          "key",
+          "mechanism",
+          "present",
+          "until_clear"
+        ],
+        "type": "object"
+      },
       "SyshistHistory": {
         "properties": {
           "interval_s": {
@@ -39841,6 +39941,27 @@
                         "null"
                       ]
                     },
+                    "own_suppression": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "suppressed": {
+                      "items": {
+                        "$ref": "#/components/schemas/SuppressedView"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "suppressed_count": {
+                      "type": "integer"
+                    },
                     "swept": {
                       "format": "date-time",
                       "type": "string"
@@ -39850,6 +39971,9 @@
                     "count",
                     "errors",
                     "messages",
+                    "own_suppression",
+                    "suppressed",
+                    "suppressed_count",
                     "swept"
                   ],
                   "type": "object"
@@ -39931,6 +40055,238 @@
         ],
         "x-occulite-scopes": [
           "system:read"
+        ]
+      }
+    },
+    "/api/system/v1/service-messages/suppress": {
+      "post": {
+        "description": "An interface process that suppresses service messages itself keeps a permanent suppression; every other interface, and every suppression until the message is gone, is a rule in the metadata store that lite-rpc applies to what its clients are told. Answers the view of GET /service-messages.",
+        "operationId": "postSystemServiceMessagesSuppress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuppressRequestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "feed": {
+                      "$ref": "#/components/schemas/RpcsubView"
+                    },
+                    "messages": {
+                      "items": {
+                        "$ref": "#/components/schemas/ServiceMessageView"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "own_suppression": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "suppressed": {
+                      "items": {
+                        "$ref": "#/components/schemas/SuppressedView"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "suppressed_count": {
+                      "type": "integer"
+                    },
+                    "swept": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "errors",
+                    "messages",
+                    "own_suppression",
+                    "suppressed",
+                    "suppressed_count",
+                    "swept"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "rpc:configure"
+            ]
+          },
+          {
+            "cookie": [
+              "rpc:configure"
+            ]
+          }
+        ],
+        "summary": "Suppresses a service message of a device, or all of them, permanently or until the message is gone",
+        "tags": [
+          "system/service-messages"
+        ],
+        "x-occulite-scopes": [
+          "rpc:configure"
+        ]
+      }
+    },
+    "/api/system/v1/service-messages/unsuppress": {
+      "post": {
+        "description": "Answers the view of GET /service-messages.",
+        "operationId": "postSystemServiceMessagesUnsuppress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuppressRequestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "feed": {
+                      "$ref": "#/components/schemas/RpcsubView"
+                    },
+                    "messages": {
+                      "items": {
+                        "$ref": "#/components/schemas/ServiceMessageView"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "own_suppression": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "suppressed": {
+                      "items": {
+                        "$ref": "#/components/schemas/SuppressedView"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "suppressed_count": {
+                      "type": "integer"
+                    },
+                    "swept": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "errors",
+                    "messages",
+                    "own_suppression",
+                    "suppressed",
+                    "suppressed_count",
+                    "swept"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "rpc:configure"
+            ]
+          },
+          {
+            "cookie": [
+              "rpc:configure"
+            ]
+          }
+        ],
+        "summary": "Lifts a suppression of a service message, whichever mechanism holds it",
+        "tags": [
+          "system/service-messages"
+        ],
+        "x-occulite-scopes": [
+          "rpc:configure"
         ]
       }
     },

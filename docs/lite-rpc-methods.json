@@ -47,6 +47,7 @@
     "getParamsetsInfo": "rpc:read",
     "getRFLGWInfoLED": "rpc:read",
     "getServiceMessages": "rpc:read",
+    "getSuppressedServiceMessages": "rpc:read",
     "getValue": "rpc:read",
     "getVersion": "rpc:read",
     "installFirmware": "rpc:admin",
@@ -76,6 +77,7 @@
     "setTeam": "rpc:configure",
     "setTempKey": "rpc:configure",
     "setValue": "rpc:operate",
+    "suppressServiceMessages": "rpc:configure",
     "system.listMethods": "rpc:read",
     "system.methodHelp": "rpc:read",
     "system.methodSignature": "rpc:read",
@@ -127,7 +129,8 @@
       "setMetadata",
       "setRFLGWInfoLED",
       "setTeam",
-      "setTempKey"
+      "setTempKey",
+      "suppressServiceMessages"
     ],
     "rpc:operate": [
       "reportValueUsage",
@@ -154,6 +157,7 @@
       "getParamsetsInfo",
       "getRFLGWInfoLED",
       "getServiceMessages",
+      "getSuppressedServiceMessages",
       "getValue",
       "getVersion",
       "listAllDevices",

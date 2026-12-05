@@ -861,12 +861,41 @@ export interface ServiceMessage {
     /** occulited task 39: the device type's small picture, e.g. /config/img/devices/50/…_thumb.png */
     image?: string;
 }
+/** occulited task 224: one suppression of a service message, of either mechanism */
+export interface SuppressedMessage {
+    interface: string;
+    address: string;
+    /** '' with key '*': every message of the device */
+    channel: string;
+    key: string;
+    /** interface: the interface process keeps it itself; rule: the system's rule in the metadata store */
+    mechanism: 'interface' | 'rule';
+    until_clear: boolean;
+    /** whether the message is pending; null for the interface's own suppression - nobody knows */
+    active: boolean | null;
+    since?: string;
+    seen?: 'event' | 'start';
+    value?: unknown;
+    type?: string;
+    name?: string;
+    enums?: string[];
+    enum_names?: string[];
+    image?: string;
+    /** false: the interface no longer lists the device */
+    present: boolean;
+}
 export interface ServiceMessagesView {
+    /** the messages that are shown: a suppressed one is in `suppressed` instead */
     count: number;
     messages: ServiceMessage[];
     swept: string;
     errors: Record<string, string>;
     feed?: FeedStatus;
+    /** occulited task 224; absent from an older daemon */
+    suppressed?: SuppressedMessage[];
+    suppressed_count?: number;
+    /** the interfaces whose process keeps suppressions itself */
+    own_suppression?: string[];
 }
 
 export interface NavEntry {

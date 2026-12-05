@@ -25,6 +25,8 @@ var tiers = map[string]auth.Scope{
 	"getDeviceStatus": auth.ScopeRPCRead, "getMasterValue": auth.ScopeRPCRead, "clientServerInitialized": auth.ScopeRPCRead,
 	"refreshDeployedDeviceFirmwareList": auth.ScopeRPCRead, "getRFLGWInfoLED": auth.ScopeRPCRead, "getParamsetsInfo": auth.ScopeRPCRead,
 	"listAllDevices": auth.ScopeRPCRead, "getBackgroundBackupState": auth.ScopeRPCRead, "getCurrentDutyCycle": auth.ScopeRPCRead,
+	// occulited task 224: which service messages are suppressed is a read on every interface
+	"getSuppressedServiceMessages": auth.ScopeRPCRead,
 	// operate; reportValueUsage only tells hmipserver which datapoints a program uses and changes
 	// no device configuration (occulited task 205)
 	"setValue": auth.ScopeRPCOperate, "reportValueUsage": auth.ScopeRPCOperate,
@@ -36,6 +38,9 @@ var tiers = map[string]auth.Scope{
 	"abortDeleteDevice": auth.ScopeRPCConfigure, "logLevel": auth.ScopeRPCConfigure, "setRFLGWInfoLED": auth.ScopeRPCConfigure,
 	"setInterfaceClock": auth.ScopeRPCConfigure, "addVirtualDevice": auth.ScopeRPCConfigure, "setMasterValue": auth.ScopeRPCConfigure,
 	"determineParameter": auth.ScopeRPCConfigure, "searchDevices": auth.ScopeRPCConfigure, "setTempKey": auth.ScopeRPCConfigure,
+	// occulited task 224: suppressing a service message is configuration - it changes what every
+	// client is told, and writes nothing to the device
+	"suppressServiceMessages": auth.ScopeRPCConfigure,
 	// administer
 	"deleteDevice": auth.ScopeRPCAdmin, "changeKey": auth.ScopeRPCAdmin, "restoreConfigToDevice": auth.ScopeRPCAdmin,
 	"updateFirmware": auth.ScopeRPCAdmin, "installFirmware": auth.ScopeRPCAdmin, "changeDevice": auth.ScopeRPCAdmin,

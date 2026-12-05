@@ -332,6 +332,11 @@ func convert(m rpcsub.Message) (typ string, data map[string]any) {
 	return m.Type, map[string]any{"ts": m.TS}
 }
 
+// suppressed says whether a bus message carries a service message that is suppressed (task 224).
+func (s *Service) suppressed(m rpcsub.Message) bool {
+	return s.cfg.Suppression != nil && s.cfg.Suppression.Drop(m)
+}
+
 // Run serves one stream until ctx ends, the client stops reading, the credential goes, the
 // switch goes off, or the page closes it. It returns why it ended, for the journal.
 func (s *Service) Run(ctx context.Context, st *Stream, opt RunOptions, sink Sink) string {
@@ -408,8 +413,8 @@ func (s *Service) Run(ctx context.Context, st *Stream, opt RunOptions, sink Sink
 			for _, m := range msgs {
 				typ, data := convert(m)
 				last = m.Seq
-				if !st.Filter.matches(typ, m) {
-					continue
+				if !st.Filter.matches(typ, m) || s.suppressed(m) {
+					continue // a replay is masked by the suppressions as they stand now
 				}
 				if !send(s.eventID(m.Seq), typ, data) {
 					return "write failed"
@@ -467,7 +472,7 @@ func (s *Service) Run(ctx context.Context, st *Stream, opt RunOptions, sink Sink
 				continue // replayed already
 			}
 			typ, data := convert(m)
-			if !st.Filter.matches(typ, m) {
+			if !st.Filter.matches(typ, m) || s.suppressed(m) {
 				continue
 			}
 			if !send(s.eventID(m.Seq), typ, data) {

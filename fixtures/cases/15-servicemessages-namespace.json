@@ -1,0 +1,162 @@
+{
+  "title": "The suppressed service messages of a device (occulited task 224) are the namespace servicemessages on the device's object: suppressed and until_clear, lists of <channel>:<datapoint>; the namespace is merged per namespace, so it stays beside a name change, a room change and another consumer's namespace, is replaced whole by a write, and is removed with null; the store does not interpret it",
+  "start": "empty",
+  "ops": [
+    {
+      "op": "object.set",
+      "ref": "BidCos-RF.OEQ0000001",
+      "body": {
+        "name": "HM-Sec-SC-2 OEQ0000001",
+        "meta": {
+          "servicemessages": {
+            "suppressed": [
+              "0:LOWBAT"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "revision": 1
+      }
+    },
+    {
+      "op": "object.set",
+      "ref": "BidCos-RF.OEQ0000001",
+      "body": {
+        "name": "Fenster Bad",
+        "meta": {
+          "control": {
+            "icon": "fts_window_2w"
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "revision": 2
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "BidCos-RF.OEQ0000001",
+      "expect": {
+        "value": {
+          "name": "Fenster Bad",
+          "meta": {
+            "control": {
+              "icon": "fts_window_2w"
+            },
+            "servicemessages": {
+              "suppressed": [
+                "0:LOWBAT"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "object.set",
+      "ref": "BidCos-RF.OEQ0000001",
+      "body": {
+        "meta": {
+          "servicemessages": {
+            "suppressed": [
+              "0:LOWBAT"
+            ],
+            "until_clear": [
+              "0:CONFIG_PENDING"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "revision": 3
+      }
+    },
+    {
+      "op": "object.set",
+      "ref": "BidCos-RF.OEQ0000001",
+      "body": {
+        "meta": {
+          "servicemessages": {
+            "until_clear": [
+              "0:CONFIG_PENDING"
+            ],
+            "suppressed": [
+              "0:LOWBAT"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "unchanged": true
+      }
+    },
+    {
+      "op": "object.set",
+      "ref": "BidCos-RF.OEQ0000001",
+      "body": {
+        "meta": {
+          "servicemessages": {
+            "suppressed": [
+              "*"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "revision": 4
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "BidCos-RF.OEQ0000001",
+      "expect": {
+        "value": {
+          "name": "Fenster Bad",
+          "meta": {
+            "control": {
+              "icon": "fts_window_2w"
+            },
+            "servicemessages": {
+              "suppressed": [
+                "*"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "object.set",
+      "ref": "BidCos-RF.OEQ0000001",
+      "body": {
+        "meta": {
+          "servicemessages": null
+        }
+      },
+      "expect": {
+        "ok": true,
+        "revision": 5
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "BidCos-RF.OEQ0000001",
+      "expect": {
+        "value": {
+          "name": "Fenster Bad",
+          "meta": {
+            "control": {
+              "icon": "fts_window_2w"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

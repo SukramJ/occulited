@@ -2683,7 +2683,110 @@ function serviceMessagesView(jar) {
         const messages = keys.map((key, i) => ({interface: 'HmIP-RF', address: `00010000000C${String(i + 1).padStart(2, '0')}`, channel: '0', key, value: true, since: now, seen: 'event', type: 'HmIP-SWDO'}));
         return {count: messages.length, messages, swept: now, errors: {}, feed: full.feed};
     }
-    return jar['stub-servicemsg'] === 'none' ? {count: 0, messages: [], swept: now, errors: {}, feed: full.feed} : full;
+    // occulited task 224: stub-servicemsg=suppress - an HmIP device (its interface suppresses by itself) and a
+    // BidCos device (the system's rule), with what the test's browser (stub-suppress=<id>) suppressed
+    if (jar['stub-servicemsg'] === 'suppress') return suppressView(jar, full.feed);
+    return jar['stub-servicemsg'] === 'none' ? {count: 0, messages: [], swept: now, errors: {}, feed: full.feed, suppressed: [], suppressed_count: 0, own_suppression: []} : {...full, suppressed: [], suppressed_count: 0, own_suppression: ['HmIP-RF']};
+}
+
+// occulited task 224: the suppressions per test - rules (the system's: the message stays known) and the HmIP
+// interface's own (the message is gone for everybody)
+const SUPPRESSIONS = new Map();
+function suppressState(jar) {
+    const id = jar['stub-suppress'] ?? '';
+    if (!SUPPRESSIONS.has(id)) {
+        // stub-suppress=preset-…: something is suppressed already - an HmIP one (set in Homematic Manager, say), an
+        // inactive rule and a rule of a device that is gone
+        const preset = id.startsWith('preset');
+        SUPPRESSIONS.set(id, {
+            rules: new Map(preset ? [['BidCos-RF|JEQ9000003', {suppressed: new Set(['0:CONFIG_PENDING']), until: new Set()}], ['BidCos-RF|JEQ9000009', {suppressed: new Set(['*']), until: new Set()}]] : []),
+            own: new Map(preset ? [['HmIP-RF|00010000000D01', new Set(['CONFIG_PENDING'])]] : []),
+        });
+    }
+    return SUPPRESSIONS.get(id);
+}
+const SUPPRESS_DEVICES = {
+    'HmIP-RF|00010000000D01': {type: 'HmIP-SWDO', name: 'Fenster Bad', keys: ['UNREACH', 'LOW_BAT'], service: ['UNREACH', 'LOW_BAT', 'CONFIG_PENDING', 'UPDATE_PENDING']},
+    'BidCos-RF|JEQ9000003': {type: 'HM-Sec-SC-2', name: 'Fenster Flur', keys: ['UNREACH', 'STICKY_UNREACH', 'LOWBAT'], service: ['UNREACH', 'STICKY_UNREACH', 'LOWBAT', 'CONFIG_PENDING']},
+};
+function suppressView(jar, feed) {
+    const st = suppressState(jar);
+    const since = new Date(Date.parse(now) - 45 * 60000).toISOString();
+    const messages = [];
+    const suppressed = [];
+    for (const [dk, d] of Object.entries(SUPPRESS_DEVICES)) {
+        const [iface, address] = dk.split('|');
+        const own = st.own.get(dk) ?? new Set();
+        const rule = st.rules.get(dk) ?? {suppressed: new Set(), until: new Set()};
+        const base = {interface: iface, address, type: d.type, name: d.name, present: true};
+        for (const key of d.keys) {
+            if (own.has(key)) continue; // the interface withholds it
+            const plain = key.replace(/^STICKY_/, '');
+            if (rule.suppressed.has('*') || rule.suppressed.has(`0:${plain}`) || rule.until.has(`0:${plain}`)) continue;
+            messages.push({interface: iface, address, channel: '0', key, value: true, since, seen: 'event', type: d.type, name: d.name});
+        }
+        const active = (key) => d.keys.includes(key);
+        if (own.size > 0 && d.service.every((k) => own.has(k))) suppressed.push({...base, channel: '', key: '*', mechanism: 'interface', until_clear: false, active: null});
+        else for (const key of [...own].sort()) suppressed.push({...base, channel: '0', key, mechanism: 'interface', until_clear: false, active: null});
+        for (const e of [...rule.suppressed].sort()) {
+            if (e === '*') suppressed.push({...base, channel: '', key: '*', mechanism: 'rule', until_clear: false, active: d.keys.length > 0, ...(d.keys.length ? {since, seen: 'event', value: true} : {})});
+            else suppressed.push({...base, channel: '0', key: e.slice(2), mechanism: 'rule', until_clear: false, active: active(e.slice(2)), ...(active(e.slice(2)) ? {since, seen: 'event', value: true} : {})});
+        }
+        for (const e of [...rule.until].sort()) suppressed.push({...base, channel: '0', key: e.slice(2), mechanism: 'rule', until_clear: true, active: true, since, seen: 'event', value: true});
+    }
+    // a rule of a device its interface no longer lists
+    for (const [dk, rule] of st.rules) {
+        if (SUPPRESS_DEVICES[dk]) continue;
+        const [iface, address] = dk.split('|');
+        for (const e of [...rule.suppressed].sort()) suppressed.push({interface: iface, address, channel: e === '*' ? '' : '0', key: e === '*' ? '*' : e.slice(2), mechanism: 'rule', until_clear: false, active: false, present: false, name: 'Alter Fensterkontakt'});
+    }
+    return {count: messages.length, messages, swept: now, errors: {}, feed, suppressed, suppressed_count: suppressed.length, own_suppression: ['HmIP-RF']};
+}
+// POST /service-messages/suppress and /unsuppress, as occulited picks the mechanism
+function suppressRoute(req, res, jar, on) {
+    return readBody(req).then((raw) => {
+        let b;
+        try {
+            b = JSON.parse(raw);
+        } catch {
+            return sendJSON(res, {error: 'bad-request', message: 'not JSON'}, 400);
+        }
+        const st = suppressState(jar);
+        const dk = `${b.interface}|${b.address}`;
+        const d = SUPPRESS_DEVICES[dk];
+        // stub-suppress-fail=1: the interface process answers a fault
+        if (jar['stub-suppress-fail'] === '1') return sendJSON(res, {error: 'interface-fault', message: `${b.interface} answered fault -1: Failure`}, 502);
+        if (on && !d) return sendJSON(res, {error: 'unknown-device', message: 'the interface does not list this device'}, 404);
+        const rule = st.rules.get(dk) ?? {suppressed: new Set(), until: new Set()};
+        const own = st.own.get(dk) ?? new Set();
+        const entry = `0:${b.key}`;
+        if (on && b.until_clear) {
+            for (const k of b.key === '*' ? d.keys.filter((k) => !k.startsWith('STICKY_')) : [b.key]) rule.until.add(`0:${k}`);
+        } else if (on && b.interface === 'HmIP-RF') {
+            for (const k of b.key === '*' ? d.service : [b.key]) own.add(k);
+        } else if (on) {
+            if (b.key === '*') {
+                rule.suppressed = new Set(['*']);
+                rule.until = new Set();
+            } else {
+                rule.suppressed.add(entry);
+                rule.until.delete(entry);
+            }
+        } else if (b.key === '*') {
+            rule.suppressed.clear();
+            rule.until.clear();
+            own.clear();
+        } else {
+            rule.suppressed.delete(entry);
+            rule.until.delete(entry);
+            own.delete(b.key);
+        }
+        if (rule.suppressed.size + rule.until.size > 0) st.rules.set(dk, rule);
+        else st.rules.delete(dk);
+        if (own.size > 0) st.own.set(dk, own);
+        else st.own.delete(dk);
+        sendJSON(res, serviceMessagesView(jar));
+    });
 }
 
 // openccu-lite task 228: two sticks - a SanDisk with an exFAT partition that carries the journal's
@@ -3417,6 +3520,11 @@ function variant(req, u, res) {
         res.end(JSON.stringify({ok: true}));
         return true;
     }
+    // occulited task 224: stub-level=operate|configure - a session of that level (suppressing needs configure)
+    if (key === 'GET /api/auth/v1/state' && jar['stub-level']) {
+        sendJSON(res, {...routes[key], user: 'anna', role: 'user', level: jar['stub-level']});
+        return true;
+    }
     if (key === 'GET /api/auth/v1/state' && jar['stub-session-method']) {
         sendJSON(res, {...routes[key], method: jar['stub-session-method']});
         return true;
@@ -3808,6 +3916,11 @@ function variant(req, u, res) {
     // task 75: stub-servicemsg=none - a system without a service message
     if (key === 'GET /api/system/v1/service-messages') {
         sendJSON(res, serviceMessagesView(jar));
+        return true;
+    }
+    // occulited task 224: suppressing and lifting
+    if (key === 'POST /api/system/v1/service-messages/suppress' || key === 'POST /api/system/v1/service-messages/unsuppress') {
+        suppressRoute(req, res, jar, key.endsWith('/suppress'));
         return true;
     }
     // occulited B-74: stub-clock=2067 - three samples of a boot whose clock read 2067, kept in every
