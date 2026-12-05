@@ -19,6 +19,8 @@
     let field: HTMLInputElement | undefined = $state();
     let choice = $state('');
     let chosen = $state<string[]>([]);
+    // occulited task 225: askCheck's checkbox
+    let checked = $state(false);
     /** the row the keyboard is on in the multi list */
     let active = $state('');
     let listbox: HTMLDivElement | undefined = $state();
@@ -35,8 +37,8 @@
     const select = $derived(p?.options.select);
     const multi = $derived(select?.multi === true);
     const canConfirm = $derived(p?.options.input ? text.trim().length >= (p.options.input.minLength ?? 1) : multi ? chosen.length > 0 : true);
-    /** what the confirming button hands back: the text, the chosen entry or entries, or '' for a plain yes */
-    const answer = () => (p?.options.input ? text.trim() : multi ? select!.options.map((o) => o.value).filter((v) => chosen.includes(v)) : select ? choice : '');
+    /** what the confirming button hands back: the text, the chosen entry or entries, the checkbox as 'on' or 'off', or '' for a plain yes */
+    const answer = () => (p?.options.input ? text.trim() : multi ? select!.options.map((o) => o.value).filter((v) => chosen.includes(v)) : select ? choice : p?.options.check ? (checked ? 'on' : 'off') : '');
 
     /** the options under their group headings, in the order they came - a taxonomy stays together */
     const groups = $derived.by(() => {
@@ -66,6 +68,7 @@
         text = p.options.input?.initial ?? '';
         choice = p.options.select?.initial ?? p.options.select?.options[0]?.value ?? '';
         chosen = [];
+        checked = !!p.options.check?.initial;
         press = {key: '', n: 0};
         active = p.options.select?.options[0]?.value ?? '';
         running = false;
@@ -173,6 +176,10 @@
     {#if p}
         <!-- a longer message comes in paragraphs, separated by a blank line -->
         {#each p.options.message.split('\n\n') as para, i (i)}<p>{para}</p>{/each}
+        {#if p.options.check}
+            <label class="ol-dialog-check" data-dialog-check><input type="checkbox" bind:checked disabled={p.options.check.disabled || running} /> <span>{p.options.check.label}</span></label>
+            {#if p.options.check.note}<p class="ol-muted ol-dialog-check-note" data-dialog-check-note>{p.options.check.note}</p>{/if}
+        {/if}
         {#if outcome}<div class="ol-notice ol-dialog-outcome" class:error={outcome.error} role="status">{outcome.text}</div>{/if}
         {#if p.options.input}
             <!-- task 20: a re-authentication's password is the account's own: the account as a hidden
@@ -235,6 +242,9 @@
 <style>
     p { margin: 0 0 12px; white-space: pre-line; flex: 0 0 auto; }
     .ol-dialog-field { display: block; margin: 0 0 4px; flex: 0 0 auto; }
+    .ol-dialog-check { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; flex: 0 0 auto; }
+    .ol-dialog-check input { margin: 3px 0 0; flex: 0 0 auto; }
+    .ol-dialog-check-note { margin-top: -8px; }
     .ol-dialog-field > span { display: block; margin-bottom: var(--ol-label-gap); color: var(--hmm-fg-muted); }
     /* the text field only - a row's checkbox stretched to the full width squeezes its name onto several lines */
     .ol-dialog-field input.hmm-input { width: 100%; }

@@ -1,4 +1,5 @@
 import {expect, test, type Page} from './fixtures';
+import {backupRuns} from './backupruns';
 
 // occulited task 170 (the maintainer, 2026-11-22: a 299 MB download said only "… wird
 // heruntergeladen…" for 76 s): the download is a job - the POST answers at once - and the page
@@ -109,6 +110,8 @@ test('the bar in German, on a phone-width page without overflow', async ({page})
 
 // occulited task 223: Download and install - one question up front, then the download, the check
 // and the install without a second click; a download that fails stops there and nothing reboots.
+// Task 225: the question's "back up first" (on by default) backs up after the download, before the
+// install.
 test('Download and install asks once, downloads, and installs when the file is staged', async ({page}) => {
     await serve(page, [
         {busy: true, download: {phase: 'downloading', received: 78_000_000, rate: 4_120_000}},
@@ -119,6 +122,7 @@ test('Download and install asks once, downloads, and installs when the file is s
         installs++;
         await route.fulfill({status: 200, json: {rebooting: true}});
     });
+    const order = await backupRuns(page);
     await page.goto('/system/updates');
     const both = [await box(page, '[data-update-download]'), await box(page, '[data-update-download-install]')];
     await page.locator('[data-update-download-install]').click();
@@ -132,8 +136,9 @@ test('Download and install asks once, downloads, and installs when the file is s
     await expect(page.locator('[data-update-download-install]')).toBeDisabled();
     expect([await box(page, '[data-update-download]'), await box(page, '[data-update-download-install]')]).toEqual(both);
     // staged: no second question, the install starts
-    await expect(page.getByText('Rebooting into the recovery system…')).toBeVisible({timeout: 8000});
+    await expect(page.getByText('Rebooting into the recovery system…')).toBeVisible({timeout: 15000});
     expect(installs).toBe(1);
+    expect(order).toEqual(['backup', 'install']);
 });
 
 test('Download and install: cancelling the question starts nothing', async ({page}) => {

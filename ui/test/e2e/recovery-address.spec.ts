@@ -1,5 +1,6 @@
 import {type Page} from '@playwright/test';
 import {expect, test} from './fixtures';
+import {noBackupTarget} from './backupruns';
 
 // The recovery system may answer over plain HTTP only (no usable certificate, or before 2.0.0), and a browser that remembers HSTS for the box's name refuses
 // it by name: the power menu, a system update's install and the HSTS question send the browser to
@@ -171,6 +172,8 @@ test.describe('the system update', () => {
     async function stagedUpdate(page: Page, down: (polls: number) => boolean) {
         let installed = false;
         let polls = 0;
+        // the install question's backup (task 225) is not what these specs are about
+        await noBackupTarget(page);
         await page.route('**/api/system/v1/system-update', async (r) => {
             // route.fetch runs outside the browser, where openccu.test does not resolve: the loopback
         const response = await r.fetch({url: r.request().url().replace('//openccu.test:', '//127.0.0.1:')});

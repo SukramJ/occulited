@@ -1990,6 +1990,18 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'Download and install': {de: 'Herunterladen und installieren'},
     'Download {file} and install it right away? The system reboots as soon as the download is checked. Settings, pairings and addons are kept; the system is unreachable for a few minutes.': {de: '{file} herunterladen und gleich installieren? Das System startet neu, sobald der Download geprüft ist. Einstellungen, Anlernungen und Zusatzsoftware bleiben erhalten; das System ist einige Minuten nicht erreichbar.'},
     'It is installed right after the check.': {de: 'Sie wird gleich nach der Prüfung installiert.'},
+    // occulited task 225: back up before the install
+    'Back up first, to every enabled backup target': {de: 'Vorher sichern, auf jedes aktive Sicherungsziel'},
+    'No backup target is enabled: set one up on the Backup page to back up here first.': {de: 'Kein Sicherungsziel ist aktiv: Richten Sie auf der Seite Sicherung eines ein, um hier vorher zu sichern.'},
+    'To {targets}. The install starts when at least one of them holds the new backup.': {de: 'Auf {targets}. Die Installation beginnt, sobald mindestens eines davon die neue Sicherung hat.'},
+    'The backup targets could not be read: {e}': {de: 'Die Sicherungsziele konnten nicht gelesen werden: {e}'},
+    'Backing up to {targets}…': {de: 'Sicherung auf {targets}…'},
+    'Backed up to {targets}.': {de: 'Gesichert auf {targets}.'},
+    'No backup target is enabled: nothing was installed.': {de: 'Kein Sicherungsziel ist aktiv: Es wurde nichts installiert.'},
+    'A backup to {targets} is running: nothing was installed. Try again when it is done.': {de: 'Eine Sicherung auf {targets} läuft: Es wurde nichts installiert. Versuchen Sie es erneut, wenn sie fertig ist.'},
+    'The backup failed on every target: nothing was installed. The Backup page shows why.': {de: 'Die Sicherung ist auf jedem Ziel fehlgeschlagen: Es wurde nichts installiert. Die Seite Sicherung zeigt, warum.'},
+    'The backup is not done after 30 minutes: nothing was installed. The Backup page shows the run.': {de: 'Die Sicherung ist nach 30 Minuten nicht fertig: Es wurde nichts installiert. Die Seite Sicherung zeigt den Lauf.'},
+    'The backup could not be started: {e}. Nothing was installed.': {de: 'Die Sicherung konnte nicht gestartet werden: {e}. Es wurde nichts installiert.'},
     // occulited B-111: the one busy state of the system update, in every tab
     'Downloading {name}…': {de: '{name} wird heruntergeladen…'},
     'The download was cancelled.': {de: 'Der Download wurde abgebrochen.'},

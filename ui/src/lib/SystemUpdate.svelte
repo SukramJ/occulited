@@ -12,7 +12,8 @@
     import {onMount} from 'svelte';
     import {api, ApiError, REQUEST_HEADER, type HTTPSView} from './api';
     import {auth} from './auth.svelte';
-    import {ask} from './dialog.svelte';
+    import {ask, askCheck, type AskOptions} from './dialog.svelte';
+    import {runBackup, enabledTargets, type BackupTarget} from './backupfirst';
     import {t} from './i18n.svelte';
     import {link} from './router.svelte';
     import {pageLife} from './pagelife.svelte';
@@ -140,7 +141,7 @@
                 // ended staged, and only that: a failure or a cancel stops here with its reason
                 const go = thenInstall && d.phase === 'done' && !!r.staged && r.staged.kind !== 'missing' && r.staged.file === d.file;
                 thenInstall = false;
-                if (go) queueMicrotask(() => void runInstall());
+                if (go) queueMicrotask(() => void runInstall(thenBackup));
             }
             apiBusy = r.busy ?? null;
             // B-111: the install started from another tab (or before a reload): take its countdown over
@@ -267,15 +268,53 @@
         // task 96: the way back while a browser may still remember HSTS for the box's name
         if (staged.way_back && https?.hsts) question.push(t('HSTS is on: if a browser refuses the system\'s name afterwards, open the system by its IP address.'));
         else if (staged.way_back && https && hstsRemembered(https)) question.push(t('If a browser refuses the system\'s name afterwards, open the system by its IP address.'));
-        if (!(await ask(question.join('\n\n')))) return;
-        await runInstall();
+        const backup = await askCheck({message: question.join('\n\n'), check: await backupChoice()});
+        if (backup === null) return;
+        await runInstall(backup);
+    }
+    // occulited task 225: the install question's "back up first", as the CLI's install does - on
+    // while a backup target is enabled, off and explained while none is
+    async function backupChoice(): Promise<NonNullable<AskOptions['check']>> {
+        const label = t('Back up first, to every enabled backup target');
+        try {
+            const on = enabledTargets((await api.get<{targets: BackupTarget[]}>('/api/system/v1/backup/targets')).targets ?? []);
+            if (on.length === 0) return {label, initial: false, disabled: true, note: t('No backup target is enabled: set one up on the Backup page to back up here first.')};
+            return {label, initial: true, note: t('To {targets}. The install starts when at least one of them holds the new backup.', {targets: on.map((x) => x.name).join(', ')})};
+        } catch (err) {
+            return {label, initial: false, disabled: true, note: t('The backup targets could not be read: {e}', {e: errText(err)})};
+        }
+    }
+    // the backup before the install; false (with the reason shown) stops the install
+    async function backupFirst(): Promise<boolean> {
+        try {
+            const r = await runBackup(
+                {
+                    targets: async () => (await api.get<{targets: BackupTarget[]}>('/api/system/v1/backup/targets')).targets ?? [],
+                    run: async () => void (await api.post('/api/system/v1/backup/run', {})),
+                },
+                (names) => (updNotice = t('Backing up to {targets}…', {targets: names.join(', ')})),
+            );
+            if (r.ok) {
+                updNotice = t('Backed up to {targets}.', {targets: r.targets.join(', ')});
+                return true;
+            }
+            updNotice = r.reason === 'none' ? t('No backup target is enabled: nothing was installed.') : r.reason === 'running' ? t('A backup to {targets} is running: nothing was installed. Try again when it is done.', {targets: r.targets.join(', ')}) : r.reason === 'failed' ? t('The backup failed on every target: nothing was installed. The Backup page shows why.') : t('The backup is not done after 30 minutes: nothing was installed. The Backup page shows the run.');
+        } catch (err) {
+            updNotice = t('The backup could not be started: {e}. Nothing was installed.', {e: errText(err)});
+        }
+        return false;
     }
     // the install itself, its question answered: by the Reboot and install button, or up front by
-    // Download and install (occulited task 223)
-    async function runInstall() {
+    // Download and install (occulited task 223); backup: back up first (task 225)
+    async function runInstall(backup: boolean) {
         if (!staged) return;
         updBusy = true;
         localPhase = 'install';
+        if (backup && !(await backupFirst())) {
+            updBusy = false;
+            localPhase = '';
+            return;
+        }
         // task 531: a file occulited has not read yet is read in full before the reboot
         if (staged.checked === false) updNotice = t('The update is checked before the reboot; this can take a minute or two.');
         // while the box still answers: where the recovery will be, and the uptime to tell the new boot by
@@ -351,10 +390,14 @@
     // with - a failed download, a refused file, a cancel - stops there with its reason, and
     // nothing reboots. This tab's own: a reload during the download leaves the file staged.
     let thenInstall = $state(false);
+    // occulited task 225: the question's "back up first", for the install after the download
+    let thenBackup = false;
     async function downloadAndInstall() {
         const av = feed?.available;
         if (!av) return;
-        if (!(await ask({message: t('Download {file} and install it right away? The system reboots as soon as the download is checked. Settings, pairings and addons are kept; the system is unreachable for a few minutes.', {file: av.name}), confirm: t('Download and install')}))) return;
+        const backup = await askCheck({message: t('Download {file} and install it right away? The system reboots as soon as the download is checked. Settings, pairings and addons are kept; the system is unreachable for a few minutes.', {file: av.name}), confirm: t('Download and install'), check: await backupChoice()});
+        if (backup === null) return;
+        thenBackup = backup;
         await downloadRelease(true);
     }
     async function downloadRelease(install = false) {

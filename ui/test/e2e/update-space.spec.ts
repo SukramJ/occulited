@@ -1,4 +1,5 @@
 import {expect, test} from './fixtures';
+import {noBackupTarget} from './backupruns';
 
 // openccu-lite B-247: a system update that would not fit where the recovery unpacks it is refused
 // before the reboot, and the Updates page says why - the free and the needed space, and what to do.
@@ -37,6 +38,7 @@ test('a download refused before it starts: the room to store and to install it',
 
 test('an install refused for space, in German', async ({page}) => {
     await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
+    await noBackupTarget(page);
     await page.route('**/api/system/v1/system-update', async (route) => {
         if (route.request().method() !== 'GET') return route.fallback();
         const response = await route.fetch();

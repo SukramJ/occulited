@@ -45,6 +45,11 @@ export interface AskOptions {
     run?: () => Promise<string | null | void>;
     /** Cancel gets the focus instead of the confirming button, so Enter does not confirm */
     focusCancel?: boolean;
+    /**
+     * askCheck (occulited task 225): a checkbox under the message, a choice that goes with the yes
+     * ("back up first"). `disabled` keeps it as it is; `note` is a line under it that says why.
+     */
+    check?: {label: string; initial?: boolean; disabled?: boolean; note?: string};
 }
 
 /** What a pending question resolves to: a text or a choice, a list of choices, or null = cancelled. */
@@ -91,6 +96,15 @@ export async function askSelect(options: AskOptions & {select: NonNullable<AskOp
 export async function askMultiSelect(options: AskOptions & {select: NonNullable<AskOptions['select']>}): Promise<string[] | null> {
     const v = await open({...options, select: {...options.select, multi: true}});
     return Array.isArray(v) ? v : null;
+}
+
+/**
+ * occulited task 225: a yes/no question with a checkbox under it; the checkbox's state when
+ * confirmed, null when cancelled.
+ */
+export async function askCheck(options: AskOptions & {check: NonNullable<AskOptions['check']>}): Promise<boolean | null> {
+    const v = await open(options);
+    return v === null ? null : v === 'on';
 }
 
 /** Called by the dialog component. */

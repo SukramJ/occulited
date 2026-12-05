@@ -1,5 +1,6 @@
 import {type Page} from '@playwright/test';
 import {expect, test} from './fixtures';
+import {noBackupTarget} from './backupruns';
 
 // openccu-lite task 531: the staged update is read in full before the system reboots into its
 // recovery - the archive to its end, the checksums in it, the image's hardware. What the recovery
@@ -11,6 +12,8 @@ const STAGED = {file: FILE, size: 313_259_994, kind: 'zip', version: '2.1.0-rc.1
 
 /** GET /system-update with a staged file (or what `edit` makes of the answer). */
 async function withUpdate(page: Page, edit: (j: Record<string, any>) => void) {
+    // the install question's backup (task 225) is not what these specs are about
+    await noBackupTarget(page);
     await page.route('**/api/system/v1/system-update', async (route) => {
         if (route.request().method() !== 'GET') return route.fallback();
         const response = await route.fetch();
