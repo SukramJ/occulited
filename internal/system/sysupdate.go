@@ -133,13 +133,19 @@ func (r Root) StagedSystemUpdate() *StagedUpdate {
 // StageSystemUpdate stores the upload under /usr/local/tmp/<name>, checks it and links it as
 // the pending update. size may be 0 (unknown); otherwise the free space is checked first.
 func (r Root) StageSystemUpdate(ctx context.Context, name string, size int64, src io.Reader) (*StagedUpdate, error) {
-	return r.StageSystemUpdateWatched(ctx, name, size, src, nil)
+	return r.StageSystemUpdateWatched(ctx, name, size, src, nil, nil)
 }
 
 // StageSystemUpdateWatched is StageSystemUpdate with a listener for the full check of the file
 // (openccu-lite task 531), which reads the whole archive and takes a minute or two on a small
 // board: onCheck is told how far it has read.
-func (r Root) StageSystemUpdateWatched(ctx context.Context, name string, size int64, src io.Reader, onCheck VerifyProgress) (*StagedUpdate, error) {
+//
+// published is asked once src has been read to its end and the file is written (nil: an upload).
+// It answers the sha256 the release publishes for the file when the bytes that came hashed to it,
+// "" when the release publishes none, and an error when they hashed to something else - the file
+// is then removed without being read again (occulited task 223). The full check follows in every
+// other case; a matching checksum only spares it the archive's own sha256 for the marker.
+func (r Root) StageSystemUpdateWatched(ctx context.Context, name string, size int64, src io.Reader, onCheck VerifyProgress, published func() (string, error)) (*StagedUpdate, error) {
 	name = updateNameRe.ReplaceAllString(filepath.Base(strings.TrimSpace(name)), "_")
 	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, ".") {
 		name = updateDefault
@@ -175,6 +181,13 @@ func (r Root) StageSystemUpdateWatched(ctx context.Context, name string, size in
 		os.Remove(tmp)
 		return nil, fmt.Errorf("the update is larger than %d MB", MaxSystemUpdate>>20)
 	}
+	want := ""
+	if published != nil {
+		if want, err = published(); err != nil {
+			os.Remove(tmp)
+			return nil, err
+		}
+	}
 	kind, err := detectUpdateKind(tmp)
 	if err != nil {
 		os.Remove(tmp)
@@ -192,7 +205,7 @@ func (r Root) StageSystemUpdateWatched(ctx context.Context, name string, size in
 	}
 	// openccu-lite task 531: everything the recovery would refuse later is refused now, with the
 	// system still running - the archive read to its end, its checksums, the image's hardware
-	check, err := verifyUpdate(ctx, path, kind, onCheck)
+	check, err := verifyUpdate(ctx, path, filepath.Join(updateDir, name), kind, want, onCheck)
 	if err == nil {
 		err = r.fitsSystem(check)
 	}
@@ -216,7 +229,8 @@ func (r Root) StageSystemUpdateWatched(ctx context.Context, name string, size in
 // at the next boot, which installs the staged file. The caller reboots. Before the marker is
 // set, the file is held against everything the recovery will ask of it (openccu-lite task 531) -
 // the check kept from its staging, or a new one when the file is not the one that was checked -
-// and against the room the recovery needs; a refusal leaves the system as it runs.
+// and against the room the recovery needs; a refusal leaves the system as it runs. What was
+// checked is left for the recovery beside the link (occulited task 223, updatemarker.go).
 func (r Root) ArmSystemUpdate(ctx context.Context) error {
 	u := r.StagedSystemUpdate()
 	if u == nil {
@@ -238,6 +252,8 @@ func (r Root) ArmSystemUpdate(ctx context.Context) error {
 	if err := checkUpdateSpace(path, u.Kind); err != nil {
 		return err
 	}
+	// without the marker the recovery reads the image in full itself: no reason to refuse
+	_ = r.writeUpdateMarker(path, check)
 	return touch(r.join(recoveryFlag), 0o644)
 }
 
@@ -393,13 +409,15 @@ func recoveryNeeds(path, kind string) (int64, error) {
 	return 0, nil
 }
 
-// DiscardSystemUpdate removes the link, the file it points to and the recovery marker.
+// DiscardSystemUpdate removes the link, the file it points to, the recovery flag and the marker
+// of what was checked.
 func (r Root) DiscardSystemUpdate() {
 	if u := r.StagedSystemUpdate(); u != nil && u.Kind != "missing" {
 		_ = remove(filepath.Join(r.join(updateDir), u.File))
 	}
 	_ = remove(r.join(updateLink))
 	_ = remove(r.join(recoveryFlag))
+	r.removeUpdateMarker()
 }
 
 // describeRelease reads version and board out of an OpenCCU release file name and warns when

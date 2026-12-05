@@ -1986,6 +1986,10 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'Downloading {name} ({mb} MB)…': {de: '{name} ({mb} MB) wird heruntergeladen…'},
     'Release notes': {de: 'Release-Notizen'},
     'Download and stage': {de: 'Herunterladen und bereitstellen'},
+    // occulited task 223
+    'Download and install': {de: 'Herunterladen und installieren'},
+    'Download {file} and install it right away? The system reboots as soon as the download is checked. Settings, pairings and addons are kept; the system is unreachable for a few minutes.': {de: '{file} herunterladen und gleich installieren? Das System startet neu, sobald der Download geprüft ist. Einstellungen, Anlernungen und Zusatzsoftware bleiben erhalten; das System ist einige Minuten nicht erreichbar.'},
+    'It is installed right after the check.': {de: 'Sie wird gleich nach der Prüfung installiert.'},
     // occulited B-111: the one busy state of the system update, in every tab
     'Downloading {name}…': {de: '{name} wird heruntergeladen…'},
     'The download was cancelled.': {de: 'Der Download wurde abgebrochen.'},

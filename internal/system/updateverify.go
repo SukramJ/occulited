@@ -42,6 +42,9 @@ import (
 // cannot read (a boot partition that is no FAT it knows) is left to the recovery, which keeps
 // every check of its own. The result is kept in memory for the file as it lies there (size and
 // time), so the check before the reboot does not read 2.4 GB a second time.
+//
+// What was checked here is handed to the recovery (occulited task 223, updatemarker.go), which
+// then reads the image once, while it writes it, not twice.
 
 // UpdateCheckError: the staged update would be refused by the recovery; Code is the API's error
 // code, Detail what the page words it with.
@@ -89,6 +92,11 @@ type updateCheck struct {
 	// Members is how many archive members were read, Bytes their unpacked total.
 	Members int
 	Bytes   int64
+	// ArchiveSHA256 is the sha256 of the whole file as it lay there when it was checked, Stream
+	// the layout the recovery installs it by: together they are the marker the recovery reads
+	// (updatemarker.go). Empty and nil for a file the recovery unpacks or writes as it is.
+	ArchiveSHA256 string
+	Stream        *streamLayout
 }
 
 // the checks kept for the staged file: path -> (size, mtime, result)
@@ -132,10 +140,56 @@ func recalledCheck(path string) *updateCheck {
 type verifyProgress = func(done, total int64)
 
 // verifyUpdate reads the file in full and checks it as described above. kind is detectUpdateKind's.
-func verifyUpdate(ctx context.Context, path, kind string, progress verifyProgress) (*updateCheck, error) {
+// recoveryPath is the file's path as the recovery will see it; when the recovery installs the zip
+// from the archive, the file's own sha256 is kept as well, for the marker (updatemarker.go).
+// published is the checksum the release publishes for the file when the download hashed to it
+// (occulited task 223): it is the sha256 of the bytes written here, so the file is not read a
+// second time for it. "" (an upload, a feed without a checksum, a check before the reboot): the
+// file is hashed after its members.
+func verifyUpdate(ctx context.Context, path, recoveryPath, kind, published string, progress verifyProgress) (*updateCheck, error) {
 	switch kind {
 	case "zip":
-		return verifyZip(ctx, path, progress)
+		layout := zipStream(path, recoveryPath)
+		if layout == nil {
+			return verifyZip(ctx, path, progress)
+		}
+		st, err := os.Stat(path)
+		if err != nil {
+			return nil, damaged("the archive", err)
+		}
+		// without a published checksum the archive's own after its members: one more read of
+		// the file, counted in the progress
+		extra := st.Size()
+		if published != "" {
+			extra = 0
+		}
+		var members int64
+		c, err := verifyZip(ctx, path, func(done, total int64) {
+			members = total
+			if progress != nil {
+				progress(done, total+extra)
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		sum := published
+		if sum == "" {
+			if sum, err = hashFile(ctx, path, func(done, total int64) {
+				if progress != nil {
+					progress(members+done, members+total)
+				}
+			}); err != nil {
+				return nil, err
+			}
+		}
+		// the file is the one the members were read from (it lies in occulited's hands; the
+		// recovery hashes it again whatever is said here)
+		if now, err := os.Stat(path); err != nil || now.Size() != st.Size() || !now.ModTime().Equal(st.ModTime()) {
+			return nil, damaged("the archive", errors.New("the file changed while it was checked"))
+		}
+		c.ArchiveSHA256, c.Stream = sum, layout
+		return c, nil
 	case "tar":
 		return verifyTar(ctx, path, progress)
 	}
@@ -734,7 +788,7 @@ func (r Root) checkedUpdate(ctx context.Context, path string) (*updateCheck, err
 	if err != nil {
 		return nil, &UpdateCheckError{Code: UpdateDamaged, Detail: map[string]any{"member": "the archive"}, msg: "the staged update is not a firmware file: " + err.Error()}
 	}
-	c, err := verifyUpdate(ctx, path, kind, nil)
+	c, err := verifyUpdate(ctx, path, filepath.Join(updateDir, filepath.Base(path)), kind, "", nil)
 	if err != nil {
 		return nil, err
 	}

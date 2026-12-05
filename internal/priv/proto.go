@@ -679,6 +679,9 @@ func DefaultPolicy(root, stateDir string) Policy {
 			"journalctl"},
 		ProgramDirs: []string{"/etc/init.d", "/usr/local/etc/config/rc.d"},
 		Paths: []string{"/etc/config/", "/usr/local/etc/config/", "/usr/local/tmp/", "/usr/local/.firmwareUpdate", "/usr/local/.recoveryMode", "/usr/local/.doFactoryReset",
+			// occulited task 223: what the daemon checked of the staged update, for the recovery
+			// to hold the file against (system.updateMarker); exact, beside the link
+			"/usr/local/.firmwareUpdate.checked",
 			// occulited B-201: upstream's marker for the radio module's reset after a factory reset,
 			// removed by a device import (system.ImportRadio) - the module goes on with the backup's
 			// data; exact, like the factory reset's own marker

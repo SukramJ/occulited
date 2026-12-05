@@ -22,6 +22,8 @@ func TestPathAllowedEntryShapes(t *testing.T) {
 		"/usr/local/.recoveryMode/x":           false,
 		"/usr/local/.firmwareUpdate":           true,
 		"/usr/local/.firmwareUpdateFoo":        false,
+		"/usr/local/.firmwareUpdate.checked":   true,
+		"/usr/local/.firmwareUpdate.checkedX":  false,
 		"/usr/local/.doFactoryReset":           true,
 		"/usr/local/.doFactoryReset2":          false,
 		"/usr/local/.doCoproFactoryReset":      true,

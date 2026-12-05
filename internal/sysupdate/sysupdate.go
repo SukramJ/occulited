@@ -737,7 +737,19 @@ func (s *Service) download(ctx context.Context, av *Available) (staged *system.S
 	}
 	prog.setTotal(res.ContentLength)
 	h := sha256.New()
-	staged, err = s.Root.StageSystemUpdateWatched(ctx, path.Base(av.Name), av.Size, io.TeeReader(prog.reader(res.Body), h), prog.checking)
+	// asked when the last byte is written: a download that does not match its published checksum
+	// is dropped there, before the file is read again (occulited task 223); one that matches is
+	// checked in full, its checksum kept for the recovery's marker
+	published := func() (string, error) {
+		if want == "" {
+			return "", nil
+		}
+		if got := hex.EncodeToString(h.Sum(nil)); got != want {
+			return "", fmt.Errorf("sha256 mismatch: published %s, downloaded %s", want, got)
+		}
+		return want, nil
+	}
+	staged, err = s.Root.StageSystemUpdateWatched(ctx, path.Base(av.Name), av.Size, io.TeeReader(prog.reader(res.Body), h), prog.checking, published)
 	if err != nil {
 		return nil, err
 	}
@@ -753,10 +765,6 @@ func (s *Service) download(ctx context.Context, av *Available) (staged *system.S
 		return nil, ErrDownloadCancelled
 	}
 	if want != "" {
-		if got := hex.EncodeToString(h.Sum(nil)); got != want {
-			s.Root.DiscardSystemUpdate()
-			return nil, fmt.Errorf("sha256 mismatch: published %s, downloaded %s", want, got)
-		}
 		staged.Warning = strings.TrimSpace(staged.Warning + " sha256 verified")
 		staged.SHA256 = want
 	} else if staged.Warning == "" {

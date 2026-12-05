@@ -189,7 +189,9 @@ func TestVerifyZip(t *testing.T) {
 		img := releaseImage(t, fat)
 		var calls int
 		var last, total int64
-		c, err := verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", func(done, of int64) {
+		body := releaseZip(t, img, nil)
+		zipSize := int64(len(body))
+		c, err := verifyAt(ctx, writeTemp(t, "u.zip", body), "zip", func(done, of int64) {
 			if done < last || of <= 0 || done > of {
 				t.Errorf("progress %d of %d after %d", done, of, last)
 			}
@@ -205,7 +207,8 @@ func TestVerifyZip(t *testing.T) {
 		if c.BootSize != int64(len(img)-512-(1<<20)) || c.Members != 5 {
 			t.Errorf("%s: boot %d, members %d", fat, c.BootSize, c.Members)
 		}
-		if calls == 0 || last != total || total != c.Bytes {
+		// the members' bytes and, for a zip the recovery installs from the archive, the file once more
+		if calls == 0 || last != total || total != c.Bytes+zipSize {
 			t.Errorf("%s: progress ended at %d of %d (%d bytes read, %d calls)", fat, last, total, c.Bytes, calls)
 		}
 	}
@@ -216,7 +219,7 @@ func TestVerifyZip(t *testing.T) {
 		bad := releaseZip(t, img, func(m map[string][]byte) {
 			m[name+".sha256"] = []byte(strings.Repeat("0", 64) + "  " + name + "\n")
 		})
-		_, err := verifyUpdate(ctx, writeTemp(t, "u.zip", bad), "zip", nil)
+		_, err := verifyAt(ctx, writeTemp(t, "u.zip", bad), "zip", nil)
 		if ce := checkCode(t, err, UpdateChecksum); ce.Detail["member"] != name {
 			t.Errorf("detail %v", ce.Detail)
 		}
@@ -225,7 +228,7 @@ func TestVerifyZip(t *testing.T) {
 		bad := releaseZip(t, img, func(m map[string][]byte) {
 			m["extra.bin.sha256"] = []byte(strings.Repeat("a", 64) + "  extra.bin\n")
 		})
-		_, err := verifyUpdate(ctx, writeTemp(t, "u.zip", bad), "zip", nil)
+		_, err := verifyAt(ctx, writeTemp(t, "u.zip", bad), "zip", nil)
 		if ce := checkCode(t, err, UpdateChecksum); ce.Detail["missing"] != true || ce.Detail["member"] != "extra.bin" {
 			t.Errorf("detail %v", ce.Detail)
 		}
@@ -237,7 +240,7 @@ func TestVerifyZip(t *testing.T) {
 			m["extra.bin"] = extra
 			m["extra.bin.sha256"] = []byte(strings.ToUpper(hex.EncodeToString(sum[:])) + " *./extra.bin\n")
 		})
-		if _, err := verifyUpdate(ctx, writeTemp(t, "u.zip", ok), "zip", nil); err != nil {
+		if _, err := verifyAt(ctx, writeTemp(t, "u.zip", ok), "zip", nil); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -247,7 +250,7 @@ func TestVerifyZip(t *testing.T) {
 		for i := len(body) / 2; i < len(body)/2+64; i++ {
 			body[i] ^= 0xA5
 		}
-		_, err := verifyUpdate(ctx, writeTemp(t, "u.zip", body), "zip", nil)
+		_, err := verifyAt(ctx, writeTemp(t, "u.zip", body), "zip", nil)
 		// a flipped byte ends as a decoding error, a CRC error - or as bytes that decode and
 		// then do not match the checksum; every one of them is a refusal
 		var ce *UpdateCheckError
@@ -257,11 +260,11 @@ func TestVerifyZip(t *testing.T) {
 	})
 	t.Run("the archive is cut short", func(t *testing.T) {
 		body := releaseZip(t, img, nil)
-		_, err := verifyUpdate(ctx, writeTemp(t, "u.zip", body[:len(body)*2/3]), "zip", nil)
+		_, err := verifyAt(ctx, writeTemp(t, "u.zip", body[:len(body)*2/3]), "zip", nil)
 		checkCode(t, err, UpdateDamaged)
 	})
 	t.Run("a zip without an image that can be read: checked, nothing known about its hardware", func(t *testing.T) {
-		c, err := verifyUpdate(ctx, writeTemp(t, "u.zip", zipPadded("x.img", "EULA.en", "EULA.de")), "zip", nil)
+		c, err := verifyAt(ctx, writeTemp(t, "u.zip", zipPadded("x.img", "EULA.en", "EULA.de")), "zip", nil)
 		if err != nil || c.Image != nil || c.BootSize != 0 || c.Members != 3 {
 			t.Fatalf("%+v %v", c, err)
 		}
@@ -269,13 +272,13 @@ func TestVerifyZip(t *testing.T) {
 	t.Run("a cancelled request ends the read", func(t *testing.T) {
 		cctx, cancel := context.WithCancel(ctx)
 		cancel()
-		if _, err := verifyUpdate(cctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); !errors.Is(err, context.Canceled) {
+		if _, err := verifyAt(cctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); !errors.Is(err, context.Canceled) {
 			t.Fatalf("err %v", err)
 		}
 	})
 	t.Run("a disk image, a rootfs or a bootfs is not an archive", func(t *testing.T) {
 		for _, kind := range []string{"image", "rootfs", "bootfs"} {
-			if c, err := verifyUpdate(ctx, writeTemp(t, "u.img", mbrImage(3, 0x83)), kind, nil); err != nil || c == nil {
+			if c, err := verifyAt(ctx, writeTemp(t, "u.img", mbrImage(3, 0x83)), kind, nil); err != nil || c == nil {
 				t.Errorf("%s: %v", kind, err)
 			}
 		}
@@ -304,7 +307,7 @@ func TestVerifyZipWithTheSystemsUnzip(t *testing.T) {
 		t.Fatal(err)
 	}
 	unzipProgram = wrapper
-	c, err := verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil)
+	c, err := verifyAt(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,14 +319,14 @@ func TestVerifyZipWithTheSystemsUnzip(t *testing.T) {
 	}
 	// a wrong checksum beside the image
 	bad := releaseZip(t, img, func(m map[string][]byte) { m[name+".sha256"] = []byte(strings.Repeat("0", 64) + "  " + name + "\n") })
-	_, err = verifyUpdate(ctx, writeTemp(t, "u.zip", bad), "zip", nil)
+	_, err = verifyAt(ctx, writeTemp(t, "u.zip", bad), "zip", nil)
 	checkCode(t, err, UpdateChecksum)
 	// damaged inside the image's data: whatever unzip says or writes, it is refused
 	body := releaseZip(t, img, nil)
 	for i := len(body) / 2; i < len(body)/2+64; i++ {
 		body[i] ^= 0xA5
 	}
-	_, err = verifyUpdate(ctx, writeTemp(t, "u.zip", body), "zip", nil)
+	_, err = verifyAt(ctx, writeTemp(t, "u.zip", body), "zip", nil)
 	var ce *UpdateCheckError
 	if !errors.As(err, &ce) || (ce.Code != UpdateDamaged && ce.Code != UpdateChecksum) {
 		t.Fatalf("damaged: %v", err)
@@ -334,7 +337,7 @@ func TestVerifyZipWithTheSystemsUnzip(t *testing.T) {
 		t.Fatal(err)
 	}
 	unzipProgram = liar
-	_, err = verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil)
+	_, err = verifyAt(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil)
 	checkCode(t, err, UpdateDamaged)
 	// an unzip that fails after the right bytes: its exit is the refusal
 	failing := filepath.Join(dir, "failing")
@@ -342,20 +345,20 @@ func TestVerifyZipWithTheSystemsUnzip(t *testing.T) {
 		t.Fatal(err)
 	}
 	unzipProgram = failing
-	_, err = verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil)
+	_, err = verifyAt(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil)
 	if ce := checkCode(t, err, UpdateDamaged); !strings.Contains(ce.Error(), "crc error") {
 		t.Errorf("message: %v", ce)
 	}
 	// no unzip at all: Go reads the member, the answer is the same
 	unzipProgram = filepath.Join(dir, "not-there")
-	if c, err := verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err != nil || c.Image == nil {
+	if c, err := verifyAt(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err != nil || c.Image == nil {
 		t.Fatalf("without unzip: %+v %v", c, err)
 	}
 	// a cancelled request ends the process with the read
 	unzipProgram = wrapper
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := verifyUpdate(cctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err == nil {
+	if _, err := verifyAt(cctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err == nil {
 		t.Error("a cancelled check went through")
 	}
 }
@@ -381,7 +384,7 @@ func TestVerifyZipWithTheSystemsSha256sum(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha256Program = wrapper
-	if c, err := verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err != nil || c.Image == nil {
+	if c, err := verifyAt(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err != nil || c.Image == nil {
 		t.Fatalf("%+v %v", c, err)
 	}
 	// once: for the image, not for the small members
@@ -390,7 +393,7 @@ func TestVerifyZipWithTheSystemsSha256sum(t *testing.T) {
 	}
 	// the program's digest is the one held against the archive's: a wrong checksum is refused
 	bad := releaseZip(t, img, func(m map[string][]byte) { m[name+".sha256"] = []byte(strings.Repeat("0", 64) + "  " + name + "\n") })
-	_, err = verifyUpdate(ctx, writeTemp(t, "u.zip", bad), "zip", nil)
+	_, err = verifyAt(ctx, writeTemp(t, "u.zip", bad), "zip", nil)
 	checkCode(t, err, UpdateChecksum)
 	// a sha256sum that fails, or prints no digest: the check could not be done - not "damaged"
 	for _, script := range []string{"#!/bin/sh\ncat >/dev/null\nexit 1\n", "#!/bin/sh\ncat >/dev/null\necho nonsense\n", "#!/bin/sh\nexit 0\n"} {
@@ -399,7 +402,7 @@ func TestVerifyZipWithTheSystemsSha256sum(t *testing.T) {
 			t.Fatal(err)
 		}
 		sha256Program = broken
-		_, err := verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil)
+		_, err := verifyAt(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil)
 		var ce *UpdateCheckError
 		if err == nil || errors.As(err, &ce) || !strings.Contains(err.Error(), "could not be computed") {
 			t.Errorf("%q: %v", script, err)
@@ -407,11 +410,11 @@ func TestVerifyZipWithTheSystemsSha256sum(t *testing.T) {
 	}
 	// none at all: Go's digest
 	sha256Program = filepath.Join(dir, "not-there")
-	if _, err := verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err != nil {
+	if _, err := verifyAt(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err != nil {
 		t.Fatal(err)
 	}
 	sha256Program = ""
-	if _, err := verifyUpdate(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err != nil {
+	if _, err := verifyAt(ctx, writeTemp(t, "u.zip", releaseZip(t, img, nil)), "zip", nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -454,7 +457,7 @@ func TestVerifyTar(t *testing.T) {
 		return tgzOf(names, mm)
 	}
 	var seen int64
-	c, err := verifyUpdate(ctx, writeTemp(t, "u.tgz", body(m)), "tar", func(done, total int64) { seen = total })
+	c, err := verifyAt(ctx, writeTemp(t, "u.tgz", body(m)), "tar", func(done, total int64) { seen = total })
 	if err != nil || c.Members != 4 || c.Image != nil {
 		t.Fatalf("%+v %v", c, err)
 	}
@@ -467,14 +470,14 @@ func TestVerifyTar(t *testing.T) {
 			bad[k] = v
 		}
 		bad["rootfs.ext4.gz"] = noise(40001)
-		_, err := verifyUpdate(ctx, writeTemp(t, "u.tgz", body(bad)), "tar", nil)
+		_, err := verifyAt(ctx, writeTemp(t, "u.tgz", body(bad)), "tar", nil)
 		if ce := checkCode(t, err, UpdateChecksum); ce.Detail["member"] != "rootfs.ext4.gz" {
 			t.Errorf("detail %v", ce.Detail)
 		}
 	})
 	t.Run("cut short", func(t *testing.T) {
 		b := body(m)
-		_, err := verifyUpdate(ctx, writeTemp(t, "u.tgz", b[:len(b)-200]), "tar", nil)
+		_, err := verifyAt(ctx, writeTemp(t, "u.tgz", b[:len(b)-200]), "tar", nil)
 		checkCode(t, err, UpdateDamaged)
 	})
 	t.Run("damaged in the middle", func(t *testing.T) {
@@ -482,7 +485,7 @@ func TestVerifyTar(t *testing.T) {
 		for i := len(b) / 2; i < len(b)/2+32; i++ {
 			b[i] ^= 0x5A
 		}
-		_, err := verifyUpdate(ctx, writeTemp(t, "u.tgz", b), "tar", nil)
+		_, err := verifyAt(ctx, writeTemp(t, "u.tgz", b), "tar", nil)
 		var ce *UpdateCheckError
 		if !errors.As(err, &ce) {
 			t.Fatalf("err %v", err)
@@ -494,7 +497,7 @@ func TestVerifyTar(t *testing.T) {
 		_ = tw.WriteHeader(&tar.Header{Name: "EULA.de", Size: 2, Mode: 0o644, Typeflag: tar.TypeReg})
 		_, _ = tw.Write([]byte("de"))
 		_ = tw.Close()
-		if c, err := verifyUpdate(ctx, writeTemp(t, "u.tar", b.Bytes()), "tar", nil); err != nil || c.Members != 1 {
+		if c, err := verifyAt(ctx, writeTemp(t, "u.tar", b.Bytes()), "tar", nil); err != nil || c.Members != 1 {
 			t.Fatalf("%+v %v", c, err)
 		}
 	})
@@ -677,4 +680,9 @@ func TestBootPartitionSize(t *testing.T) {
 			t.Errorf("%s: %d", name, n)
 		}
 	}
+}
+
+// verifyAt is verifyUpdate for a file that will lie in the update directory under its own name.
+func verifyAt(ctx context.Context, path, kind string, progress verifyProgress) (*updateCheck, error) {
+	return verifyUpdate(ctx, path, filepath.Join(updateDir, filepath.Base(path)), kind, "", progress)
 }

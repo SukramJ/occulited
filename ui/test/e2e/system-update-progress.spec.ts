@@ -106,3 +106,91 @@ test('the bar in German, on a phone-width page without overflow', async ({page})
     // the figures are not cut, and the page does not overflow
     for (const sel of ['[data-download-progress]', '[data-download-figures]']) expect(await page.locator(sel).evaluate((e) => e.scrollWidth > e.clientWidth + 1)).toBe(false);
 });
+
+// occulited task 223: Download and install - one question up front, then the download, the check
+// and the install without a second click; a download that fails stops there and nothing reboots.
+test('Download and install asks once, downloads, and installs when the file is staged', async ({page}) => {
+    await serve(page, [
+        {busy: true, download: {phase: 'downloading', received: 78_000_000, rate: 4_120_000}},
+        {busy: false, download: {phase: 'done', received: TOTAL, warning: 'sha256 verified'}, staged: true},
+    ]);
+    let installs = 0;
+    await page.route('**/api/system/v1/system-update/install', async (route) => {
+        installs++;
+        await route.fulfill({status: 200, json: {rebooting: true}});
+    });
+    await page.goto('/system/updates');
+    const both = [await box(page, '[data-update-download]'), await box(page, '[data-update-download-install]')];
+    await page.locator('[data-update-download-install]').click();
+    const dialog = page.locator('dialog[open], [role="dialog"]').first();
+    await expect(dialog).toContainText(`Download ${NAME} and install it right away?`);
+    expect(installs).toBe(0);
+    await dialog.getByRole('button', {name: 'Download and install'}).click();
+    await expect(page.locator('[data-update-busy]')).toHaveAttribute('data-update-busy', 'download');
+    await expect(page.locator('[data-then-install]')).toHaveText('It is installed right after the check.');
+    // while it runs both buttons are off, in their boxes
+    await expect(page.locator('[data-update-download-install]')).toBeDisabled();
+    expect([await box(page, '[data-update-download]'), await box(page, '[data-update-download-install]')]).toEqual(both);
+    // staged: no second question, the install starts
+    await expect(page.getByText('Rebooting into the recovery system…')).toBeVisible({timeout: 8000});
+    expect(installs).toBe(1);
+});
+
+test('Download and install: cancelling the question starts nothing', async ({page}) => {
+    await serve(page, []);
+    let downloads = 0;
+    await page.route('**/api/system/v1/system-update/download', async (route) => {
+        downloads++;
+        await route.fulfill({status: 202, json: {}});
+    });
+    await page.goto('/system/updates');
+    await page.locator('[data-update-download-install]').click();
+    await page.locator('dialog[open], [role="dialog"]').first().getByRole('button', {name: 'Cancel'}).click();
+    await expect(page.locator('[data-update-busy]')).toHaveCount(0);
+    expect(downloads).toBe(0);
+});
+
+test('Download and install: a download that fails stops there, nothing reboots', async ({page}) => {
+    await serve(page, [
+        {busy: true, download: {phase: 'downloading', received: 0, rate: 0}},
+        {busy: false, download: {phase: 'failed', received: TOTAL, error: 'the update is for another hardware', error_code: 'update-platform', error_detail: {image: 'rpi4', system: 'rpi3'}}},
+    ]);
+    let installs = 0;
+    await page.route('**/api/system/v1/system-update/install', async (route) => {
+        installs++;
+        await route.fulfill({status: 200, json: {rebooting: true}});
+    });
+    await page.goto('/system/updates');
+    await page.locator('[data-update-download-install]').click();
+    await page.locator('dialog[open], [role="dialog"]').first().getByRole('button', {name: 'Download and install'}).click();
+    await expect(page.locator('[data-update-busy]')).toHaveCount(0, {timeout: 8000});
+    await expect(page.locator('.ol-notice').first()).toBeVisible();
+    await expect(page.locator('[data-update-download-install]')).toBeEnabled();
+    await page.waitForTimeout(2500);
+    expect(installs).toBe(0);
+    await expect(page.getByText('Rebooting into the recovery system…')).toHaveCount(0);
+});
+
+test('Download and install: a cancelled download does not install', async ({page}) => {
+    await serve(page, [
+        {busy: true, download: {phase: 'downloading', received: 78_000_000, rate: 4_120_000}},
+        {busy: true, download: {phase: 'downloading', received: 98_000_000, rate: 4_120_000}},
+        {busy: true, download: {phase: 'downloading', received: 118_000_000, rate: 4_120_000}},
+        {busy: false, download: {phase: 'done', received: TOTAL, warning: 'sha256 verified'}, staged: true},
+    ]);
+    let installs = 0;
+    await page.route('**/api/system/v1/system-update/install', async (route) => {
+        installs++;
+        await route.fulfill({status: 200, json: {rebooting: true}});
+    });
+    await page.goto('/system/updates');
+    await page.locator('[data-update-download-install]').click();
+    await page.locator('dialog[open], [role="dialog"]').first().getByRole('button', {name: 'Download and install'}).click();
+    await expect(page.locator('[data-then-install]')).toBeVisible({timeout: 5000});
+    await expect(page.locator('[data-update-cancel]')).toBeEnabled({timeout: 5000});
+    await page.locator('[data-update-cancel]').click();
+    // the stub's steps go on to "staged" all the same: this tab no longer installs it
+    await expect(page.locator('[data-update-install]')).toBeVisible({timeout: 15000});
+    await page.waitForTimeout(2500);
+    expect(installs).toBe(0);
+});

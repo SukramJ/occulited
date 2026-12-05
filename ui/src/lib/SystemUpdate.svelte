@@ -136,6 +136,11 @@
                 watching = false;
                 if (d.phase === 'done') updNotice = d.warning ?? '';
                 else if (d.phase === 'failed') updNotice = updateError(d.error_code, d.error ?? '', d.error_detail);
+                // occulited task 223: Download and install - the install follows a download that
+                // ended staged, and only that: a failure or a cancel stops here with its reason
+                const go = thenInstall && d.phase === 'done' && !!r.staged && r.staged.kind !== 'missing' && r.staged.file === d.file;
+                thenInstall = false;
+                if (go) queueMicrotask(() => void runInstall());
             }
             apiBusy = r.busy ?? null;
             // B-111: the install started from another tab (or before a reload): take its countdown over
@@ -160,6 +165,7 @@
     async function cancelDownload() {
         cancelling = true;
         try {
+            thenInstall = false;
             await api.del('/api/system/v1/system-update');
             updNotice = t('The download was cancelled.');
         } catch (err) {
@@ -262,6 +268,12 @@
         if (staged.way_back && https?.hsts) question.push(t('HSTS is on: if a browser refuses the system\'s name afterwards, open the system by its IP address.'));
         else if (staged.way_back && https && hstsRemembered(https)) question.push(t('If a browser refuses the system\'s name afterwards, open the system by its IP address.'));
         if (!(await ask(question.join('\n\n')))) return;
+        await runInstall();
+    }
+    // the install itself, its question answered: by the Reboot and install button, or up front by
+    // Download and install (occulited task 223)
+    async function runInstall() {
+        if (!staged) return;
         updBusy = true;
         localPhase = 'install';
         // task 531: a file occulited has not read yet is read in full before the reboot
@@ -333,8 +345,21 @@
     // download is a job - the POST answers at once, the page's poll follows its bytes, and the end
     // shows the staged file's note or the failure in words
     let watching = $state(false);
-    async function downloadRelease() {
+    // occulited task 223: Download and install. The install's question is asked once, before the
+    // download; the download, the check and the staging are the download button's; when they end
+    // with the file staged, the install starts without a second click. Whatever else they end
+    // with - a failed download, a refused file, a cancel - stops there with its reason, and
+    // nothing reboots. This tab's own: a reload during the download leaves the file staged.
+    let thenInstall = $state(false);
+    async function downloadAndInstall() {
+        const av = feed?.available;
+        if (!av) return;
+        if (!(await ask({message: t('Download {file} and install it right away? The system reboots as soon as the download is checked. Settings, pairings and addons are kept; the system is unreachable for a few minutes.', {file: av.name}), confirm: t('Download and install')}))) return;
+        await downloadRelease(true);
+    }
+    async function downloadRelease(install = false) {
         if (!feed?.available) return;
+        thenInstall = false;
         updBusy = true;
         localPhase = 'download';
         updNotice = '';
@@ -342,6 +367,7 @@
             const r = await api.post<{busy?: Busy | null}>('/api/system/v1/system-update/download', {background: true});
             apiBusy = r.busy ?? {phase: 'download', file: feed.available.name};
             watching = true;
+            thenInstall = install;
         } catch (err) {
             updNotice = errText(err);
         } finally {
@@ -418,7 +444,7 @@
          button is there from the first moment (same box) and usable once the API reports the download -->
     {#if busy && busy.phase !== 'install'}
         <div class="ol-notice ol-updbusy" role="status" data-update-busy={busy.phase}>
-            <span class="ol-updbusy-text">{busyLine(busy)}</span>
+            <span class="ol-updbusy-text">{busyLine(busy)}{#if thenInstall && busy.phase === 'download'}{' '}<span data-then-install>{t('It is installed right after the check.')}</span>{/if}</span>
             {#if busy.phase === 'download'}<button type="button" class="hmm-button" disabled={cancelling || apiBusy?.phase !== 'download'} onclick={cancelDownload} data-update-cancel>{t('Cancel')}</button>{/if}
             <!-- occulited task 170: a determinate bar with the bytes, the percent and the rate, from the
                  first moment (empty until the first poll) to the end; one line whatever the state -->
@@ -490,7 +516,7 @@
         <div class="ol-toolbar">
             {#if feed.available}
                 <span data-release-available>{feed.available.newer ? t('Release {v} is available.', {v: feed.available.version}) : upToDateText(feed)}{#if feed.available.notes_url}{' '}<a href={feed.available.notes_url} target="_blank" rel="noopener">{t('Release notes')}</a>{/if}</span>
-                {#if feed.available.newer && !container}<button class="hmm-button" disabled={blocked || !!feed.downloading} onclick={downloadRelease} data-update-download>{t('Download and stage')}</button>{/if}
+                {#if feed.available.newer && !container}<button class="hmm-button" disabled={blocked || !!feed.downloading} onclick={() => downloadRelease()} data-update-download>{t('Download and stage')}</button><button class="hmm-button" disabled={blocked || !!feed.downloading} onclick={downloadAndInstall} data-update-download-install>{t('Download and install')}</button>{/if}
             {:else}
                 <span class="ol-muted" data-release-none>{feed.error ? t('Release check failed: {e}', {e: feedErrorText(feed)}) : feed.none_in_channel ? t('No release in the {channel} channel yet.', {channel: channelName(normalChannel(feed.channel))}) : channelChanged ? t('Channel changed: check now for its newest release.') : feed.enabled ? t('No release check yet.') : t('The daily release check is off.')}</span>
             {/if}
