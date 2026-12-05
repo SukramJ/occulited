@@ -93,7 +93,7 @@ func TestAnswersAndWildcard(t *testing.T) {
 	}
 }
 
-// The bytes a lab box (the Charly, eq3configd, 2026-09-22) answered, with this system's type and
+// The bytes a lab box (a Charly, eq3configd, 2026-09-22) answered, with this system's type and
 // version in place of its own. The shape is the contract: homematic-manager checks the first five
 // bytes, then reads the type and the serial to their terminators, skips three bytes and reads the
 // version.

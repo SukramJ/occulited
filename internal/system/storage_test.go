@@ -17,7 +17,7 @@ import (
 )
 
 // task 69: the storage health panel against sysfs trees shaped like the lab boxes (the Pi 4's
-// SanDisk card, the Charly's Samsung card, the OVA's QEMU disk behind virtio-scsi, measured on
+// SanDisk card, a Charly's Samsung card, the OVA's QEMU disk behind virtio-scsi, measured on
 // 2026-09-12) and like the boards the lab does not have (an eMMC, a USB SSD, an NVMe, a SATA SSD)
 
 type sysTree struct {
@@ -127,7 +127,7 @@ func TestStorageDevicesFromSysfs(t *testing.T) {
 			name: "mmcblk0", kind: "sd", vendor: "SanDisk", vendorID: "0x000003", model: "SN64G", manufactured: "2024-06", age: 27,
 			capacity: 124735488 * 512, sinceBoot: 18106 * 512, mounts: []string{"/", "/boot", "/usr/local"}, filesystems: []string{"mmcblk0p2", "mmcblk0p3"},
 		}}},
-		{"the Charly's Samsung card", func(t *testing.T) sysTree {
+		{"a Charly's Samsung card", func(t *testing.T) sysTree {
 			f := newSysTree(t)
 			f.disk("mmcblk0", "platform/soc/3f202000.mmc/mmc_host/mmc0/mmc0:0001", 62521344, "179:0",
 				"   14768     6185   643333    49793      924     1576    16548    17418        0    25256    67211        0        0        0        0        0        0",

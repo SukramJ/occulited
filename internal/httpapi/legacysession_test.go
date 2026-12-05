@@ -254,7 +254,7 @@ func TestLegacySessionNav(t *testing.T) {
 	}
 }
 
-// B-133 as found on the Charly: Homematic Manager's frontend, proxied to its own server, was opened
+// B-133 as found on a Charly: Homematic Manager's frontend, proxied to its own server, was opened
 // with ?sid=@alias@; it checked the alias against the API, which refuses it (D-77), and sent the
 // frame to the box's page. GET /nav must not mark such a frontend legacy_session, while the same
 // addon's settings page (a CGI lighttpd serves itself, which asks tclrega) keeps the alias - and the

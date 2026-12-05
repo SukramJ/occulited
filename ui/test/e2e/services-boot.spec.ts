@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {scrollTo, scrollY} from './scroll';
 
 // Task 93: the boot order graph on the Services page, below the timers (the maintainer's layout of
-// 2026-09-12 evening). The stub's GET /boot is the Charly's boot of 2026-09-12 (209 units), read
+// 2026-09-12 evening). The stub's GET /boot is a Charly's boot of 2026-09-12 (209 units), read
 // from the capture by internal/bootchart - its figures are systemd-analyze's.
 
 const BOOT = '4c1d2a6b0e8f4a2b9c3d5e7f8a1b2c3d';

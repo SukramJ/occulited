@@ -20,7 +20,7 @@ import (
 	"github.com/hobbyquaker/occulited/internal/radio"
 )
 
-const lkSGTIN = "3014F711A0001F0000000A03" // the Charly's RPI-RF-MOD in charlyRoot
+const lkSGTIN = "3014F711A0001F0000000A03" // a Charly's RPI-RF-MOD in charlyRoot
 
 // fakeHmIPServer answers listDevices with two devices, their UNREACH as set ("ok", "unreach", or
 // "unknown": fault -5, not heard from), and getInstallMode. after is the state from hmipserver's
@@ -69,7 +69,7 @@ func (f *fakeHmIPServer) serve(t *testing.T) *httptest.Server {
 			}
 			_, _ = w.Write([]byte(`<?xml version="1.0"?><methodResponse><params><param><value><array><data>` + dev("000A1B2C3D4E5F", "HmIP-PDT") + dev("000B1B2C3D4E5F", "HmIP-eTRV-2") + dev("000D1B2C3D4E5F", "HmIPW-DRAP") + dev("0000000000000A", "HmIP-RCV-1") + `</data></array></value></param></params></methodResponse>`))
 		case strings.Contains(body, "UNREACH") && strings.Contains(body, "000D1B2C3D4E5F"):
-			// the DRAP answers over the LAN whatever the radio key (the Charly, 2026-09-18)
+			// the DRAP answers over the LAN whatever the radio key (a Charly, 2026-09-18)
 			_, _ = w.Write([]byte(`<?xml version="1.0"?><methodResponse><params><param><value><boolean>0</boolean></value></param></params></methodResponse>`))
 		case strings.Contains(body, "UNREACH") && state == "unknown":
 			_, _ = w.Write([]byte(`<?xml version="1.0"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><i4>-5</i4></value></member><member><name>faultString</name><value>Unknown Parameter value for value key: UNREACH</value></member></struct></value></fault></methodResponse>`))

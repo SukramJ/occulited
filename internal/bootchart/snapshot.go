@@ -17,7 +17,7 @@ import (
 
 // Snapshots (task 93): the timeline of a finished boot kept on the userfs - systemd has the units'
 // stamps of the running boot only - so the Services page can show an earlier boot and compare with
-// the previous one. <state dir>/boots/<boot id>.json.gz: the Charly's 209 units are 51 KB of JSON
+// the previous one. <state dir>/boots/<boot id>.json.gz: a Charly's 209 units are 51 KB of JSON
 // and 7.5 KB gzipped. The last 10 are kept on every box, the SD card boxes included (D-64), and the
 // directory carries .nobackup, so the nightly backup leaves it out.
 

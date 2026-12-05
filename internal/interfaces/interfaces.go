@@ -284,7 +284,7 @@ type RadioInterface struct {
 	DCThreshold int  `json:"dc_threshold,omitempty"`
 	Transfer    bool `json:"transfer,omitempty"`
 	// CarrierSense is CARRIER_SENSE_LEVEL, rounded to a whole percent; nil when nobody reported it.
-	// A pointer because 0 % is a value: the RPI-RF-MOD on the Charly reads 0.0, and an omitempty int
+	// A pointer because 0 % is a value: the RPI-RF-MOD on a Charly reads 0.0, and an omitempty int
 	// dropped it as "not reported".
 	CarrierSense *int `json:"carrier_sense,omitempty"`
 	// CarrierSenseSource says where the level comes from (task 68): "interface" when the

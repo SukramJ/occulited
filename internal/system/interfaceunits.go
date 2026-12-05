@@ -9,7 +9,7 @@ import (
 
 // ---- the radio stack while the box boots (task 94, section 7) ----------------------------------
 //
-// After task 94 the web UI answers at about 24 s on the Charly and hmipserver's JVM is ready at
+// After task 94 the web UI answers at about 24 s on a Charly and hmipserver's JVM is ready at
 // about 65 s: for most of a minute the Status and Interfaces pages are up and HmIP is not. An
 // interface process whose unit systemd is still starting is not down, and the pages must not say
 // it is - the maintainer's "hmipserver does not come up" would otherwise be everyone's first

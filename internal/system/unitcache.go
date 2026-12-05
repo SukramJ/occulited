@@ -14,12 +14,12 @@ import (
 // UnitCache keeps what `systemctl show` said about each unit between two listings (B-83).
 //
 // The Services page polls, and one `systemctl show` for every unit (B-60's single call) still took
-// about a second on a Pi 3-class box - the Charly, 61 units: 0.98 s for the full property list,
+// about a second on a Pi 3-class box - a Charly, 61 units: 0.98 s for the full property list,
 // 0.94 s for UnitFileState alone. The cost is per unit, in systemd answering for each one, not per
 // property; asking for fewer properties saves nothing. So the listing shows a unit only when
 // something about it can have changed:
 //
-//   - its state in `list-units` (one call, 37 ms on the Charly) differs from the cached one;
+//   - its state in `list-units` (one call, 37 ms on a Charly) differs from the cached one;
 //   - its main process is gone (a restart between two polls leaves the state as it was);
 //   - occulited itself ran a systemctl command that changes something: start, stop, restart,
 //     mask, enable, ... on named units shows those again, a daemon-reload every unit;

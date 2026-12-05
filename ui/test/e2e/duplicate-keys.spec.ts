@@ -1,6 +1,6 @@
 import {expect, test, type Page} from '@playwright/test';
 
-// B-80: two lists the box can report with a repeated name, as the Charly did. The Interfaces page
+// B-80: two lists the box can report with a repeated name, as a Charly did. The Interfaces page
 // keyed its subscribers by the id and the Network page its listening ports by protocol and port;
 // both threw each_key_duplicate and Interfaces stayed at Loading. The stub carries both cases:
 // Homematic Manager's old and new registration (one id, two callbacks) and one port on several

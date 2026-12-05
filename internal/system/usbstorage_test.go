@@ -34,7 +34,7 @@ func TestUSBSticks(t *testing.T) {
 		t.Fatalf("%+v", s[1])
 	}
 	// occulited's namespace sees /media read-only (ProtectSystem=strict): the stick's own
-	// filesystem, mountinfo's super options, decides (the Charly, 2026-09-25: every stick "read-only")
+	// filesystem, mountinfo's super options, decides (a Charly, 2026-09-25: every stick "read-only")
 	_ = os.MkdirAll(r.join("proc/self"), 0o755)
 	info := "584 583 8:1 / /media/usb1 ro,nosuid,nodev,relatime shared:226 master:439 - fuseblk /dev/sda1 rw,user_id=0,group_id=0\n" +
 		"585 583 8:17 / /media/usb2 ro,nosuid shared:227 - ext4 /dev/sdb1 ro\n"

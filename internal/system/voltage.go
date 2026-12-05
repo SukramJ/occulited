@@ -69,7 +69,7 @@ var VoltageQuery = LogQuery{Kernel: true, Boot: "0", Contains: "voltage", Limit:
 // MergeVoltageLines joins the voltage lines of several kernel log sources (occulited B-186: the
 // ring buffer and the journal), a line found in more than one counted once - the same kernel stamp
 // and the same kind; a line without a stamp is kept from the first source that has it. The journal
-// on the SD-card products is volatile and size-capped: 13 h after the production Pi's boot its
+// on the SD-card products is volatile and size-capped: 13 h after a Pi 3's boot its
 // kernel lines began at 46673 s, and the boot dip's two lines were left in the ring buffer alone.
 func MergeVoltageLines(sets ...[]LogLine) []LogLine {
 	type key struct {
@@ -197,7 +197,7 @@ func VoltageEpisodes(lines []LogLine) []VoltageEpisode {
 }
 
 // closeEnded ends the episodes the kernel log leaves open while the supply is fine now (occulited
-// B-186): the maintainer's production Pi showed one episode begun at 19:52 with no "Voltage
+// B-186): a Pi 3 showed one episode begun at 19:52 with no "Voltage
 // normalised" after it, and the panel drew it as lasting up to now - the whole 24 h chart red -
 // while the firmware said no undervoltage. An episode is open only while the undervoltage holds
 // now (the firmware's live bit, else rpi_volt's alarm); otherwise it has ended at a moment the log

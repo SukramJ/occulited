@@ -17,7 +17,7 @@ var ErrUnsupported = errors.New("the boot timeline needs systemd")
 
 // Reader reads the running boot's timeline and keeps it: once the boot has finished its stamps do
 // not change (a unit started later is not part of it), and the call over every unit takes 3.5 s on
-// the Charly (a Pi 3; 0.7 s on the x86_64 VM, 1.8 s on the Pi 4, measured 2026-09-12). A boot still
+// a Charly (a Pi 3; 0.7 s on the x86_64 VM, 1.8 s on the Pi 4, measured 2026-09-12). A boot still
 // starting is read again after a few seconds.
 type Reader struct {
 	// Root is the filesystem root /proc is read below: "/" on a box.
@@ -37,7 +37,7 @@ type Reader struct {
 }
 
 // liveTTL is how long the units' live state is kept (B-153): the call over every unit takes about
-// 4 s on the Charly, so a page opened twice in a row does not pay it twice.
+// 4 s on a Charly, so a page opened twice in a row does not pay it twice.
 const liveTTL = 30 * time.Second
 
 // unfinishedTTL is how long the timeline of a boot still starting is kept.

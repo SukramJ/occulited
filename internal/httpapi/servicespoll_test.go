@@ -15,7 +15,7 @@ func TestPollSeconds(t *testing.T) {
 		{80 * time.Millisecond, 5},
 		{600 * time.Millisecond, 5},
 		{700 * time.Millisecond, 6},
-		{1740 * time.Millisecond, 14}, // the Charly's listing before the unit cache
+		{1740 * time.Millisecond, 14}, // a Charly's listing before the unit cache
 		{3 * time.Second, 24},
 		{10 * time.Second, 30},
 	}

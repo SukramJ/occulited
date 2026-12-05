@@ -805,7 +805,7 @@ const rateChecked = 2
 
 // A row without rateChecked is a registration burst (occulited B-79) when it is a lone spike: up,
 // at least burstMin a minute, and more than burstFactor times the higher of its neighbours in the
-// series. The production read had about 2 a minute either side of 500.
+// series. A real system's read had about 2 a minute either side of 500.
 const (
 	burstMin    = 60
 	burstFactor = 10

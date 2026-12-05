@@ -157,7 +157,7 @@ type Watcher struct {
 	// Iface is the interface watched; "" = eth0.
 	Iface string
 	// Interval between samples (5 s), Decide the uptime by which a carrier must have come (3 min;
-	// the Charly's comes at about 20 s), Until the uptime the watch ends at (6 min).
+	// a Charly's comes at about 20 s), Until the uptime the watch ends at (6 min).
 	Interval, Decide, Until time.Duration
 	// Uptime is the time since the kernel started; nil = /proc/uptime under Root.
 	Uptime func() (time.Duration, bool)

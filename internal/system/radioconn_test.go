@@ -18,7 +18,7 @@ import (
 
 const connRFDConf = "# TCP Port for XmlRpc connections\nListen IP = 127.0.0.1\nListen Port = 32001\n\nLog Destination = Syslog\nKey File = /etc/config/keys\nImproved Coprocessor Initialization = true\n\n[Interface 0]\nType = CCU2\nComPortFile = /dev/mmd_bidcos\nAccessFile = /dev/null\nResetFile = /dev/null\n"
 
-// charlyRoot is the Charly as the service sees it after a boot: the RPI-RF-MOD on the header
+// charlyRoot is a Charly as the service sees it after a boot: the RPI-RF-MOD on the header
 // serving both stacks, the run's modules.json and plan.json under /run/occulite/radio.
 func charlyRoot(t *testing.T) string {
 	t.Helper()

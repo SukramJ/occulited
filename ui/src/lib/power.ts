@@ -5,7 +5,7 @@
 
 /**
  * - `board`: a single-board computer without a power button (every Raspberry Pi before the 5, the
- *   CCU3 and the Charly, whose PLATFORM is rpi3, and upstream's other boards);
+ *   CCU3 and a Charly, whose PLATFORM is rpi3, and upstream's other boards);
  * - `board-button`: a Raspberry Pi 5, which starts again from the button on its board;
  * - `vm`: the virtual appliance;
  * - `container`: an LXC or OCI container;

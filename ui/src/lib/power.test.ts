@@ -33,7 +33,7 @@ describe('waiting for the box to come back', () => {
 
 describe('what a halted box needs to start again', () => {
     it.each([
-        // the lab's boxes: the Pi 4, the Charly (a CCU3-class board, PLATFORM=rpi3), the OVA
+        // the lab's boxes: the Pi 4, a Charly (a CCU3-class board, PLATFORM=rpi3), the OVA
         ['rpi4', '', 'board'],
         ['rpi3', '', 'board'],
         ['ova', '', 'vm'],

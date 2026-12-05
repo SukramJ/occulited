@@ -12,7 +12,7 @@ import (
 	"github.com/hobbyquaker/occulited/internal/priv"
 )
 
-// occulited B-186: the maintainer's production Pi - one episode begun at 19:52 the evening before,
+// occulited B-186: a Pi 3 - one episode begun at 19:52 the evening before,
 // no "Voltage normalised" after it in the kernel log, and 0x50000 (no undervoltage now). The panel
 // drew it up to now, the whole 24 h chart red. An episode is open only while the undervoltage
 // holds now; otherwise it has ended at a moment the log does not tell (duration -1).
@@ -116,7 +116,7 @@ func TestPowerSupply(t *testing.T) {
 	}
 }
 
-// occulited B-186, the production read of 2026-11-26 09:36: the Pi 3 booted 19:52:45, up 13:42.
+// occulited B-186, a Pi 3's read of 2026-11-26 09:36: the Pi 3 booted 19:52:45, up 13:42.
 // `dmesg` held the boot dip - detected at 9.535987 s, normalised at 11.552027 s - while the
 // volatile, size-capped journal's kernel lines of this boot began at 46673 s: no voltage line at
 // all (and, at the time of the screenshot, at most the first of the two). With the journal alone

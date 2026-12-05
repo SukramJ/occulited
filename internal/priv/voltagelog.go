@@ -11,7 +11,7 @@ import (
 
 // VoltageLog (occulited B-186): rpi_volt's undervoltage lines from the kernel's ring buffer, for
 // the temperature panel's episodes. The journal is no reliable source for them: on the SD-card
-// products it is volatile and size-capped, and on the maintainer's production Pi, 13 h after the
+// products it is volatile and size-capped, and on a Pi 3, 13 h after the
 // boot, its kernel lines began at 46673 s - the boot dip at 9.5 s ("Undervoltage detected!") and
 // its end two seconds later ("Voltage normalised") were in the ring buffer only. The daemon cannot
 // read the ring buffer itself: lite sets kernel.dmesg_restrict=1 and occulited's unit has no

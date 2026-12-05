@@ -8,7 +8,7 @@ import (
 
 // pollMeter is how long the Services page waits between two polls (B-83): eight times what a
 // listing has recently cost, never less than 5 s and never more than 30 s. A listing that costs a
-// Pi 3-class box 1.7 s (the Charly before the unit cache) makes 14 s; one of 0.1 s stays at 5 s.
+// Pi 3-class box 1.7 s (a Charly before the unit cache) makes 14 s; one of 0.1 s stays at 5 s.
 // The average moves by a third of each new listing, so a single full refresh does not stretch the
 // interval and a box that stays slow is noticed within three polls.
 type pollMeter struct {

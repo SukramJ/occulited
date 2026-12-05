@@ -69,7 +69,7 @@ func TestChoiceOptions(t *testing.T) {
 }
 
 func TestPlanHmIPDirectByChoice(t *testing.T) {
-	// the Charly: one RPI-RF-MOD, BidCos-RF off by choice - hmipserver on the UART directly
+	// a Charly: one RPI-RF-MOD, BidCos-RF off by choice - hmipserver on the UART directly
 	in := inputs(rpiRFMod("/dev/raw-uart"))
 	in.RFDConf, in.RFDConfExists = SetBidCosChoice(rfdTemplate, BidCosNone), true
 	p := MakePlan(in)

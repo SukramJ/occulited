@@ -3,7 +3,7 @@ import {expect, test} from './fixtures';
 import {fitsWindow} from './scroll';
 
 // Task 94, section 7: during a boot the web UI answers long before hmipserver's JVM is ready (about
-// 24 s and 65 s on the Charly). An interface process whose unit systemd is still starting is
+// 24 s and 65 s on a Charly). An interface process whose unit systemd is still starting is
 // "starting" with its seconds, never down or stopped - on the Status page, the Interfaces page and the
 // Services list. The stub plants the boot with the cookie stub-starting: `1` is hmipserver activating
 // for 23 s while rfd answers; `boot` is the radio detection still running and the stack queued behind it.

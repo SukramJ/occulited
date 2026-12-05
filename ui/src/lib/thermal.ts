@@ -171,7 +171,7 @@ export interface ChartEvent {
  * temperature chart's marks - each from its start for its duration, one of unknown length a moment;
  * an episode without a wall-clock start cannot be placed. A boot dip's say so in their tooltip.
  * B-186: one the log leaves open runs up to now only while the undervoltage holds now - the
- * production Pi's episode from the evening before, with no end in the log and no undervoltage
+ * episode of a Pi 3 from the evening before, with no end in the log and no undervoltage
  * now, painted the whole 24 h chart; otherwise it has ended at a moment nobody knows: a moment.
  */
 export function episodeMarks(

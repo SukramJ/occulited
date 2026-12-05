@@ -15,7 +15,7 @@ import (
 // are Type=oneshot with RemainAfterExit=yes: the rc.d start puts the daemon in the background and
 // returns 0, so the unit stays active (exited) whether the daemon runs or ended. The 30.1 rule
 // reads such a unit with an empty cgroup as finished - right for an addon that only prepares
-// things, wrong for one whose daemon died (mosquitto on the Charly, "Address in use").
+// things, wrong for one whose daemon died (mosquitto on a Charly, "Address in use").
 //
 // An addon keeps a daemon when its manifest says so (runtime.daemon), or when occulited has seen
 // its unit hold a process after a start (learned, kept in the state dir until the addon is

@@ -1,6 +1,6 @@
 import {expect, test, type Page} from '@playwright/test';
 
-// B-133 and B-134, found by the maintainer on the Charly (2026-09-15) with the real Homematic Manager,
+// B-133 and B-134, found by the maintainer on a Charly (2026-09-15) with the real Homematic Manager,
 // whose frontend the stub models here: /addons/mh/ is proxied to the addon's own server, which checks a
 // ?sid= it is handed against the box's API before anything else - and the API refuses the legacy alias
 // (D-77), so a frame opened with ?sid=@alias@ came back as the box's own page (B-132's notice). Its

@@ -526,7 +526,7 @@ func (t *ThermalReader) markLate() {
 // seeLate compares a fresh word with the one before. Past the boot phase, a condition that holds
 // now is not the boot's: late. A sticky bit that appears past it is not late by itself (B-169):
 // the firmware's word can show the bits of a boot dip later than the kernel's lines say the dip
-// was - the production Pi 3 had one dip at 9.4 s, rpi_volt's lines and 0x50000, and was assessed
+// was - a Pi 3 had one dip at 9.4 s, rpi_volt's lines and 0x50000, and was assessed
 // "earlier" all the same - so the kernel's episodes decide (an undervoltage after the boot phase
 // is an episode of its own there), and a throttling with another cause carries the soft
 // temperature limit's bit. Such a bit is logged once and has the episodes read again at once.

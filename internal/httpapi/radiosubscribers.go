@@ -12,7 +12,7 @@ import (
 
 // subscriberSettle is how long the remove route watches the handlers file for the entry to go.
 // rfd and the VirtualDevices process rewrite their file before init answers; hmipserver writes
-// LegacyService.handlers a moment later (an added entry appeared after about 4 s on the Charly, a
+// LegacyService.handlers a moment later (an added entry appeared after about 4 s on a Charly, a
 // removed one was gone at once, 2026-09-12). The tests make it short.
 var (
 	subscriberSettle = 3 * time.Second

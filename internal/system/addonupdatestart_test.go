@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// B-98: an update through occulited left RedMatic stopped on the Charly. Its update script stopped
+// B-98: an update through occulited left RedMatic stopped on a Charly. Its update script stopped
 // the unit (the wrapper sends rc.d stop there), put its own link over the wrapper, and started
 // Node-RED as root in the install scope, where it died at once (EACCES on a file of its confined
 // user, RedMatic bug 8). Nothing of the addon ran afterwards, so the install reported "not running

@@ -239,7 +239,7 @@ func (s *Subscriber) handlerFor(i *iface) *xmlrpc.Handler {
 		s.log.Debug("rpc: unknown callback method", "interface", i.name, "method", name)
 		return empty(), nil
 	})
-	return &xmlrpc.Handler{Dispatcher: &tracedDispatcher{BasicDispatcher: d, trace: s.cfg.Trace, name: i.name}, RequestSizeLimit: 8 << 20} // newDevices is 200 kB on the Charly
+	return &xmlrpc.Handler{Dispatcher: &tracedDispatcher{BasicDispatcher: d, trace: s.cfg.Trace, name: i.name}, RequestSizeLimit: 8 << 20} // newDevices is 200 kB on a Charly
 }
 
 // tracedDispatcher writes a daemon's call to the listener as a trace line (task 79): the

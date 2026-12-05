@@ -328,7 +328,7 @@ func VarRFDConf(conf string) string {
 // B-164: hs485d listened on 0.0.0.0:32000 where rfd listens on 127.0.0.1:32001, which D-29 does
 // not allow - nothing but lighttpd faces the LAN. rfd gets its "Listen IP" from the image's
 // template and from LoopbackListen; hs485d has no template at all (the file is written when the
-// first wired gateway is added), so the render is where it belongs. Measured on the Charly on
+// first wired gateway is added), so the render is where it belongs. Measured on a Charly on
 // 2026-09-22: hs485d honours the line, exactly as rfd does, and its LAN gateway stays connected.
 func VarHS485DConf(conf string) string {
 	lines := strings.Split(LoopbackListen(conf), "\n")

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// B-162: the maintainer's production Pi 3 (2.0.0-rc.1, 2026-11-22): get_throttled 0x50000 and
+// B-162: a Pi 3 (2.0.0-rc.1, 2026-11-22): get_throttled 0x50000 and
 // exactly one episode in the kernel log, rpi_volt's two lines as dmesg -r prints them
 const prodBootDip = `<6>[    9.512345] brcmfmac: F1 signature read @0x18000000=0x1541a9a6
 <4>[    9.660000] hwmon hwmon1: Undervoltage detected!
@@ -217,7 +217,7 @@ func TestThermalReaderVoltage(t *testing.T) {
 	}
 }
 
-// B-169: the reader over a boot, as the production Pi 3 saw it (2.0.0-rc.2, 2026-11-22): one dip at
+// B-169: the reader over a boot, as a Pi 3 saw it (2.0.0-rc.2, 2026-11-22): one dip at
 // 9.4 s that normalised at 11.4 s, get_throttled 0x50000 at the end. Each step is a read at an
 // uptime with the firmware's word; the kernel's lines are the dip's (or the supply problem's).
 func TestThermalReaderOverABoot(t *testing.T) {
@@ -233,7 +233,7 @@ func TestThermalReaderOverABoot(t *testing.T) {
 	}{
 		{"set at the first read", []step{{25, 0x50000}, {300, 0x50000}, {93600, 0x50000}}, prodBootDip, ThrottleBootDip},
 		{"first read after the boot phase", []step{{600, 0x50000}, {93600, 0x50000}}, prodBootDip, ThrottleBootDip},
-		// the firmware's word shows the throttling bit later than the dip (the production case)
+		// the firmware's word shows the throttling bit later than the dip (the measured case)
 		{"the throttled bit appears past the boot phase", []step{{25, 0x10000}, {150, 0x50000}, {93600, 0x50000}}, prodBootDip, ThrottleBootDip},
 		{"both bits appear past the boot phase", []step{{25, 0}, {150, 0x50000}, {93600, 0x50000}}, prodBootDip, ThrottleBootDip},
 		{"a condition now in the boot phase", []step{{10, 0x50005}, {30, 0x50000}, {93600, 0x50000}}, prodBootDip, ThrottleBootDip},

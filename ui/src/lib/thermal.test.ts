@@ -103,7 +103,7 @@ describe('thermal', () => {
         expect(episodeMarks(base, words)).toEqual([]);
     });
 
-    // occulited B-186: the production Pi's episode from 19:52 the evening before, no end in the log,
+    // occulited B-186: a Pi 3's episode from 19:52 the evening before, no end in the log,
     // no undervoltage now - it painted the whole 24 h chart; open only while the undervoltage holds
     describe('an episode the log leaves open (B-186)', () => {
         const words = {t: (k: string, p?: Record<string, string | number>) => Object.entries(p ?? {}).reduce((s, [a, b]) => s.replaceAll(`{${a}}`, String(b)), k), clock: (d: Date) => d.toISOString().slice(11, 16), seconds: (v: number) => `${v} s`};

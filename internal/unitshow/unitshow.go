@@ -62,7 +62,7 @@ func Micros(props map[string]string, key string) int64 {
 // a backslash and escapes the backslash inside it - `"systemd-fsck@dev-disk-by\\x2dlabel-userfs.service"`
 // is the unit systemd-fsck@dev-disk-by\x2dlabel-userfs.service. Split on the spaces alone, the
 // quoted name matches no unit, and the critical chain took another branch there (task 93, measured
-// against systemd-analyze on the Charly).
+// against systemd-analyze on a Charly).
 func Words(v string) []string {
 	var words []string
 	var b strings.Builder

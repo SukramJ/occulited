@@ -15,7 +15,7 @@
 // interface, the key <address>\x00<datapoint>. In the file's modes: ram keeps nothing across a
 // restart; ram-sync writes everything at the interval and at the stop; persistent writes a value
 // change at once (after the store's short gathering delay) and the timestamp-only refreshes -
-// 97 % of the events on the Charly (task 194's measurement) - at the interval, so after a power
+// 97 % of the events on a Charly (task 194's measurement) - at the interval, so after a power
 // cut ts may be up to one interval old while the value is right. What comes back from the file is
 // confirmed=false, source "restored", until an event or the sweep reports the datapoint.
 package devstate

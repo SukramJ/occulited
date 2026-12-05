@@ -262,7 +262,7 @@ const routes = {
             {name: 'BidCos-RF', url: 'xmlrpc_bin://127.0.0.1:2001', info: 'BidCos-RF', subscribers: [{id: '1007', url: 'xmlrpc_bin://127.0.0.1:31999', local: true},{id: 'BidCos-RF_java', url: 'http://127.0.0.1:39292/bidcos', local: true},{id: 'mb_BidCos_RF', url: 'http://198.51.100.9:2049', local: false},{id: 'nr_Ab1Cd2_BidCos-RF', url: 'http://127.0.0.1:2048', local: true}]},
             // task 75: the system's own subscriber, the RPC process, marked and not removable
             {name: 'HmIP-RF', url: 'xmlrpc://127.0.0.1:2010/', info: 'HmIP-RF', subscribers: [{id: 'HmIP-RF_java', url: 'http://127.0.0.1:39292/bidcos', local: true},{id: 'nr_Ab1Cd2_HmIP-RF', url: 'http://127.0.0.1:2048', local: true},{id: 'occulited_HmIP-RF', url: 'http://127.0.0.1:8184/cb/HmIP-RF', local: true, own: true}]},
-            // the Charly's (B-80): Homematic Manager's old registration kept beside the new one -
+            // a Charly's (B-80): Homematic Manager's old registration kept beside the new one -
             // one id, two callbacks; the page keyed its rows by the id and threw. Both carry
             // duplicate, as the API marks them (task 76)
             {name: 'VirtualDevices', url: 'xmlrpc://127.0.0.1:9292/groups', info: 'Virtual Devices', subscribers: [{id: 'hmm_VirtualDevices', url: 'xmlrpc://127.0.0.1:2140', local: true, duplicate: true}, {id: 'hmm_VirtualDevices', url: 'xmlrpc://127.0.0.1:2141', local: true, duplicate: true}]},
@@ -730,7 +730,7 @@ function logMatches(l, params) {
 const STUB_BOOT = '4c1d2a6b0e8f4a2b9c3d5e7f8a1b2c3d';
 const STUB_BOOT_PREV = '7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d';
 const STUB_BOOT_OLDEST = '1e2b5b5c1d6f4b0e9a1c3f6e7d8a9b0c';
-// task 93: GET /boot - the Charly's boot of 2026-09-12 as internal/bootchart reads it, this boot of the stub
+// task 93: GET /boot - a Charly's boot of 2026-09-12 as internal/bootchart reads it, this boot of the stub
 const STUB_TIMELINE = JSON.parse(fs.readFileSync(path.join(HERE, 'boot-timeline.json'), 'utf8'));
 // task 179: the Licences page's SBOM (a small CycloneDX 1.6 fixture with every kind of row)
 const STUB_SBOM = JSON.parse(fs.readFileSync(path.join(HERE, 'sbom.json'), 'utf8'));
@@ -795,7 +795,7 @@ const STUB_KERNEL = [
 // tasks 53, 54, 56: what a spec plants through a cookie. The three Playwright projects share
 // this one stub, so a variant lives in the browser that asked for it and nowhere else.
 // openccu-lite task 217: the HmIP access points. Default: the maintainer's HAP-B1 (TARGA's SGTIN,
-// an update listed by eQ-3) and the Charly's DRAP, the ports accepted. stub-aps=none (none paired),
+// an update listed by eQ-3) and a Charly's DRAP, the ports accepted. stub-aps=none (none paired),
 // blocked (paired, 9294 rejected), reopen (none paired, 9294 rejected), silent (HmIP-RF does not
 // answer), off (no HmIP-RF on the system)
 function accessPointsView(jar) {
@@ -1159,7 +1159,7 @@ const FW_SOCKETS = [
     {proto: 'tcp', port: 1883, address: '0.0.0.0', loopback: false, pid: 1203, process: 'mosquitto', unit: 'addon-mosquitto.service'},
     {proto: 'tcp', port: 2001, address: '0.0.0.0', loopback: false, pid: 977, process: 'rfd', unit: 'rfd.service'},
     {proto: 'tcp', port: 8183, address: '127.0.0.1', loopback: true, pid: 301, process: 'occulited', unit: 'occulited.service'},
-    // the Charly's (B-80): one port on several addresses - the page keys rows by protocol, address and port
+    // a Charly's (B-80): one port on several addresses - the page keys rows by protocol, address and port
     {proto: 'tcp', port: 1880, address: '0.0.0.0', loopback: false, pid: 1500, process: 'node-red', unit: 'addon-redmatic.service'},
     {proto: 'tcp', port: 1880, address: '127.0.0.1', loopback: true, pid: 1500, process: 'node-red', unit: 'addon-redmatic.service'},
     {proto: 'tcp6', port: 1880, address: '::', loopback: false, pid: 1500, process: 'node-red', unit: 'addon-redmatic.service'},
@@ -3913,7 +3913,7 @@ function variant(req, u, res) {
     }
     return false;
 }
-// task 69: the storage reports. The SD cards as the Pi 4 and the Charly measured them on 2026-09-12,
+// task 69: the storage reports. The SD cards as the Pi 4 and a Charly measured them on 2026-09-12,
 // the QEMU disk as the OVA box's; the eMMC, the SSDs and the NVMe as the Go fixtures describe them.
 const PI4_CARD = {
     name: 'mmcblk0', kind: 'sd', vendor: 'SanDisk', vendor_id: '0x000003', model: 'SN64G', capacity_bytes: 63864569856, manufactured: '2024-06', age_months: 27,
@@ -3963,7 +3963,7 @@ const THERMAL = {
     // occulited B-168: three conditions since the boot - the facts' box holds them in its two lines
     capped: {readings: [piSoC(58.4)], throttle: {source: 'firmware', raw: 0x70000, now: flags(), since_boot: flags({under_voltage: true, throttled: true, freq_capped: true}), state: 'earlier', events: 2, undervoltage_s: 9, last: {start: ago(30), start_s: 4200, duration_s: 6},
         episodes: [{start: ago(70), start_s: 1800, duration_s: 3}, {start: ago(30), start_s: 4200, duration_s: 6}]}},
-    // occulited B-186: the maintainer's production Pi with an RPI-RF-MOD - one episode begun the evening before with no
+    // occulited B-186: a Pi 3 with an RPI-RF-MOD - one episode begun the evening before with no
     // end in the kernel log (an older occulited's answer: no duration), no undervoltage now, the full clock; the
     // chart painted the whole span red, the pill read as "throttled now"
     unended: {readings: [piSoC(49.4)], throttle: {source: 'firmware', raw: 0x50000, now: flags(), since_boot: flags({under_voltage: true, throttled: true}), state: 'earlier', events: 1, last: {start: ago(170), start_s: 7200},
@@ -4041,7 +4041,7 @@ const STORAGE = {
             },
         ],
     },
-    // the Charly's eight-year-old card, if something wrote 620 MB a day to it
+    // a Charly's eight-year-old card, if something wrote 620 MB a day to it
     'old-sd': {
         verdict: 'watch', kernel_log: true,
         reasons: [{level: 'watch', code: 'sd-age-writes', device: 'mmcblk0', years: 8, bytes_per_day: 620000000}],

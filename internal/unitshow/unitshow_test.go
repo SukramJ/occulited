@@ -6,7 +6,7 @@ import (
 )
 
 func TestWords(t *testing.T) {
-	// the After= of usr-local.mount on the Charly (captured 2026-09-12): systemctl quotes the names with a backslash
+	// the After= of usr-local.mount on a Charly (captured 2026-09-12): systemctl quotes the names with a backslash
 	v := `system.slice -.mount "blockdev@dev-disk-by\\x2dlabel-userfs.target" "systemd-fsck@dev-disk-by\\x2dlabel-userfs.service" dev-mmcblk0p3.device`
 	got := strings.Join(Words(v), "|")
 	want := `system.slice|-.mount|blockdev@dev-disk-by\x2dlabel-userfs.target|systemd-fsck@dev-disk-by\x2dlabel-userfs.service|dev-mmcblk0p3.device`

@@ -743,7 +743,7 @@ func (k *HmIPLocalKey) DiscardSnapshot(sgtin string) error {
 // watch is the check after a switch: hmipserver gets CheckWait to answer, then the devices that
 // answered before the switch are read every CheckEvery for CheckFor. One of them heard from again
 // is a working key (maintainer, 2026-09-18: a wrong key brings none back); none heard, or most
-// reporting unreachable, fails the check. Access points are not watched: on the Charly a DRAP kept
+// reporting unreachable, fails the check. Access points are not watched: on a Charly a DRAP kept
 // answering over the LAN under a wrong key. Without a reading from before (hmipserver was silent)
 // every radio device listed after the restart is watched.
 func (k *HmIPLocalKey) watch(ctx context.Context, before map[string]interfaces.DeviceState) {

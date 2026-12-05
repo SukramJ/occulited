@@ -1,7 +1,7 @@
 /*
  * B-132: the shell must never render itself inside its own addon frame.
  *
- * Found on the Charly (2026-09-13): opening Homematic Manager from the addon menu showed the whole
+ * Found on a Charly (2026-09-13): opening Homematic Manager from the addon menu showed the whole
  * openccu-lite shell - top bar and all - inside the addon's frame, nested several levels deep (three
  * top bars stacked in the maintainer's screenshot). The trigger is on the addon's side (its session
  * check failed and it sent the frame to the box's own page), but a frame that gets `/` back must not

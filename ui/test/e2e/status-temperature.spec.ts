@@ -357,7 +357,7 @@ test('the undervoltage episodes as red lines in the chart', async ({page, baseUR
     }
 });
 
-// occulited B-186 (the maintainer's production Pi, 2026-11-26): one episode begun the evening before with no end in the
+// occulited B-186 (a Pi 3, 2026-11-26): one episode begun the evening before with no end in the
 // kernel log and no undervoltage now painted the whole 24 h chart red. An episode runs up to now only while the
 // undervoltage holds now; otherwise it is a thin mark at its start. A stretch is a light band under the curve, never a
 // saturated block over it, in light and dark.

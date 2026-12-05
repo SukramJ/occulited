@@ -1,5 +1,5 @@
 // Task 94, section 7: the radio stack while the box boots. After the boot-order overhaul the web UI
-// answers long before hmipserver's JVM is ready (about 24 s and 65 s on the Charly): an interface
+// answers long before hmipserver's JVM is ready (about 24 s and 65 s on a Charly): an interface
 // process whose unit systemd is still starting is "starting", with the time since it began, never
 // down or stopped - otherwise "hmipserver does not come up" is everyone's first impression.
 

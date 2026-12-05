@@ -1,6 +1,6 @@
 import {expect, test, type Page} from '@playwright/test';
 
-// B-132: found on the Charly (2026-09-13) - opening Homematic Manager from the addon menu showed the
+// B-132: found on a Charly (2026-09-13) - opening Homematic Manager from the addon menu showed the
 // whole openccu-lite shell inside the addon's frame, nested several levels deep (three top bars in the
 // maintainer's screenshot). The addon's own session check had failed and it had sent the frame to the
 // box's page; the shell then drew itself inside its own frame, and that page did it again.

@@ -103,7 +103,7 @@ test('only in mode OpenID Connect', async ({page, baseURL}) => {
     await expect(page.locator('[data-oidc-trust]')).toHaveCount(0);
 });
 
-// task 235 (the maintainer, after task 230 on the Charly: "make the pem input field multiline (same
+// task 235 (the maintainer, after task 230 on a Charly: "make the pem input field multiline (same
 // size as on acme setup)"): the paste field is the ACME CA root field's twin - 30 rows, monospace,
 // the line breaks kept - and a pasted chain arrives with its line breaks and is accepted.
 test('the PEM field is multi-line, keeps a pasted chain line by line, and is the ACME field\'s size', async ({page, baseURL}) => {

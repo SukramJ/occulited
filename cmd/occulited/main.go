@@ -710,7 +710,7 @@ func run(opts daemonOptions) error {
 	// B-162: the supply's undervoltage episodes from rpi_volt's kernel lines. B-186: the ring buffer
 	// first - through the helper on a real box (lite's kernel.dmesg_restrict keeps the daemon out),
 	// whose stamps reach back to the boot - merged with the journal, which on the SD-card products
-	// is volatile and size-capped and had lost the production Pi's boot dip 13 h after the boot
+	// is volatile and size-capped and had lost a Pi 3's boot dip 13 h after the boot
 	ring := system.Dmesg{Root: root}
 	if *rootDir == "/" {
 		ring = system.HelperRing(root)

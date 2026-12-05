@@ -25,7 +25,7 @@ func device(addr, typ, fw, avail string) string {
 }
 
 // apInterface is hmipserver with the module, a HAP-B1 (TARGA's SGTIN, an entry of its own in
-// listBidcosInterfaces), the Charly's DRAP (wired: no duty cycle), a HAP that has not reported
+// listBidcosInterfaces), a Charly's DRAP (wired: no duty cycle), a HAP that has not reported
 // yet (channel 0 faults) and an ordinary device.
 func apInterface(t *testing.T) *httptest.Server {
 	t.Helper()
