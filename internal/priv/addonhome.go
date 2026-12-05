@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 
@@ -327,6 +328,11 @@ func (s *Server) doAddonHome(req request) (res response, handled bool) {
 		}
 		return fail(ops.RemoveAddonHome(path)), true
 	case opAddonHomeRemoveAll:
+		// occulited task 220: the path and nothing else
+		if !reflect.DeepEqual(req, request{Op: req.Op, Path: req.Path}) {
+			s.log("helper: refused removing the addon directory %s with more than its path", req.Path)
+			return refuse("addon-home-remove-all takes the path and nothing else"), true
+		}
 		// the entry itself, never followed: a link goes, not what it leads to
 		path, err := s.resolved(req.Path, false, s.Policy.addonHomeAllRemovable)
 		if err != nil {

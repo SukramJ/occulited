@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/hobbyquaker/occulited/internal/addonunit"
@@ -169,6 +170,11 @@ func (p Policy) addonProfileAllowed(path, home string, write bool) string {
 func (s *Server) doAddonProfile(req request) (res response, handled bool) {
 	if req.Op != opAddonProfile {
 		return response{}, false
+	}
+	// occulited task 220: the snippet, the home, the bin and adopt, nothing else
+	if !reflect.DeepEqual(req, request{Op: req.Op, Path: req.Path, Dir: req.Dir, Target: req.Target, Recursive: req.Recursive}) {
+		s.log("helper: refused the addon profile snippet %s with more than its four fields", req.Path)
+		return refuse("addon-profile takes the snippet, the home, the bin and adopt and nothing else"), true
 	}
 	write := req.Target != ""
 	if s.Policy.addonProfileAllowed(req.Path, req.Dir, write) == "" {

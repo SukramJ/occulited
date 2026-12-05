@@ -1574,6 +1574,10 @@ func (s *Server) do(ctx context.Context, req request) response {
 		}
 		return fail(ops.IngressDir(req.Name))
 	case opAddonRuntimeRemove:
+		// occulited task 220: the id and nothing else
+		if !reflect.DeepEqual(req, request{Op: req.Op, Name: req.Name}) {
+			return refuse("addonruntime-remove takes the addon id and nothing else")
+		}
 		if !shapeAddonIDRe.MatchString(req.Name) {
 			return refuse("addonruntime-remove: not an addon id: " + req.Name)
 		}
@@ -1651,6 +1655,11 @@ func (s *Server) do(ctx context.Context, req request) response {
 		}
 		return fail(ops.AddAddonUser(req.Path, req.GroupFile, req.Name, req.UID))
 	case opAddonUserRemove:
+		// occulited task 220: the two account files, the name and the uid, nothing else
+		if !reflect.DeepEqual(req, request{Op: req.Op, Path: req.Path, GroupFile: req.GroupFile, Name: req.Name, UID: req.UID}) {
+			s.log("helper: refused the removal of the addon account %s with more than its four fields", req.Name)
+			return refuse("addonuser-remove takes the two account files, the name and the uid and nothing else")
+		}
 		if !s.Policy.accountAllowed(req.Path, req.GroupFile, req.Name, req.UID) {
 			s.log("helper: refused the removal of the addon account %s (%d) from %s, %s", req.Name, req.UID, req.Path, req.GroupFile)
 			return refuse("addon account " + req.Name)

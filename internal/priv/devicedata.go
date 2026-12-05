@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -124,6 +125,11 @@ func (c Client) AddonDeviceData(root, id, src string) (DeviceDataResult, error) 
 func (s *Server) doAddonDeviceData(req request) (res response, handled bool) {
 	if req.Op != opAddonDeviceData {
 		return response{}, false
+	}
+	// occulited task 220: the id, the root and the staging directory, nothing else
+	if !reflect.DeepEqual(req, request{Op: req.Op, Name: req.Name, Path: req.Path, Src: req.Src}) {
+		s.log("helper: refused the addon device data of %s with more than its three fields", req.Name)
+		return refuse("addon-devicedata takes the id, the root and the staging directory and nothing else"), true
 	}
 	if !addonunit.IDRe.MatchString(req.Name) {
 		return refuse("addon-devicedata: not an addon id: " + req.Name), true
