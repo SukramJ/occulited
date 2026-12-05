@@ -2581,8 +2581,8 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'Open page': {de: 'Seite öffnen'},
     // openccu-lite task 340: System → Hardware, its HDMI section
     Hardware: {de: 'Hardware'},
-    'The hardware parts of the system that can be switched or configured. A section shows only where the system has that part.': {
-        de: 'Die Teile der Hardware des Systems, die sich schalten oder einstellen lassen. Ein Abschnitt erscheint nur, wo das System diesen Teil hat.',
+    'The hardware parts of the system that can be switched or configured, and the virtual machine it runs in. A section shows only where the system has that part.': {
+        de: 'Die Teile der Hardware des Systems, die sich schalten oder einstellen lassen, und die virtuelle Maschine, in der es läuft. Ein Abschnitt erscheint nur, wo das System diesen Teil hat.',
     },
     HDMI: {de: 'HDMI'},
     'The HDMI output of the Raspberry Pi. Off, the system switches it off once it has started: a monitor still shows the boot and the recovery system. On, the output is back at once; the console still blanks the screen after two minutes without input.': {
@@ -2593,6 +2593,21 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'The output is on.': {de: 'Der Ausgang ist an.'},
     'The output is switched off once the system has finished starting.': {de: 'Der Ausgang wird abgeschaltet, sobald das System fertig gestartet ist.'},
     'The output is off. A monitor shows the boot and the recovery system.': {de: 'Der Ausgang ist aus. Ein Monitor zeigt den Start und das Recovery-System.'},
+    // occulited task 219: the Hardware page's virtual machine section
+    'Virtual machine': {de: 'Virtuelle Maschine'},
+    'The system runs in a virtual machine. The hypervisor is what systemd detects; on KVM and QEMU the QEMU guest agent lets the host shut the system down cleanly, show its IP addresses and freeze the file systems for a consistent backup.': {
+        de: 'Das System läuft in einer virtuellen Maschine. Der Hypervisor ist der, den systemd erkennt; auf KVM und QEMU lässt der QEMU Guest Agent den Host das System sauber herunterfahren, seine IP-Adressen anzeigen und die Dateisysteme für eine konsistente Sicherung einfrieren.',
+    },
+    Hypervisor: {de: 'Hypervisor'},
+    'QEMU guest agent': {de: 'QEMU Guest Agent'},
+    'Guest agent version': {de: 'Version des Guest Agents'},
+    'no channel': {de: 'kein Kanal'},
+    'The virtual machine has no guest agent channel. Switch on the option "QEMU Guest Agent" in the hypervisor (Proxmox VE: Options → QEMU Guest Agent), then stop the virtual machine completely and start it again - a reboot from inside the system is not enough. The host can then shut the system down cleanly, show its IP addresses and take consistent backups.': {
+        de: 'Die virtuelle Maschine hat keinen Kanal für den Guest Agent. Schalten Sie im Hypervisor die Option „QEMU Guest Agent“ ein (Proxmox VE: Optionen → QEMU Guest Agent) und halten Sie die virtuelle Maschine danach ganz an und starten Sie sie neu - ein Neustart aus dem System heraus genügt nicht. Danach kann der Host das System sauber herunterfahren, seine IP-Adressen anzeigen und konsistente Sicherungen anlegen.',
+    },
+    'The channel is there but the guest agent is not running. The Services page shows its log; a restart of the system starts it again.': {
+        de: 'Der Kanal ist da, aber der Guest Agent läuft nicht. Die Seite Dienste zeigt sein Protokoll; ein Neustart des Systems startet ihn wieder.',
+    },
     'output active': {de: 'Ausgabe aktiv'},
     'output idle (screen blanked)': {de: 'Ausgabe ruht (Bildschirm dunkel)'},
     'no output': {de: 'keine Ausgabe'},

@@ -147,6 +147,8 @@ type SystemAPI struct {
 	OnHmIPServerDiagrams func(on bool) error
 	// HDMI is the Hardware page's HDMI switch (openccu-lite task 340); nil = not available.
 	HDMI *system.HDMI
+	// Hypervisor is the Hardware page's virtual machine section (occulited task 219); nil = bare metal.
+	Hypervisor *system.Hypervisor
 	// Bootloader is the Hardware page's bootloader section (openccu-lite task 366); nil = not available.
 	Bootloader *system.Bootloader
 	// Button is the RPI-RF-MOD's button (task 164); ButtonSettings reads and OnButtonSettings

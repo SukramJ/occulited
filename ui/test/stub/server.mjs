@@ -5084,6 +5084,16 @@ const srv = http.createServer((req, res) => {
     if (u.pathname === '/api/system/v1/hardware/button') {
         return buttonRoute(req, res);
     }
+    // occulited task 219: without a cookie the stub is a Pi (no section); stub-vm=<agent state>
+    // (running, not-running, no-channel, not-installed) is a Proxmox VM, stub-vm=hyperv a Hyper-V one
+    if (req.method === 'GET' && u.pathname === '/api/system/v1/hardware/hypervisor') {
+        const vm = cookieJar(req)['stub-vm'];
+        if (!vm) return sendJSON(res, {available: false, reason: 'bare-metal'});
+        if (vm === 'hyperv') return sendJSON(res, {available: true, id: 'microsoft', name: 'Microsoft Hyper-V', vendor: 'Microsoft Corporation', product: 'Virtual Machine'});
+        const agent = {state: vm, channel: vm !== 'no-channel', active_state: vm === 'running' ? 'active' : vm === 'not-running' ? 'failed' : 'inactive', sub_state: vm === 'running' ? 'running' : vm === 'not-running' ? 'failed' : 'dead'};
+        if (vm !== 'not-installed') agent.version = '11.1.4';
+        return sendJSON(res, {available: true, id: 'kvm', name: 'Proxmox VE (KVM)', vendor: 'QEMU', product: 'Standard PC (Q35 + ICH9, 2009)', agent});
+    }
     if (u.pathname.startsWith('/api/system/v1/hardware/bootloader')) {
         return bootloaderRoute(req, u, res);
     }

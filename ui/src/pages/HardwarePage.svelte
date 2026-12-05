@@ -3,7 +3,8 @@
      * openccu-lite task 340 (the maintainer, 2026-10-15): System → Hardware, the former Status LED
      * page with a section per part of the hardware, each shown only where the system has it: the
      * status LED (LEDSection, unchanged), the radio module's button (ButtonSection, task 164) and the
-     * HDMI output, and the Pi 4/5 bootloader (BootloaderSection, task 366). WLAN and Bluetooth come later.
+     * HDMI output, and the Pi 4/5 bootloader (BootloaderSection, task 366), and on a virtual machine the hypervisor and the QEMU guest agent
+     * (HypervisorSection, occulited task 219). WLAN and Bluetooth come later.
      *
      * HDMI is off unless switched on. The system switches it off at runtime once the boot has
      * finished, not in config.txt, so a monitor still shows the boot and the recovery system; on
@@ -19,6 +20,7 @@
     import LEDSection from './LEDSection.svelte';
     import ButtonSection from './ButtonSection.svelte';
     import BootloaderSection from './BootloaderSection.svelte';
+    import HypervisorSection from './HypervisorSection.svelte';
 
     interface HDMIView {
         available: boolean;
@@ -72,9 +74,12 @@
     }
 </script>
 
-<SystemTitle><Help>{t('The hardware parts of the system that can be switched or configured. A section shows only where the system has that part.')}</Help></SystemTitle>
+<SystemTitle><Help>{t('The hardware parts of the system that can be switched or configured, and the virtual machine it runs in. A section shows only where the system has that part.')}</Help></SystemTitle>
 
 <LEDSection />
+
+<!-- occulited task 219: on a virtual machine, the hypervisor and the QEMU guest agent -->
+<HypervisorSection />
 
 <!-- openccu-lite task 164 -->
 <ButtonSection />

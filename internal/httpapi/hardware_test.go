@@ -105,3 +105,29 @@ func TestHardwareButton(t *testing.T) {
 		t.Fatalf("no button, put: %d", st)
 	}
 }
+
+// occulited task 219: GET /hardware/hypervisor answers the section's view; without a Hypervisor
+// (nil) it is bare metal.
+func TestHardwareHypervisor(t *testing.T) {
+	root := t.TempDir()
+	h := &system.Hypervisor{Root: system.Root(root), Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if name == "systemctl" && len(args) == 2 {
+			return []byte("Virtualization=microsoft\n"), nil
+		}
+		return nil, os.ErrNotExist
+	}}
+	mux := http.NewServeMux()
+	(&SystemAPI{Root: fakeRoot(t), Hypervisor: h}).Register(mux)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	if st, out, _ := do(t, srv, "GET", "/api/system/v1/hardware/hypervisor", "", nil); st != 200 || out["available"] != true || out["id"] != "microsoft" || out["name"] != "Microsoft Hyper-V" || out["agent"] != nil {
+		t.Fatalf("get: %d %v", st, out)
+	}
+	none := http.NewServeMux()
+	(&SystemAPI{Root: fakeRoot(t)}).Register(none)
+	s2 := httptest.NewServer(none)
+	t.Cleanup(s2.Close)
+	if st, out, _ := do(t, s2, "GET", "/api/system/v1/hardware/hypervisor", "", nil); st != 200 || out["available"] != false || out["reason"] != "bare-metal" {
+		t.Fatalf("nil: %d %v", st, out)
+	}
+}

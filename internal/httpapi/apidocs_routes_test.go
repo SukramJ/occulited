@@ -229,6 +229,7 @@ var routeDocs = map[string]apidoc.Doc{
 	"POST /api/system/v1/hardware/bootloader/update":                     {Summary: "Stages the image's bootloader update into /boot and reboots to flash it"},
 	"GET /api/system/v1/hardware/hdmi":                                   {Summary: "The HDMI output's switch and its connectors (the Raspberry Pi products)"},
 	"PUT /api/system/v1/hardware/hdmi":                                   {Summary: "Switches the HDMI output on or off"},
+	"GET /api/system/v1/hardware/hypervisor":                             {Summary: "On a virtual machine: the hypervisor and the QEMU guest agent's state"},
 	"GET /api/system/v1/https":                                           {Summary: "The HTTPS redirect and HSTS settings"},
 	"PUT /api/system/v1/https":                                           {Summary: "Sets the HTTPS redirect and HSTS"},
 	"GET /api/system/v1/journal":                                         {Summary: "The journal's storage mode and settings"},

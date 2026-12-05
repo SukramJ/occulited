@@ -26,6 +26,17 @@ func (a *SystemAPI) registerHardware(mux *http.ServeMux, p string) {
 	route(mux, auth.ScopeSystemWrite, "PUT "+p+"/hardware/button", a.buttonPut)
 	route(mux, auth.ScopeSystemRead, "GET "+p+"/hardware/bootloader", a.bootloaderGet)
 	route(mux, auth.ScopePower, "POST "+p+"/hardware/bootloader/update", a.bootloaderUpdate)
+	route(mux, auth.ScopeSystemRead, "GET "+p+"/hardware/hypervisor", a.hypervisorGet)
+}
+
+// occulited task 219: on a virtual machine, the hypervisor and the QEMU guest agent's state.
+// Read-only; bare metal and containers answer available false and the page hides the section.
+func (a *SystemAPI) hypervisorGet(w http.ResponseWriter, r *http.Request) {
+	if a.Hypervisor == nil {
+		writeJSON(w, 200, system.HypervisorView{Reason: "bare-metal"})
+		return
+	}
+	writeJSON(w, 200, a.Hypervisor.View(r.Context()))
 }
 
 // openccu-lite task 366: the Raspberry Pi 4/5 bootloader EEPROM. GET for every session; the

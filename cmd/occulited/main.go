@@ -1192,6 +1192,7 @@ func run(opts daemonOptions) error {
 	}}
 	// openccu-lite task 366: the Pi 4/5 bootloader EEPROM - offered, staged by the helper on request
 	sysAPI.Bootloader = &system.Bootloader{Root: root}
+	sysAPI.Hypervisor = &system.Hypervisor{Root: root} // occulited task 219
 	// openccu-lite task 164: the RPI-RF-MOD's button - the helper reads it, this side acts
 	sysAPI.ButtonSettings = func() button.Settings { return cfg.Hardware.Button }
 	sysAPI.OnButtonSettings = func(s button.Settings) error {

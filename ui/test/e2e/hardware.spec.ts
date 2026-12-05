@@ -265,3 +265,60 @@ test('German: the bootloader section and its question', async ({page, baseURL}, 
     await expect(page.getByRole('dialog')).toContainText('Den Bootloader vom 2026-11-20 installieren und neu starten?');
     await expect(page.getByRole('dialog').getByRole('button', {name: 'Aktualisieren und neu starten'})).toBeVisible();
 });
+
+// occulited task 219: on a virtual machine, the hypervisor and the QEMU guest agent; hidden on a Pi.
+test('a Pi has no virtual machine section', async ({page, baseURL}, info) => {
+    await plant(page, baseURL!, info);
+    await page.goto('/system/hardware');
+    await expect(page.getByRole('heading', {level: 2, name: 'RPI-RF-MOD LED'})).toBeVisible();
+    await expect(page.locator('[data-panel="hypervisor"]')).toHaveCount(0);
+});
+
+test('a VM on Proxmox: the agent running, its version, no hint', async ({page, baseURL}, info) => {
+    await plant(page, baseURL!, info, {'stub-vm': 'running'});
+    await page.goto('/system/hardware');
+    const vm = page.locator('[data-panel="hypervisor"]');
+    await expect(page.getByRole('heading', {level: 2, name: 'Virtual machine'})).toBeVisible();
+    await expect(vm.locator('[data-hypervisor="name"]')).toHaveText('Proxmox VE (KVM) (QEMU · Standard PC (Q35 + ICH9, 2009))');
+    await expect(vm.locator('[data-hypervisor="agent"] .ol-badge-now')).toHaveText('running');
+    await expect(vm.locator('[data-hypervisor="version"]')).toHaveText('11.1.4');
+    await expect(vm.locator('[data-hypervisor-hint]')).toHaveCount(0);
+});
+
+test('a VM without the guest agent channel: the hint how to switch it on; the badge keeps its size', async ({page, baseURL}, info) => {
+    await plant(page, baseURL!, info, {'stub-vm': 'running'});
+    await page.goto('/system/hardware');
+    const badge = page.locator('[data-panel="hypervisor"] [data-hypervisor="agent"] .ol-badge');
+    await expect(badge).toHaveAttribute('data-state', 'running');
+    const running = await badge.boundingBox();
+    await plant(page, baseURL!, info, {'stub-vm': 'no-channel'});
+    await page.reload();
+    await expect(badge).toHaveAttribute('data-state', 'no-channel');
+    await expect(badge.locator('.ol-badge-now')).toHaveText('no channel');
+    expect((await badge.boundingBox())?.width).toBe(running?.width);
+    await expect(page.locator('[data-panel="hypervisor"] [data-hypervisor-hint]')).toContainText('QEMU Guest Agent');
+});
+
+test('a VM whose agent failed shows the unit state; Hyper-V shows the hypervisor only', async ({page, baseURL}, info) => {
+    await plant(page, baseURL!, info, {'stub-vm': 'not-running'});
+    await page.goto('/system/hardware');
+    const vm = page.locator('[data-panel="hypervisor"]');
+    await expect(vm.locator('[data-hypervisor="agent"] .ol-badge-now')).toHaveText('not running');
+    await expect(vm.locator('[data-hypervisor="unit-state"]')).toHaveText('failed (failed)');
+    await plant(page, baseURL!, info, {'stub-vm': 'hyperv'});
+    await page.reload();
+    await expect(vm.locator('[data-hypervisor="name"]')).toHaveText('Microsoft Hyper-V (Microsoft Corporation · Virtual Machine)');
+    await expect(vm.locator('[data-hypervisor="agent"]')).toHaveCount(0);
+    await expect(vm.locator('[data-hypervisor="version"]')).toHaveCount(0);
+});
+
+test('German: the virtual machine section and its hint', async ({page, baseURL}, info) => {
+    await plant(page, baseURL!, info, {'stub-vm': 'no-channel'});
+    await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
+    await page.goto('/system/hardware');
+    const vm = page.locator('[data-panel="hypervisor"]');
+    await expect(page.getByRole('heading', {level: 2, name: 'Virtuelle Maschine'})).toBeVisible();
+    await expect(vm.locator('dt')).toHaveText(['Hypervisor', 'QEMU Guest Agent', 'Version des Guest Agents']);
+    await expect(vm.locator('[data-hypervisor="agent"] .ol-badge-now')).toHaveText('kein Kanal');
+    await expect(vm.locator('[data-hypervisor-hint]')).toContainText('Proxmox VE: Optionen → QEMU Guest Agent');
+});

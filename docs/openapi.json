@@ -12183,6 +12183,30 @@
         ],
         "type": "object"
       },
+      "SystemGuestAgentView": {
+        "properties": {
+          "active_state": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "sub_state": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "state"
+        ],
+        "type": "object"
+      },
       "SystemHDMIConnector": {
         "properties": {
           "dpms": {
@@ -12368,6 +12392,42 @@
           "local_key",
           "snapshot",
           "to"
+        ],
+        "type": "object"
+      },
+      "SystemHypervisorView": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemGuestAgentView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "available"
         ],
         "type": "object"
       },
@@ -32418,6 +32478,51 @@
         ],
         "x-occulite-scopes": [
           "system:write"
+        ]
+      }
+    },
+    "/api/system/v1/hardware/hypervisor": {
+      "get": {
+        "operationId": "getSystemHardwareHypervisor",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemHypervisorView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "system:read"
+            ]
+          },
+          {
+            "cookie": [
+              "system:read"
+            ]
+          }
+        ],
+        "summary": "On a virtual machine: the hypervisor and the QEMU guest agent's state",
+        "tags": [
+          "system/hardware"
+        ],
+        "x-occulite-scopes": [
+          "system:read"
         ]
       }
     },

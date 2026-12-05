@@ -69,7 +69,7 @@ export const SYSTEM_PAGES: readonly SystemPage[] = [
     {id: 'updates', path: '/system/updates', label: 'Updates', icon: 'firmware', keywords: {en: ['system update', 'release', 'firmware', 'device firmware', 'eQ-3', 'install'], de: ['Systemupdate', 'Release', 'Firmware', 'Gerätefirmware', 'eQ-3', 'installieren']}, old: ['/firmware', '/system/firmware']},
     // openccu-lite task 340 (the maintainer, 2026-10-15): the Status LED page became the Hardware
     // page - the status LED, the HDMI output, later WLAN and Bluetooth; the LED's paths stand for it
-    {id: 'hardware', path: '/system/hardware', label: 'Hardware', icon: 'memory', keywords: {en: ['Status LED', 'LED', 'light', 'colour', 'RGB', 'locate', 'night', 'HDMI', 'monitor', 'display', 'board LEDs'], de: ['Statusleuchte', 'LED', 'Leuchte', 'Farbe', 'RGB', 'Finden', 'Nacht', 'HDMI', 'Monitor', 'Bildschirm', 'Platinen-LEDs']}, old: ['/led', '/system/led']},
+    {id: 'hardware', path: '/system/hardware', label: 'Hardware', icon: 'memory', keywords: {en: ['Status LED', 'LED', 'light', 'colour', 'RGB', 'locate', 'night', 'HDMI', 'monitor', 'display', 'board LEDs', 'virtual machine', 'hypervisor', 'QEMU guest agent', 'Proxmox'], de: ['Statusleuchte', 'LED', 'Leuchte', 'Farbe', 'RGB', 'Finden', 'Nacht', 'HDMI', 'Monitor', 'Bildschirm', 'Platinen-LEDs', 'virtuelle Maschine', 'Hypervisor', 'QEMU Guest Agent', 'Proxmox']}, old: ['/led', '/system/led']},
 ];
 
 /**
