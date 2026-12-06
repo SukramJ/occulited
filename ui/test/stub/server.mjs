@@ -2168,12 +2168,19 @@ function lkStateOf(jar) {
     // that module (LK_SGTIN) is in use again; `stub-lk-fresh=other` - it is another module's
     if (!lkStates.has(id)) lkStates.set(id, {enabled: false, source: undefined, keyserver_mode: 'KEYSERVER_LOCAL', override_active: false, check: undefined,
         snapshots: jar['stub-lk-fresh'] ? [{sgtin: jar['stub-lk-fresh'] === 'other' ? '3014F711A0001F0000000A04' : LK_SGTIN, at: '2026-09-23T10:00:00Z', files: ['x.ap', 'x.apkx', 'x.bbkx'], kind: 'fresh-start'}] : []});
+    // B-221: `stub-lk-manual=1` - a key set by hand in hmip_user.conf, no snapshot; `=other` - the
+    // only snapshot kept is another module's (the radio module was swapped since the switch)
+    if (jar['stub-lk-manual'] && !lkStates.get(id).manualSet) Object.assign(lkStates.get(id), {manualSet: true, enabled: true, source: 'manual', keyserver_mode: 'LOCAL',
+        snapshots: jar['stub-lk-manual'] === 'other' ? [{sgtin: '3014F711A0001F0000000A04', at: '2026-09-23T10:00:00Z', files: ['x.ap', 'x.apkx', 'x.bbkx']}] : []});
     return lkStates.get(id);
 }
 function lkView(jar, st) {
     const snap = st.snapshots.find((x) => x.sgtin === LK_SGTIN);
-    const revert = !st.enabled ? 'local key mode is off' : snap ? undefined : 'there is no snapshot of this module from before the switch (the key was set by hand)';
-    return {available: true, sgtin: LK_SGTIN, hostname: 'openccu', enabled: st.enabled, source: st.enabled ? st.source : undefined, keyserver_mode: st.keyserver_mode, exchange_id: false, snapshots: st.snapshots, revert_blocked: revert, override_active: st.override_active, check: st.check};
+    // B-221: the reason's code beside the English sentence, as the daemon sends them
+    const [revert, code] = !st.enabled ? ['local key mode is off', 'off'] : snap ? [undefined, undefined]
+        : st.snapshots.length ? [`the snapshot belongs to another radio module (${st.snapshots[0].sgtin}); restoring it would break this one`, 'other-module']
+        : ['there is no snapshot of this module from before the switch (the key was set by hand)', 'manual'];
+    return {available: true, sgtin: LK_SGTIN, hostname: 'openccu', enabled: st.enabled, source: st.enabled ? st.source : undefined, keyserver_mode: st.keyserver_mode, exchange_id: false, snapshots: st.snapshots, revert_blocked: revert, revert_blocked_code: code, override_active: st.override_active, check: st.check};
 }
 function lkRoute(req, u, res) {
     const jar = cookieJar(req);
@@ -2243,7 +2250,8 @@ function lkRoute(req, u, res) {
         }
         if (req.method === 'DELETE') {
             if (unconfirmed(true)) return;
-            if (!st.enabled || !st.snapshots.some((x) => x.sgtin === LK_SGTIN)) return fail('there is no snapshot of this module from before the switch (the key was set by hand)');
+            const v = lkView(jar, st);
+            if (v.revert_blocked) return sendJSON(res, {error: 'local-key', message: v.revert_blocked, detail: {reason: v.revert_blocked_code}}, 409);
             Object.assign(st, {enabled: false, source: undefined, keyserver_mode: 'KEYSERVER_LOCAL', override_active: false, check: undefined});
             return sendJSON(res, lkView(jar, st), 202);
         }

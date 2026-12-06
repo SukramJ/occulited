@@ -114,8 +114,11 @@ type LocalKeyStatus struct {
 	// configured key for this access point
 	ExchangeID bool               `json:"exchange_id"`
 	Snapshots  []LocalKeySnapshot `json:"snapshots"`
-	// RevertBlocked says why "back to eQ-3's key server" is not possible now; empty when it is
-	RevertBlocked string `json:"revert_blocked,omitempty"`
+	// RevertBlocked says why "back to eQ-3's key server" is not possible now; empty when it is.
+	// RevertBlockedCode names it for the UI, which translates it (B-221): off, no-module,
+	// other-module (the snapshot kept is Snapshots[0]'s), manual
+	RevertBlocked     string `json:"revert_blocked,omitempty"`
+	RevertBlockedCode string `json:"revert_blocked_code,omitempty"`
 	// Hostname is the system's name, which the restore of a fresh-start snapshot has typed as
 	// its confirmation (openccu-lite task 212)
 	Hostname       string         `json:"hostname,omitempty"`
@@ -295,13 +298,13 @@ func (k *HmIPLocalKey) Status() LocalKeyStatus {
 	}
 	switch _, ok := k.snapshotFor(sg); {
 	case !out.Enabled:
-		out.RevertBlocked = "local key mode is off"
+		out.RevertBlocked, out.RevertBlockedCode = "local key mode is off", RevertOff
 	case sg == "":
-		out.RevertBlocked = "no HmIP module is in use"
+		out.RevertBlocked, out.RevertBlockedCode = "no HmIP module is in use", RevertNoModule
 	case !ok && len(out.Snapshots) > 0:
-		out.RevertBlocked = "the snapshot belongs to another radio module (" + out.Snapshots[0].SGTIN + "); restoring it would break this one"
+		out.RevertBlocked, out.RevertBlockedCode = "the snapshot belongs to another radio module ("+out.Snapshots[0].SGTIN+"); restoring it would break this one", RevertOtherModule
 	case !ok:
-		out.RevertBlocked = "there is no snapshot of this module from before the switch (the key was set by hand)"
+		out.RevertBlocked, out.RevertBlockedCode = "there is no snapshot of this module from before the switch (the key was set by hand)", RevertManual
 	}
 	return out
 }
@@ -314,8 +317,20 @@ func (k *HmIPLocalKey) Switching() bool {
 	return k.switching != ""
 }
 
-// ErrLocalKey is a switch that cannot be done now; its message says why.
-type ErrLocalKey struct{ Msg string }
+// The codes of LocalKeyStatus.RevertBlockedCode (B-221).
+const (
+	RevertOff         = "off"
+	RevertNoModule    = "no-module"
+	RevertOtherModule = "other-module"
+	RevertManual      = "manual"
+)
+
+// ErrLocalKey is a switch that cannot be done now; its message says why. Code, where set, names
+// the reason for the UI (B-221: the revert's, as RevertBlockedCode).
+type ErrLocalKey struct {
+	Msg  string
+	Code string
+}
 
 func (e ErrLocalKey) Error() string { return e.Msg }
 
@@ -332,16 +347,16 @@ func holderName(what string) string {
 // connection change or flash. Called with mu held.
 func (k *HmIPLocalKey) claim(what string) error {
 	if k.switching != "" {
-		return ErrLocalKey{"a switch is running"}
+		return ErrLocalKey{Msg: "a switch is running"}
 	}
 	if k.Busy != nil && k.Busy() {
-		return ErrLocalKey{"a radio connection change or a firmware flash is running"}
+		return ErrLocalKey{Msg: "a radio connection change or a firmware flash is running"}
 	}
 	if k.Restarts == nil {
 		k.Restarts = &HmIPRestartLock{}
 	}
 	if held, ok := k.Restarts.Acquire(holderName(what)); !ok {
-		return ErrLocalKey{held + " is running"}
+		return ErrLocalKey{Msg: held + " is running"}
 	}
 	k.switching, k.lastErr = what, ""
 	return nil
@@ -390,25 +405,25 @@ func (k *HmIPLocalKey) end(err error) {
 func (k *HmIPLocalKey) Enable(mode, networkKey, backboneKey string) error {
 	sg := k.sgtin()
 	if sg == "" {
-		return ErrLocalKey{"no HmIP module is in use"}
+		return ErrLocalKey{Msg: "no HmIP module is in use"}
 	}
 	conf := k.conf()
 	if radio.ReadLocalKey(conf).Enabled() {
-		return ErrLocalKey{"local key mode is on already"}
+		return ErrLocalKey{Msg: "local key mode is on already"}
 	}
 	if radio.ExchangeIDSet(readFile(k.Root.join(hmipAddressConf))) {
-		return ErrLocalKey{"hmip_address.conf carries accesspoint.exchange.id: hmipserver would ignore a configured key"}
+		return ErrLocalKey{Msg: "hmip_address.conf carries accesspoint.exchange.id: hmipserver would ignore a configured key"}
 	}
 	var nwk, bbk string
 	var err error
 	switch mode {
 	case "known":
 		if nwk, err = radio.NormalizeKey(networkKey); err != nil {
-			return ErrLocalKey{"network key: " + err.Error()}
+			return ErrLocalKey{Msg: "network key: " + err.Error()}
 		}
 		if strings.TrimSpace(backboneKey) != "" {
 			if bbk, err = radio.NormalizeKey(backboneKey); err != nil {
-				return ErrLocalKey{"backbone key: " + err.Error()}
+				return ErrLocalKey{Msg: "backbone key: " + err.Error()}
 			}
 		}
 	case "generate":
@@ -419,7 +434,7 @@ func (k *HmIPLocalKey) Enable(mode, networkKey, backboneKey string) error {
 			return err
 		}
 	default:
-		return ErrLocalKey{"mode is known or generate"}
+		return ErrLocalKey{Msg: "mode is known or generate"}
 	}
 	ctx, err := k.begin("on")
 	if err != nil {
@@ -452,7 +467,7 @@ func (k *HmIPLocalKey) Enable(mode, networkKey, backboneKey string) error {
 func (k *HmIPLocalKey) Disable() error {
 	s := k.Status()
 	if s.RevertBlocked != "" {
-		return ErrLocalKey{s.RevertBlocked}
+		return ErrLocalKey{Msg: s.RevertBlocked, Code: s.RevertBlockedCode}
 	}
 	snap, _ := k.snapshotFor(s.SGTIN)
 	ctx, err := k.begin("off")
@@ -496,7 +511,7 @@ func (k *HmIPLocalKey) Disable() error {
 func (k *HmIPLocalKey) Override(on bool) error {
 	conf := k.conf()
 	if !radio.ReadLocalKey(conf).Enabled() {
-		return ErrLocalKey{"local key mode is off"}
+		return ErrLocalKey{Msg: "local key mode is off"}
 	}
 	st := k.readState()
 	if st.Override == on {
@@ -731,10 +746,10 @@ func (k *HmIPLocalKey) backupIdentity(reason string) (string, error) {
 func (k *HmIPLocalKey) DiscardSnapshot(sgtin string) error {
 	sgtin = strings.ToUpper(sgtin)
 	if !sgtinRe.MatchString(sgtin) {
-		return ErrLocalKey{"not an SGTIN"}
+		return ErrLocalKey{Msg: "not an SGTIN"}
 	}
 	if _, ok := k.snapshotFor(sgtin); !ok {
-		return ErrLocalKey{"no snapshot of " + sgtin}
+		return ErrLocalKey{Msg: "no snapshot of " + sgtin}
 	}
 	k.log().Info("local key mode: snapshot discarded", "sgtin", sgtin)
 	return os.RemoveAll(k.snapshotDir(sgtin))

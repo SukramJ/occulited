@@ -180,7 +180,7 @@ func TestLocalKeyGenerateOverrideRevert(t *testing.T) {
 	fake := &fakeHmIPServer{state: "ok"}
 	k, svc, root := lkRig(t, fake.serve(t))
 	st := k.Status()
-	if !st.Available || st.Enabled || st.SGTIN != lkSGTIN || st.KeyServerMode != radio.KeyServerLocalFallback || st.RevertBlocked == "" {
+	if !st.Available || st.Enabled || st.SGTIN != lkSGTIN || st.KeyServerMode != radio.KeyServerLocalFallback || st.RevertBlocked == "" || st.RevertBlockedCode != RevertOff {
 		t.Fatalf("before: %+v", st)
 	}
 	if err := k.Enable("generate", "", ""); err != nil {
@@ -201,7 +201,7 @@ func TestLocalKeyGenerateOverrideRevert(t *testing.T) {
 	if !strings.Contains(strings.Join(svc.calls, " "), "hmipserver restart") {
 		t.Errorf("no restart: %v", svc.calls)
 	}
-	if len(st.Snapshots) != 1 || st.Snapshots[0].SGTIN != lkSGTIN || len(st.Snapshots[0].Files) != 3 || st.RevertBlocked != "" {
+	if len(st.Snapshots) != 1 || st.Snapshots[0].SGTIN != lkSGTIN || len(st.Snapshots[0].Files) != 3 || st.RevertBlocked != "" || st.RevertBlockedCode != "" {
 		t.Fatalf("snapshot: %+v blocked %q", st.Snapshots, st.RevertBlocked)
 	}
 	if fi, _ := os.Stat(filepath.Join(k.StateDir, "snapshots", lkSGTIN, lkSGTIN+".apkx")); fi.Mode().Perm() != 0o600 {
@@ -289,8 +289,13 @@ func TestLocalKeyKnownCheckAndOtherModule(t *testing.T) {
 	plan := filepath.Join(root, "run/occulite/radio/plan.json")
 	b, _ := os.ReadFile(plan)
 	_ = os.WriteFile(plan, []byte(strings.ReplaceAll(string(b), lkSGTIN, "3014F711A000040000000A02")), 0o644)
-	if st = k.Status(); !strings.Contains(st.RevertBlocked, "another radio module") || k.Disable() == nil {
-		t.Fatalf("blocked: %q", st.RevertBlocked)
+	if st = k.Status(); !strings.Contains(st.RevertBlocked, "another radio module") || st.RevertBlockedCode != RevertOtherModule {
+		t.Fatalf("blocked: %q %q", st.RevertBlocked, st.RevertBlockedCode)
+	}
+	// B-221: the refusal carries the code the UI translates
+	var lk ErrLocalKey
+	if err := k.Disable(); !errors.As(err, &lk) || lk.Code != RevertOtherModule {
+		t.Fatalf("disable: %v", err)
 	}
 }
 
@@ -300,7 +305,7 @@ func TestLocalKeyManualAndRefusals(t *testing.T) {
 	k, _, root := lkRig(t, nil)
 	_ = os.WriteFile(filepath.Join(root, "etc/config/crRFD/hmip_user.conf"), []byte("Network.Key=00112233445566778899AABBCCDDEEFF\n"), 0o644)
 	st := k.Status()
-	if !st.Enabled || st.Source != "manual" || !strings.Contains(st.RevertBlocked, "by hand") || st.Snapshots == nil {
+	if !st.Enabled || st.Source != "manual" || !strings.Contains(st.RevertBlocked, "by hand") || st.RevertBlockedCode != RevertManual || st.Snapshots == nil {
 		t.Fatalf("manual: %+v", st)
 	}
 	if err := k.Enable("generate", "", ""); err == nil {

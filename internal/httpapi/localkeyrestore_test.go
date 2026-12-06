@@ -35,3 +35,21 @@ func TestLocalKeyRestoreConfirmation(t *testing.T) {
 		t.Errorf("%d %s", st, body)
 	}
 }
+
+// B-221: why the way back is not possible now comes with a code the UI translates - in the status
+// (revert_blocked_code) and in the refusal's detail (reason)
+func TestLocalKeyRevertBlockedCode(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "etc/config"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "etc/config/netconfig"), []byte("HOSTNAME=lite-test\n"), 0o644)
+	root := system.Root(dir)
+	srv := logDownloadServer(t, &SystemAPI{Root: root, HmIPLocalKey: &system.HmIPLocalKey{Root: root, StateDir: filepath.Join(dir, "state")}})
+	const path = "/api/system/v1/radio/hmip/local-key"
+	if st, out, body := do(t, srv, "GET", path, "", nil); st != 200 || out["revert_blocked_code"] != system.RevertOff || out["revert_blocked"] != "local key mode is off" {
+		t.Errorf("status: %d %s", st, body)
+	}
+	st, out, body := do(t, srv, "DELETE", path, `{"confirm":true,"hostname":"lite-test"}`, nil)
+	if d, _ := out["detail"].(map[string]any); st != 409 || out["error"] != "local-key" || d["reason"] != system.RevertOff {
+		t.Errorf("refusal: %d %s", st, body)
+	}
+}

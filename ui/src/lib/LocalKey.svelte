@@ -7,7 +7,7 @@
     // aside until the user discards it, and a wrong entered key is caught by watching the devices.
     // The keys themselves never come back from the box.
     import {onMount} from 'svelte';
-    import {api} from './api';
+    import {api, ApiError} from './api';
     import {ask, askText} from './dialog.svelte';
     import {sameHostname} from './factoryreset';
     import {t} from './i18n.svelte';
@@ -20,7 +20,7 @@
     interface Snapshot { sgtin: string; at: string; files: string[]; kind?: string }
     interface Status {
         available: boolean; sgtin?: string; enabled: boolean; source?: 'entered' | 'generated' | 'manual'; keyserver_mode: string;
-        exchange_id: boolean; snapshots: Snapshot[]; revert_blocked?: string; hostname?: string; override_active: boolean; override_since?: string;
+        exchange_id: boolean; snapshots: Snapshot[]; revert_blocked?: string; revert_blocked_code?: string; hostname?: string; override_active: boolean; override_since?: string;
         check?: Check; switching?: string; error?: string;
     }
 
@@ -53,6 +53,23 @@
         clearTimeout(poll);
         if (st?.switching || st?.check?.state === 'waiting' || st?.check?.state === 'running') poll = setTimeout(load, 2000);
     }
+
+    // B-221: why the way back is not possible now, by the API's code - its English sentence only
+    // for a code this page does not know yet
+    function revertReason(code: string | undefined, s: Status | null, fallback: string): string {
+        switch (code) {
+            case 'off':
+                return t('local key mode is off');
+            case 'no-module':
+                return t('no HmIP radio module is in use');
+            case 'other-module':
+                return t('the kept snapshot belongs to another radio module ({sgtin}); restoring it would break this one', {sgtin: s?.snapshots[0]?.sgtin ?? ''});
+            case 'manual':
+                return t('there is no snapshot of this module from before the switch (the key was set by hand)');
+        }
+        return fallback;
+    }
+    const blocked = $derived(st?.revert_blocked ? revertReason(st.revert_blocked_code, st, st.revert_blocked) : '');
 
     function sourceText(s: Status): string {
         return s.source === 'generated' ? t('generated on this system') : s.source === 'entered' ? t('entered') : t('set by hand in hmip_user.conf');
@@ -130,7 +147,8 @@
             err = '';
             await load();
         } catch (e) {
-            err = (e as Error).message;
+            const reason = e instanceof ApiError && typeof e.detail?.reason === 'string' ? e.detail.reason : undefined;
+            err = reason ? t('Not possible now: {reason}', {reason: revertReason(reason, st, (e as Error).message)}) : (e as Error).message;
         }
     }
 
@@ -252,9 +270,9 @@
             </Disclosure>
         {:else}
             <div class="ol-actions lk-actions">
-                <button type="button" class="hmm-button" disabled={busy || !!st.revert_blocked} onclick={switchOff} title={st.revert_blocked ?? ''}>{t("Back to eQ-3's key server")}</button>
+                <button type="button" class="hmm-button" disabled={busy || !!st.revert_blocked} onclick={switchOff} title={blocked}>{t("Back to eQ-3's key server")}</button>
             </div>
-            {#if st.revert_blocked}<p class="ol-muted" data-note="revert-blocked">{t('Not possible now: {reason}', {reason: st.revert_blocked})}</p>{/if}
+            {#if st.revert_blocked}<p class="ol-muted" data-note="revert-blocked" data-code={st.revert_blocked_code ?? ''}>{t('Not possible now: {reason}', {reason: blocked})}</p>{/if}
             <label class="lk-override">
                 <input type="checkbox" checked={st.override_active} disabled={busy} onchange={(e) => override((e.currentTarget as HTMLInputElement).checked)} />
                 {t('Allow the key server for the next pairing')}

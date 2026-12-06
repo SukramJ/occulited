@@ -59,14 +59,14 @@ type HmIPMoveBack struct {
 func (k *HmIPLocalKey) SnapshotBeforeMove(from string, prev radio.Choices) error {
 	from = strings.ToUpper(from)
 	if !sgtinRe.MatchString(from) {
-		return ErrLocalKey{"not an SGTIN: " + from}
+		return ErrLocalKey{Msg: "not an SGTIN: " + from}
 	}
 	conf := k.conf()
 	if radio.ReadLocalKey(conf).Enabled() {
 		return nil
 	}
 	if s, ok := k.snapshotFor(from); ok && s.Kind == "" {
-		return ErrLocalKey{"a snapshot of " + from + " from before the switch to local key mode is kept; discard it first"}
+		return ErrLocalKey{Msg: "a snapshot of " + from + " from before the switch to local key mode is kept; discard it first"}
 	}
 	dir := k.snapshotDir(from)
 	if err := os.RemoveAll(dir); err != nil {
@@ -93,7 +93,7 @@ func (k *HmIPLocalKey) SnapshotBeforeMove(from string, prev radio.Choices) error
 	ids := k.identityFiles(from)
 	if len(ids) == 0 {
 		_ = os.RemoveAll(dir)
-		return ErrLocalKey{"no identity files of " + from + " in " + crRFDDataDir}
+		return ErrLocalKey{Msg: "no identity files of " + from + " in " + crRFDDataDir}
 	}
 	for _, name := range ids {
 		if err := copyIn(k.Root.join(filepath.Join(crRFDDataDir, name)), name); err != nil {
@@ -179,16 +179,16 @@ func (k *HmIPLocalKey) MoveBackOffer() *HmIPMoveBack {
 func (k *HmIPLocalKey) MoveBack() error {
 	snap, ok := k.moveSnapshot()
 	if !ok {
-		return ErrLocalKey{"no snapshot from before a module move is kept"}
+		return ErrLocalKey{Msg: "no snapshot from before a module move is kept"}
 	}
 	if snap.Choices == nil {
-		return ErrLocalKey{"the snapshot of " + snap.SGTIN + " carries no connection choices"}
+		return ErrLocalKey{Msg: "the snapshot of " + snap.SGTIN + " carries no connection choices"}
 	}
 	if radio.ReadLocalKey(k.conf()).Enabled() {
-		return ErrLocalKey{"local key mode is on: the module is changed on the Interfaces page, no key server is involved"}
+		return ErrLocalKey{Msg: "local key mode is on: the module is changed on the Interfaces page, no key server is involved"}
 	}
 	if k.Conn == nil {
-		return ErrLocalKey{"the connection change is not available"}
+		return ErrLocalKey{Msg: "the connection change is not available"}
 	}
 	conf := k.conf()
 	// B-302: the counter gap, while the snapshot's access point file is still there
@@ -337,7 +337,7 @@ func (k *HmIPLocalKey) previousIdentities(sg string) []string {
 // was not reached; the page offers it once the network is back.
 func (k *HmIPLocalKey) RetryExchange() error {
 	if f := radio.ReadHmIPFatal(string(k.Root)); f == nil || f.Code != "adapter-exchange-rejected" {
-		return ErrLocalKey{"HmIP-RF is not stopped on a rejected adapter exchange"}
+		return ErrLocalKey{Msg: "HmIP-RF is not stopped on a rejected adapter exchange"}
 	}
 	ctx, err := k.begin("retry")
 	if err != nil {
@@ -383,21 +383,21 @@ func (k *HmIPLocalKey) RestartExchange() error {
 // a connection change or a flash runs, and when nothing is stopped on a rejected exchange.
 func (k *HmIPLocalKey) FreshStart(localKey bool) error {
 	if f := radio.ReadHmIPFatal(string(k.Root)); f == nil || f.Code != "adapter-exchange-rejected" {
-		return ErrLocalKey{"HmIP-RF is not stopped on a rejected adapter exchange"}
+		return ErrLocalKey{Msg: "HmIP-RF is not stopped on a rejected adapter exchange"}
 	}
 	sg := k.sgtin()
 	if sg == "" {
-		return ErrLocalKey{"no HmIP module is in use"}
+		return ErrLocalKey{Msg: "no HmIP module is in use"}
 	}
 	prev := k.previousIdentities(sg)
 	if len(prev) == 0 {
-		return ErrLocalKey{"no other module's identity is on the system; there is nothing to move aside"}
+		return ErrLocalKey{Msg: "no other module's identity is on the system; there is nothing to move aside"}
 	}
 	conf := k.conf()
 	var nwk, bbk string
 	if localKey && !radio.ReadLocalKey(conf).Enabled() {
 		if radio.ExchangeIDSet(readFile(k.Root.join(hmipAddressConf))) {
-			return ErrLocalKey{"hmip_address.conf carries accesspoint.exchange.id: hmipserver would ignore a configured key"}
+			return ErrLocalKey{Msg: "hmip_address.conf carries accesspoint.exchange.id: hmipserver would ignore a configured key"}
 		}
 		var err error
 		if nwk, err = radio.GenerateKey(); err != nil {
@@ -518,28 +518,28 @@ func (k *HmIPLocalKey) clearFatal() error {
 func (k *HmIPLocalKey) RestoreSnapshot(sgtin string) error {
 	sgtin = strings.ToUpper(sgtin)
 	if !sgtinRe.MatchString(sgtin) {
-		return ErrLocalKey{"not an SGTIN"}
+		return ErrLocalKey{Msg: "not an SGTIN"}
 	}
 	snap, ok := k.snapshotFor(sgtin)
 	if !ok {
-		return ErrLocalKey{"no snapshot of " + sgtin}
+		return ErrLocalKey{Msg: "no snapshot of " + sgtin}
 	}
 	if snap.Kind != SnapshotFreshStart {
-		return ErrLocalKey{"the snapshot of " + sgtin + " is from a switch to local key mode; \"Back to eQ-3's key server\" restores it"}
+		return ErrLocalKey{Msg: "the snapshot of " + sgtin + " is from a switch to local key mode; \"Back to eQ-3's key server\" restores it"}
 	}
 	conf := k.conf()
 	if radio.ReadLocalKey(conf).Enabled() {
-		return ErrLocalKey{"local key mode is on: \"Back to eQ-3's key server\" is the way back to a kept identity"}
+		return ErrLocalKey{Msg: "local key mode is on: \"Back to eQ-3's key server\" is the way back to a kept identity"}
 	}
 	sg := k.sgtin()
 	if sg == "" {
-		return ErrLocalKey{"no HmIP module is in use"}
+		return ErrLocalKey{Msg: "no HmIP module is in use"}
 	}
 	if sg != sgtin {
-		return ErrLocalKey{"the module " + sgtin + " is not in use (" + sg + " is); put it back first"}
+		return ErrLocalKey{Msg: "the module " + sgtin + " is not in use (" + sg + " is); put it back first"}
 	}
 	if len(snap.Files) == 0 {
-		return ErrLocalKey{"the snapshot of " + sgtin + " holds no identity files"}
+		return ErrLocalKey{Msg: "the snapshot of " + sgtin + " holds no identity files"}
 	}
 	others := k.previousIdentities(sgtin)
 	ctx, err := k.begin("restore")

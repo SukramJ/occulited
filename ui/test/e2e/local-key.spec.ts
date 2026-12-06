@@ -236,3 +236,22 @@ test('a fresh-start snapshot of another module: no Restore, the hint; in German'
     await page.reload();
     await expect(page.locator('.lk-snapshots li')).toContainText('wiederherstellbar, sobald dieses Modul wieder in Betrieb ist');
 });
+
+// B-221: why the way back is not possible now is the API's code, translated - never its English
+// sentence in the German page
+test('a key set by hand, a snapshot of another module: the reason the way back is blocked, in German too', async ({page, baseURL}) => {
+    await own(page, baseURL, {'stub-lk-manual': '1'});
+    await page.goto('/system/keys');
+    const note = page.locator('[data-note="revert-blocked"]');
+    await expect(note).toHaveText('Not possible now: there is no snapshot of this module from before the switch (the key was set by hand)');
+    await expect(page.getByRole('button', {name: "Back to eQ-3's key server"})).toBeDisabled();
+    await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
+    await page.reload();
+    await expect(note).toHaveText('Jetzt nicht möglich: es gibt keine Sicherung dieses Moduls von vor dem Umschalten (der Schlüssel wurde von Hand eingetragen)');
+    await expect(page.getByRole('button', {name: 'Zurück zum Schlüsselserver von eQ-3'})).toHaveAttribute('title', 'es gibt keine Sicherung dieses Moduls von vor dem Umschalten (der Schlüssel wurde von Hand eingetragen)');
+
+    await own(page, baseURL, {'stub-lk-manual': 'other'});
+    await page.reload();
+    await expect(note).toHaveText('Jetzt nicht möglich: die aufbewahrte Sicherung gehört zu einem anderen Funkmodul (3014F711A0001F0000000A04); sie zurückzulegen, würde dieses unbrauchbar machen');
+    await expect(note).toHaveAttribute('data-code', 'other-module');
+});

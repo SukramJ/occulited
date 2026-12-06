@@ -22,7 +22,12 @@ func (a *SystemAPI) localKeyReady(w http.ResponseWriter) bool {
 func localKeyError(w http.ResponseWriter, err error) {
 	var lk system.ErrLocalKey
 	if errors.As(err, &lk) {
-		writeJSON(w, http.StatusConflict, apiError{Error: "local-key", Message: err.Error()})
+		e := apiError{Error: "local-key", Message: err.Error()}
+		if lk.Code != "" {
+			// B-221: the reason's code, which the UI translates (the revert's, as revert_blocked_code)
+			e.Detail = map[string]any{"reason": lk.Code}
+		}
+		writeJSON(w, http.StatusConflict, e)
 		return
 	}
 	writeJSON(w, http.StatusInternalServerError, apiError{Error: "local-key", Message: err.Error()})

@@ -3084,6 +3084,11 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     "Pairing still works offline: from a scanned device key or with the key from the device's sticker. A device whose sticker is lost cannot be paired.": {de: 'Anlernen geht weiterhin offline: über einen gescannten Geräteschlüssel oder mit dem Schlüssel vom Aufkleber des Geräts. Ein Gerät ohne Aufkleber lässt sich nicht anlernen.'},
     'eQ-3 treats a configured key as a test feature; it is checked again with every firmware update of this system.': {de: 'eQ-3 behandelt einen eingetragenen Schlüssel als Testfunktion; er wird mit jedem Firmware-Update dieses Systems erneut geprüft.'},
     'Not possible now: {reason}': {de: 'Jetzt nicht möglich: {reason}'},
+    // B-221: the way back's reasons, by the API's revert_blocked_code
+    'local key mode is off': {de: 'der lokale Schlüssel ist aus'},
+    'no HmIP radio module is in use': {de: 'kein HmIP-Funkmodul ist in Betrieb'},
+    'the kept snapshot belongs to another radio module ({sgtin}); restoring it would break this one': {de: 'die aufbewahrte Sicherung gehört zu einem anderen Funkmodul ({sgtin}); sie zurückzulegen, würde dieses unbrauchbar machen'},
+    'there is no snapshot of this module from before the switch (the key was set by hand)': {de: 'es gibt keine Sicherung dieses Moduls von vor dem Umschalten (der Schlüssel wurde von Hand eingetragen)'},
     'Allow the key server for the next pairing': {de: 'Den Schlüsselserver für das nächste Anlernen erlauben'},
     'On until the next install mode has ended, at the latest 30 minutes. HmIP-RF restarted for it.': {de: 'An, bis der nächste Anlernmodus vorbei ist, höchstens 30 Minuten. HmIP-RF ist dafür neu gestartet.'},
     'For a device whose key is not at hand: its pairing then asks eQ-3 once. Switching restarts HmIP-RF.': {de: 'Für ein Gerät, dessen Schlüssel nicht zur Hand ist: sein Anlernen fragt dann einmal eQ-3. Das Umschalten startet HmIP-RF neu.'},

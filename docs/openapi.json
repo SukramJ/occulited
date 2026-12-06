@@ -13566,6 +13566,9 @@
           "revert_blocked": {
             "type": "string"
           },
+          "revert_blocked_code": {
+            "type": "string"
+          },
           "sgtin": {
             "type": "string"
           },
