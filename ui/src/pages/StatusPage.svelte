@@ -12,6 +12,7 @@
     import {i18n, t} from '../lib/i18n.svelte';
     import Loading from '../lib/Loading.svelte';
     import Gauge from '../lib/Gauge.svelte';
+    import {balance} from '../lib/balance';
     import HistoryChart from '../lib/HistoryChart.svelte';
     import {view, setChartSpan, setSubsOpen} from '../lib/viewstate.svelte';
     import SubscriberLabel from '../lib/SubscriberLabel.svelte';
@@ -701,7 +702,9 @@
     {#if radioOff}
         <p class="ol-muted sp-hist-off" data-history-off="radio">{t('The radio\'s history is switched off: duty cycle, carrier sense and event rates show the current values only. It can be recorded elsewhere, for example forwarded to a database of your own by an addon.')} <a href="/system/storage#datastore" use:link>{t('Change')}</a></p>
     {/if}
-    <div class="ol-cards ol-gauges" class:sp-rows={!!status.storage?.length && !view.storageOpen}>
+    <!-- B-214: a count that would leave one panel alone in the last row (a Pi's seven in three columns) is laid
+         out in rows of nearly equal length (lib/balance.ts); min is the track of app.css's .ol-gauges -->
+    <div class="ol-cards ol-gauges" class:sp-rows={!!status.storage?.length && !view.storageOpen} use:balance={{min: 300}}>
         <Gauge
             label={t('Memory')}
             icon="memory"
