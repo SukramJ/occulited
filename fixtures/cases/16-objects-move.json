@@ -1,0 +1,381 @@
+{
+  "title": "objects.move (owner-only, a replaced device): the moved object wins (its name always, a default one too) over the one at the target, what only the target has stays, the source goes, one revision; a second move changes nothing",
+  "start": {
+    "format": 1,
+    "revision": 20,
+    "objects": {
+      "BidCos-RF.JEQ0000001": {
+        "name": "Thermostat Bad",
+        "enums": [
+          "room/bad"
+        ],
+        "meta": {
+          "servicemessages": {
+            "suppressed": [
+              "0:LOWBAT"
+            ]
+          },
+          "ccu-jack": {
+            "hidden": true
+          }
+        }
+      },
+      "BidCos-RF.JEQ0000001:1": {
+        "name": "Thermostat Bad:1",
+        "enums": [
+          "room/bad",
+          "function/heizung"
+        ],
+        "orphaned": true
+      },
+      "BidCos-RF.JEQ0000001:2": {
+        "name": "Fenster Bad",
+        "enums": [
+          "room/bad"
+        ]
+      },
+      "BidCos-RF.JEQ0000001:3": {
+        "name": "Kanal ohne Nachfolger"
+      },
+      "BidCos-RF.JEQ0000002": {
+        "name": "HM-CC-RT-DN JEQ0000002",
+        "meta": {
+          "control": {
+            "icon": "sani_heating"
+          }
+        }
+      },
+      "BidCos-RF.JEQ0000002:1": {
+        "name": "Neuer Kanal",
+        "enums": [
+          "function/heizung"
+        ],
+        "meta": {
+          "control": {
+            "icon": "x"
+          }
+        }
+      },
+      "BidCos-RF.JEQ0000001:4": {
+        "name": "HM-CC-RT-DN JEQ0000001:4",
+        "meta": {
+          "control": {
+            "icon": "alt"
+          }
+        }
+      },
+      "BidCos-RF.JEQ0000002:4": {
+        "name": "Eigener Name",
+        "enums": [
+          "function/heizung"
+        ],
+        "meta": {
+          "control": {
+            "icon": "neu"
+          },
+          "ccu-jack": {
+            "hidden": false
+          }
+        }
+      }
+    },
+    "enums": {
+      "room": {
+        "name": {
+          "de": "Räume",
+          "en": "Rooms"
+        },
+        "tree": [
+          {
+            "id": "bad",
+            "name": "Bad"
+          }
+        ]
+      },
+      "function": {
+        "name": {
+          "de": "Gewerke",
+          "en": "Functions"
+        },
+        "tree": [
+          {
+            "id": "heizung",
+            "name": "Heizung"
+          }
+        ]
+      }
+    }
+  },
+  "ops": [
+    {
+      "op": "objects.move",
+      "moves": [
+        {
+          "from": "BidCos-RF.JEQ0000001",
+          "to": "BidCos-RF.JEQ0000001"
+        }
+      ],
+      "expect": {
+        "error": "invalid-move"
+      }
+    },
+    {
+      "op": "objects.move",
+      "moves": [
+        {
+          "from": "BidCos-RF.A",
+          "to": "BidCos-RF.B"
+        },
+        {
+          "from": "BidCos-RF.B",
+          "to": "BidCos-RF.C"
+        }
+      ],
+      "expect": {
+        "error": "invalid-move"
+      }
+    },
+    {
+      "op": "objects.move",
+      "moves": [
+        {
+          "from": "BidCos-RF.A",
+          "to": "BidCos-RF.C"
+        },
+        {
+          "from": "BidCos-RF.B",
+          "to": "BidCos-RF.C"
+        }
+      ],
+      "expect": {
+        "error": "invalid-move"
+      }
+    },
+    {
+      "op": "objects.move",
+      "moves": [
+        {
+          "from": "nodot",
+          "to": "BidCos-RF.C"
+        }
+      ],
+      "expect": {
+        "error": "invalid-ref"
+      }
+    },
+    {
+      "op": "objects.move",
+      "moves": [
+        {
+          "from": "BidCos-RF.A",
+          "to": "BidCos-RF.C",
+          "meta": {
+            "Bad NS": null
+          }
+        }
+      ],
+      "expect": {
+        "error": "invalid-id"
+      }
+    },
+    {
+      "op": "objects.move",
+      "moves": [
+        {
+          "from": "BidCos-RF.JEQ0000001",
+          "to": "BidCos-RF.JEQ0000002",
+          "meta": {
+            "servicemessages": null
+          }
+        },
+        {
+          "from": "BidCos-RF.JEQ0000001:1",
+          "to": "BidCos-RF.JEQ0000002:1"
+        },
+        {
+          "from": "BidCos-RF.JEQ0000001:2",
+          "to": "BidCos-RF.JEQ0000002:2"
+        },
+        {
+          "from": "BidCos-RF.JEQ0000001:4",
+          "to": "BidCos-RF.JEQ0000002:4"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "revision": 21
+      }
+    },
+    {
+      "op": "events.since",
+      "since": 20,
+      "expect": {
+        "kinds": [
+          "object.updated",
+          "object.deleted",
+          "object.updated",
+          "object.deleted",
+          "object.updated",
+          "object.deleted",
+          "object.updated",
+          "object.deleted"
+        ]
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "BidCos-RF.JEQ0000001",
+      "expect": {
+        "error": "unknown-object"
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "BidCos-RF.JEQ0000002",
+      "expect": {
+        "value": {
+          "name": "Thermostat Bad",
+          "enums": [
+            "room/bad"
+          ],
+          "meta": {
+            "ccu-jack": {
+              "hidden": true
+            },
+            "control": {
+              "icon": "sani_heating"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "BidCos-RF.JEQ0000002:1",
+      "expect": {
+        "value": {
+          "name": "Thermostat Bad:1",
+          "enums": [
+            "room/bad",
+            "function/heizung"
+          ],
+          "meta": {
+            "control": {
+              "icon": "x"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "BidCos-RF.JEQ0000002:2",
+      "expect": {
+        "value": {
+          "name": "Fenster Bad",
+          "enums": [
+            "room/bad"
+          ]
+        }
+      }
+    },
+    {
+      "op": "object.get",
+      "ref": "BidCos-RF.JEQ0000002:4",
+      "expect": {
+        "value": {
+          "name": "HM-CC-RT-DN JEQ0000001:4",
+          "enums": [
+            "function/heizung"
+          ],
+          "meta": {
+            "control": {
+              "icon": "alt"
+            },
+            "ccu-jack": {
+              "hidden": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "objects.query",
+      "enum": "room/bad",
+      "expect": {
+        "refs": [
+          "BidCos-RF.JEQ0000002",
+          "BidCos-RF.JEQ0000002:1",
+          "BidCos-RF.JEQ0000002:2"
+        ]
+      }
+    },
+    {
+      "op": "objects.move",
+      "moves": [
+        {
+          "from": "BidCos-RF.JEQ0000001",
+          "to": "BidCos-RF.JEQ0000002",
+          "meta": {
+            "servicemessages": null
+          }
+        },
+        {
+          "from": "BidCos-RF.JEQ0000001:1",
+          "to": "BidCos-RF.JEQ0000002:1"
+        },
+        {
+          "from": "BidCos-RF.JEQ0000001:2",
+          "to": "BidCos-RF.JEQ0000002:2"
+        },
+        {
+          "from": "BidCos-RF.JEQ0000001:4",
+          "to": "BidCos-RF.JEQ0000002:4"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "unchanged": true
+      }
+    }
+  ],
+  "end": {
+    "revision": 21,
+    "objects": {
+      "BidCos-RF.JEQ0000001:3": {
+        "name": "Kanal ohne Nachfolger"
+      },
+      "BidCos-RF.JEQ0000002": {
+        "name": "Thermostat Bad",
+        "enums": [
+          "room/bad"
+        ],
+        "meta": {
+          "ccu-jack": {
+            "hidden": true
+          },
+          "control": {
+            "icon": "sani_heating"
+          }
+        }
+      },
+      "BidCos-RF.JEQ0000002:1": {
+        "name": "Thermostat Bad:1",
+        "meta": {
+          "control": {
+            "icon": "x"
+          }
+        }
+      },
+      "BidCos-RF.JEQ0000002:2": {
+        "name": "Fenster Bad"
+      },
+      "BidCos-RF.JEQ0000002:4": {
+        "name": "HM-CC-RT-DN JEQ0000001:4",
+        "enums": [
+          "function/heizung"
+        ]
+      }
+    }
+  }
+}

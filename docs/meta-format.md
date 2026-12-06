@@ -77,7 +77,36 @@ for something else:
 | `servicemessages` | the system (occulited), on a **device's** object (`<interface>.<device address>`) | `{"suppressed": ["0:LOWBAT"], "until_clear": ["0:CONFIG_PENDING"]}` — the service messages of the device that are suppressed by a rule of the system's. Each entry is `<channel>:<datapoint>`, a service datapoint of that channel (`0` is the maintenance channel); both lists are sorted and hold no entry twice, an empty list is left out, and a namespace without an entry is removed. `suppressed` holds the permanent rules and may hold `"*"` alone - every service message of the device; `until_clear` holds the rules that end by themselves: the system removes an entry when the datapoint is no longer active (never while its interface process does not answer), and never writes `"*"` there. An entry on `X` covers `STICKY_X` of the same channel. **A suppression is how the system reports a message, not an access rule and not a write to the device:** the device's value is untouched and the system keeps knowing it; the system's own views leave the message out and list it as suppressed, and lite-rpc answers its clients the value without the message (system-api.md, *Suppressed service messages*). An interface process that suppresses service messages itself (the HmIP interface) keeps its permanent suppressions in its own data; they are not in this namespace. Written by the system (`POST /api/system/v1/service-messages/suppress` and `/unsuppress`, lite-rpc's `suppressServiceMessages`); a client that writes it with `PATCH` replaces the namespace whole and races other writers - use the routes. A value of another shape is no rule. |
 
 An object with a name and nothing else is valid. An entry is never deleted by the store on its own;
-`orphaned` is how "gone" is expressed, so that a replaced device keeps its room assignment.
+`orphaned` is how "gone" is expressed, so that a device that is gone for a while keeps its room
+assignment. The one exception is a replaced device (below): its objects move to the new address.
+
+### A replaced device
+
+When an interface process replaces a device by another (`replaceDevice(old, new)`; on a CCU, ReGa
+keeps the object and swaps the address, so names, rooms and programs stay), the system (occulited)
+moves the old device's objects to the new address on the interface's `replaceDevice` callback
+(occulited task 226):
+
+- the device's object `<interface>.<old>` goes to `<interface>.<new>`, and each channel's object
+  `<interface>.<old>:<n>` to `<interface>.<new>:<n>` **where the new device has channel `n`**; a
+  channel the new device lacks keeps its object at the old address, orphaned, as any gone channel;
+- name, enums (rooms, functions, …) and every `meta` namespace go along. **The moved object wins
+  over an object the new address already has:** its name (always - a default name such as
+  `<type> <old>[:<n>]` or the bare address moves as it is), its enums (when it has any) and each of
+  its namespaces overwrite the existing object's; a namespace only the existing object has stays,
+  and so does its `orphaned` flag;
+- the suppression rules (`servicemessages`) lose every entry whose datapoint the new device's
+  channel does not have in its `VALUES` (`"*"` stays; an entry on `X` stays where the channel has
+  `STICKY_X`); a value of another shape goes along untouched;
+- the old objects are removed. The whole move is one revision of the store (an `object.updated` of
+  each new ref and an `object.deleted` of each old one, meta-api.md *The change stream*); a second
+  `replaceDevice` for the same pair finds nothing at the old address and changes nothing.
+
+The move needs the new device's description. While the interface process cannot give it, the
+system tries again (on the interface's restart, on a `newDevices` of the new address, and on a timer
+for about an hour); until then, and when it gives up or is restarted meanwhile, the objects stay at
+the old address, orphaned, as before. A client that moved the metadata itself before the system did
+leaves nothing to move.
 
 ## Enums
 

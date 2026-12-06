@@ -82,6 +82,7 @@ type op struct {
 	Document *Document       `json:"document"`
 	Mode     string          `json:"mode"`
 	Since    int64           `json:"since"`
+	Moves    []Move          `json:"moves"`
 	Expect   json.RawMessage `json:"expect"`
 }
 
@@ -239,6 +240,8 @@ func runCase(t *testing.T, file string) {
 			rev, changed, opErr = s.DeleteNode(nil, o.Path, o.Members == "detach")
 		case "orphan.set":
 			rev, changed, opErr = s.SetOrphaned(o.Ref, o.Orphaned != nil && *o.Orphaned)
+		case "objects.move":
+			rev, changed, opErr = s.MoveObjects(nil, o.Moves)
 		case "import":
 			mode := ImportReplace
 			if o.Mode == "merge" {

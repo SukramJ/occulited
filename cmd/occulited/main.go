@@ -75,6 +75,7 @@ import (
 	"github.com/hobbyquaker/occulited/internal/paramsets"
 	"github.com/hobbyquaker/occulited/internal/radio"
 	"github.com/hobbyquaker/occulited/internal/radiowrites"
+	"github.com/hobbyquaker/occulited/internal/replacemeta"
 	"github.com/hobbyquaker/occulited/internal/syshist"
 	"github.com/hobbyquaker/occulited/internal/system"
 	"github.com/hobbyquaker/occulited/internal/sysupdate"
@@ -1541,6 +1542,8 @@ func run(opts daemonOptions) error {
 		go serviceMsgs.Run(samplerCtx) // and the sweep that covers what events miss
 		// task 108: the description cache fills itself as the interfaces come up and devices appear
 		rpcSub.Attach(&paramsets.Handler{Cache: paramsetCache, Ctx: samplerCtx})
+		// task 226: a replaced device's names, rooms and namespaces move to its successor
+		rpcSub.Attach(&replacemeta.Service{Store: store, Descriptions: paramsetCache, Log: area("metadata"), Ctx: samplerCtx})
 		// occulited B-102: the heating groups' names, from hmipserver's group list, where the
 		// store has none (the regadom import had dropped them); every start, finds nothing after
 		// the first. hmipserver starts minutes after occulited on a Pi: asked every 30 s, 20 min.

@@ -144,6 +144,10 @@ func TestDescribeByModel(t *testing.T) {
 	if _, ok := wth["HUMIDITY"]; !ok {
 		t.Error("the wall thermostat lost HUMIDITY")
 	}
+	// the device descriptions it read are there for others (occulited task 226)
+	if d, err := c.Device(ctx, "HmIP-RF", "000A1:1"); err != nil || d.Parent != "000A1" {
+		t.Fatalf("Device: %+v %v", d, err)
+	}
 	if _, ok := etrv["LEVEL"]; !ok {
 		t.Error("the valve lost LEVEL")
 	}

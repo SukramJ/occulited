@@ -169,6 +169,12 @@ func (c *Cache) KeyOf(ctx context.Context, iface, address, paramset string) (str
 	return Key(iface, p, d.Type, paramset), nil
 }
 
+// Device is the process's description of an address as the cache holds it, asked from the process
+// when it holds none (occulited task 226: the successor of a replaced device, its channels).
+func (c *Cache) Device(ctx context.Context, iface, address string) (Device, error) {
+	return c.device(ctx, iface, address)
+}
+
 // device is the process's description of an address, cached in memory.
 func (c *Cache) device(ctx context.Context, iface, address string) (Device, error) {
 	c.mu.Lock()

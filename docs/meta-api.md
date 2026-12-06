@@ -36,7 +36,9 @@ does not repeat them.
   nothing else, so a program on the system reads names and rooms with it and needs a token with
   `meta:write` (or the user's session) to change anything. A `403` names the missing scope in its
   `scope` field.
-  The `orphaned` flag is set only by the owning process, never through the API.
+  The `orphaned` flag is set only by the owning process, never through the API, and so is the move
+  of a replaced device's objects to the new address (meta-format.md *A replaced device*; the
+  corpus calls it `objects.move`).
 
 ## The page
 
@@ -182,15 +184,16 @@ worth adding is on the backlog. The events:
 
 | kind | fields | when |
 | --- | --- | --- |
-| `object.updated` | `ref`, `value` | create, update, `orphaned` change |
-| `object.deleted` | `ref` | delete |
+| `object.updated` | `ref`, `value` | create, update, `orphaned` change, the target of a move |
+| `object.deleted` | `ref` | delete, the source of a move |
 | `enum.created` / `enum.updated` / `enum.deleted` | `enum`, `value` (not on delete) | |
 | `node.created` / `node.updated` / `node.deleted` | `enum`, `path`, `value` (not on delete) | rename and icon are `node.updated` |
 | `node.moved` | `enum`, `from`, `to` | move or reorder |
 | `import` | `objects`, `enums` | after a bulk import; consumers should re-snapshot |
 
 Every event carries the revision it produced; one mutation is one revision and may carry many
-events (an `objects:bulk` one per object). **A revision is always delivered whole**, live and in a
+events (an `objects:bulk` one per object; a replaced device's move an `object.updated` of the new
+ref and an `object.deleted` of the old one per object, in that order). **A revision is always delivered whole**, live and in a
 replay. A consumer that connects late or reconnects sends `?since=<revision>`: the server replays
 the events it still has (at least the last 1000, never starting inside a revision) or answers with
 a single `{"kind": "resync", "revision": N}` telling the consumer to fetch the snapshot. A consumer
