@@ -124,7 +124,7 @@
     },
     "metaEvents": {
       "address": "/api/meta/v1/events/sse",
-      "description": "?since=<revision> replays the changes after it, or sends a resync when the log no longer holds them.",
+      "description": "?since=<revision> replays the changes after it, or sends a resync when the log no longer holds them. A revision is always sent whole: a client too slow for the next one gets a resync instead and the stream ends.",
       "messages": {
         "message": {
           "$ref": "#/components/messages/metaEventsMessage"
@@ -2100,7 +2100,7 @@
       "channel": {
         "$ref": "#/channels/metaEvents"
       },
-      "description": "?since=<revision> replays the changes after it, or sends a resync when the log no longer holds them.",
+      "description": "?since=<revision> replays the changes after it, or sends a resync when the log no longer holds them. A revision is always sent whole: a client too slow for the next one gets a resync instead and the stream ends.",
       "messages": [
         {
           "$ref": "#/channels/metaEvents/messages/message"

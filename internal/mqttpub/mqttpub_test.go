@@ -3,6 +3,7 @@ package mqttpub
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -141,4 +142,19 @@ func TestMirrorAndEvents(t *testing.T) {
 	_, _, _ = store.DeleteObject(nil, "BidCos-RF.ABC0000001:1")
 	waitFor(t, func() bool { return br.get("t/meta/object/BidCos-RF.ABC0000001:1") == "" })
 	waitFor(t, func() bool { return br.get("t/meta/revision") == "3" })
+
+	// a revision too large for any subscriber's queue (occulited B-217): the store ends the
+	// subscription with a resync, the whole store is mirrored again and followed from there
+	set := map[string]meta.ObjectPatch{}
+	for i := 0; i <= meta.EventRetention; i++ {
+		set[fmt.Sprintf("BidCos-RF.FIL%07d:1", i)] = meta.ObjectPatch{Name: &name}
+	}
+	_, _, _ = store.Bulk(nil, set, nil)
+	waitFor(t, func() bool { return br.get("t/meta/revision") == "4" })
+	if got := br.get("t/meta/object/BidCos-RF.FIL0001000:1"); !strings.Contains(got, "Lampe") {
+		t.Fatalf("mirrored after the resync: %q", got)
+	}
+	name = "Spot"
+	_, _, _ = store.SetObject(nil, "BidCos-RF.FIL0000000:1", meta.ObjectPatch{Name: &name})
+	waitFor(t, func() bool { return strings.Contains(br.get("t/meta/object/BidCos-RF.FIL0000000:1"), "Spot") })
 }

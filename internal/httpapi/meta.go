@@ -636,6 +636,10 @@ func (a *MetaAPI) sse(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, fmt.Errorf("streaming unsupported"))
 		return
 	}
+	// subscribe before anything is written: a client that has read ": connected" misses nothing,
+	// and before the replay so nothing falls between the two
+	ch := a.Store.Subscribe()
+	defer a.Store.Unsubscribe(ch)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -649,9 +653,6 @@ func (a *MetaAPI) sse(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "data: %s\n\n", b)
 		flusher.Flush()
 	}
-	// subscribe before replaying so nothing is lost in between
-	ch := a.Store.Subscribe()
-	defer a.Store.Unsubscribe(ch)
 	if s := r.URL.Query().Get("since"); s != "" {
 		since, err := strconv.ParseInt(s, 10, 64)
 		if err != nil {
@@ -674,9 +675,17 @@ func (a *MetaAPI) sse(w http.ResponseWriter, r *http.Request) {
 			return
 		case e, ok := <-ch:
 			if !ok {
+				// the store ended the subscription after a resync (a client too slow for a
+				// whole revision): the stream ends with it, the client re-reads the snapshot
 				return
 			}
-			send(e)
+			// one flush for what is queued: a write per event is what makes a consumer on a
+			// small system too slow for a large revision
+			b, _ := json.Marshal(e)
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			if len(ch) == 0 {
+				flusher.Flush()
+			}
 		case <-heartbeat.C:
 			fmt.Fprint(w, ": ping\n\n")
 			flusher.Flush()

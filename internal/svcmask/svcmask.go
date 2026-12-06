@@ -109,6 +109,7 @@ type MetaStore interface {
 	GetObject(ref string) (*meta.Object, error)
 	SetObject(ifMatch *uint64, ref string, p meta.ObjectPatch) (uint64, bool, error)
 	Subscribe() chan meta.Event
+	Unsubscribe(ch chan meta.Event)
 }
 
 // Messages is the service-message store: the real state.
@@ -196,8 +197,8 @@ func parse(raw json.RawMessage) Rules {
 // client's own PATCH, an import and a restore all arrive here.
 func (s *Service) Run(ctx context.Context) {
 	ch := s.Meta.Subscribe()
+	defer func() { s.Meta.Unsubscribe(ch) }()
 	s.Reload()
-	last := uint64(0)
 	for {
 		select {
 		case <-ctx.Done():
@@ -206,14 +207,15 @@ func (s *Service) Run(ctx context.Context) {
 			if !ok {
 				return
 			}
-			// a subscriber that was too slow loses events (a bulk write of many objects): the
-			// revision skips, and everything is read again
-			gap := last != 0 && e.Revision > last+1
-			last = e.Revision
-			switch {
-			case gap || e.Kind == "import":
+			switch e.Kind {
+			case "resync":
+				// too slow for a revision (a bulk write of many objects): the store ended the
+				// subscription; a new one first, so nothing falls between it and the re-read
+				ch = s.Meta.Subscribe()
 				s.Reload()
-			case e.Kind == "object.updated" || e.Kind == "object.deleted":
+			case "import":
+				s.Reload()
+			case "object.updated", "object.deleted":
 				s.reloadObject(e.Ref)
 			}
 		}

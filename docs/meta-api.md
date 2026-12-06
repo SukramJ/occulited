@@ -189,10 +189,16 @@ worth adding is on the backlog. The events:
 | `node.moved` | `enum`, `from`, `to` | move or reorder |
 | `import` | `objects`, `enums` | after a bulk import; consumers should re-snapshot |
 
-Every event carries the revision it produced. A consumer that observes a gap (`revision` jumped by
-more than 1 since its last event) or connects late sends `?since=<revision>`: the server replays
-the events it still has (at least the last 1000) or answers with a single `{"kind": "resync",
-"revision": N}` telling the consumer to fetch the snapshot. The stream opens with the comment
+Every event carries the revision it produced; one mutation is one revision and may carry many
+events (an `objects:bulk` one per object). **A revision is always delivered whole**, live and in a
+replay. A consumer that connects late or reconnects sends `?since=<revision>`: the server replays
+the events it still has (at least the last 1000, never starting inside a revision) or answers with
+a single `{"kind": "resync", "revision": N}` telling the consumer to fetch the snapshot. A consumer
+too slow to take the whole of the next revision (or a revision larger than the stream's queue of
+1000 events) gets none of it: the stream sends `{"kind": "resync", "revision": N}` after the last
+whole revision and **ends**; the consumer fetches the snapshot and connects again (with `?since=`
+of the snapshot's revision). A consumer that still observes a gap (`revision` jumped by more than
+1 since its last event) treats it as a resync. The stream opens with the comment
 `: connected` and sends the comment `: ping` every 30 s as its heartbeat (SSE only; there is no
 WebSocket here). Its messages carry `data:` alone — no `id:`, no `event:`; resuming is `?since=`.
 

@@ -296,7 +296,7 @@ func streamChannels(t *testing.T, an *apidoc.Analyzer) []apidoc.Channel {
 		{ID: "liteEventsWS", Address: "/api/rpc/v1/events/ws", WebSocket: true, Scopes: scopes("GET /api/rpc/v1/events/ws"),
 			Summary: "lite-rpc: the same events over a WebSocket, one frame {type, id?, data} per message", Description: liteDesc, Messages: liteMsgs},
 		{ID: "metaEvents", Address: "/api/meta/v1/events/sse", Scopes: scopes("GET /api/meta/v1/events/sse"),
-			Summary: "The metadata changes, one per revision", Description: "?since=<revision> replays the changes after it, or sends a resync when the log no longer holds them.",
+			Summary: "The metadata changes, one per revision", Description: "?since=<revision> replays the changes after it, or sends a resync when the log no longer holds them. A revision is always sent whole: a client too slow for the next one gets a resync instead and the stream ends.",
 			Messages: []apidoc.ChannelMessage{{Name: "message", Summary: "A change (kind names it) or a resync", Bodies: metaBodies}}},
 		{ID: "logStream", Address: "/api/system/v1/log/stream", Scopes: scopes("GET /api/system/v1/log/stream"),
 			Summary: "The journal as it grows, with the filters of GET /api/system/v1/log", Messages: []apidoc.ChannelMessage{

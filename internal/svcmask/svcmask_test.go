@@ -651,6 +651,19 @@ func TestTheRulesFollowTheMetadataStore(t *testing.T) {
 	wait("the rule of a device that is gone", func() bool { return strings.Contains(r.entries(), patchGone+":0:LOWBAT rule inactive absent") })
 	is(t, "removable", r.svc.Unsuppress(ctx(), ifName, patchGone, "0", "LOWBAT"), nil)
 	is(t, "removed", strings.Contains(r.entries(), patchGone), false)
+
+	// a revision too large for any subscriber's queue (occulited B-217): the store ends the
+	// subscription with a resync, the index is read again and followed on a new subscription
+	set := map[string]meta.ObjectPatch{ifName + "." + dev1: {Name: &name, Meta: map[string]json.RawMessage{Namespace: json.RawMessage(`{"suppressed":["0:UNREACH"]}`)}}}
+	for i := 0; i < meta.EventRetention+1; i++ {
+		set[fmt.Sprintf("%s.FILL%06d:1", ifName, i)] = meta.ObjectPatch{Name: &name}
+	}
+	if _, _, err := r.meta.Bulk(nil, set, nil); err != nil {
+		t.Fatal(err)
+	}
+	wait("a resync", masked)
+	patch(`{}`)
+	wait("the new subscription", func() bool { return !masked() })
 }
 
 // An interface process with a suppression of its own keeps its permanent ones; the system makes

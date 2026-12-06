@@ -11,6 +11,10 @@ import (
 // EventRetention is how many events the change stream keeps for replay.
 const EventRetention = 1000
 
+// subscriberQueue is how many events a subscriber's channel holds: a revision the replay can keep
+// whole fits, and one place stays free for the resync that ends a subscription (a var for tests).
+var subscriberQueue = EventRetention + 1
+
 // Event is one entry of the change stream (docs/meta-api.md).
 type Event struct {
 	Revision uint64 `json:"revision"`
@@ -30,7 +34,7 @@ type Store struct {
 	mu     sync.RWMutex
 	doc    *Document
 	events []Event
-	first  uint64 // revision of events[0]; replay before it is impossible
+	first  uint64 // the oldest revision the log holds whole; replay from before it is impossible
 	saver  func(*Document) error
 	subs   map[chan Event]struct{}
 }
@@ -61,9 +65,12 @@ func (s *Store) Snapshot() *Document {
 	return s.doc.Clone()
 }
 
-// Subscribe returns a channel that receives every future event; Unsubscribe when done.
+// Subscribe returns a channel that receives every future event, a revision always whole.
+// Unsubscribe when done. A subscriber too slow to take a whole revision gets no part of it: it
+// receives one {kind: "resync"} event instead and its channel is closed - it re-reads the snapshot
+// and subscribes again (occulited B-217).
 func (s *Store) Subscribe() chan Event {
-	ch := make(chan Event, 64)
+	ch := make(chan Event, subscriberQueue)
 	s.mu.Lock()
 	s.subs[ch] = struct{}{}
 	s.mu.Unlock()
@@ -135,18 +142,37 @@ func (s *Store) mutate(ifMatch *uint64, fn func(d *Document) (changed bool, even
 	s.events = append(s.events, events...)
 	if len(s.events) > EventRetention {
 		drop := len(s.events) - EventRetention
+		// never keep the tail of a revision: a replay from before it would hand out part of it
+		for cut := s.events[drop-1].Revision; drop < len(s.events) && s.events[drop].Revision == cut; {
+			drop++
+		}
 		s.events = s.events[drop:]
-		s.first = s.events[0].Revision
-	}
-	for ch := range s.subs {
-		for _, e := range events {
-			select {
-			case ch <- e:
-			default: // a slow subscriber loses events and will notice the revision gap
-			}
+		s.first = c.Revision + 1
+		if len(s.events) > 0 {
+			s.first = s.events[0].Revision
 		}
 	}
+	s.publish(c.Revision, events)
 	return c.Revision, true, nil
+}
+
+// publish hands one revision's events to every subscriber, all of them or none: only mutate
+// sends, under the write lock, so the free room in a channel can only grow while it is counted.
+// A subscriber without room for the whole revision gets a resync in the place kept free for it
+// and is dropped; partial revisions would be a loss nobody can see, since the next revision
+// follows without a gap (occulited B-217).
+func (s *Store) publish(rev uint64, events []Event) {
+	for ch := range s.subs {
+		if cap(ch)-len(ch) > len(events) {
+			for _, e := range events {
+				ch <- e
+			}
+			continue
+		}
+		ch <- Event{Revision: rev, Kind: "resync"}
+		delete(s.subs, ch)
+		close(ch)
+	}
 }
 
 // --- objects ---

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -415,6 +416,38 @@ func TestSSEReplayAndLive(t *testing.T) {
 	defer res2.Body.Close()
 	if got := sseData(t, res2.Body, buf); !strings.Contains(got, `"kind":"resync"`) {
 		t.Fatalf("resync: %q", got)
+	}
+}
+
+// occulited B-217: a revision too large for the stream's queue is never sent in part. The client
+// gets the revisions before it, then a resync, and the stream ends.
+func TestSSEResyncInsteadOfAPartialRevision(t *testing.T) {
+	srv, s := newServer(t)
+	_, _, _ = s.SetObject(nil, "HmIP-RF.A:1", meta.ObjectPatch{Name: strp("Lampe")})
+	req, _ := http.NewRequest("GET", srv.URL+"/api/meta/v1/events/sse?since=0", nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	buf := make([]byte, 4096)
+	if first := sseData(t, res.Body, buf); !strings.Contains(first, `"revision":1`) {
+		t.Fatalf("replay: %q", first)
+	}
+	set := map[string]meta.ObjectPatch{}
+	for i := 0; i <= meta.EventRetention; i++ {
+		set[fmt.Sprintf("BidCos-RF.FIL%07d:1", i)] = meta.ObjectPatch{Name: strp("x")}
+	}
+	if _, _, err := s.Bulk(nil, set, nil); err != nil {
+		t.Fatal(err)
+	}
+	rest, err := io.ReadAll(res.Body) // ends: the server closes the stream after the resync
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.TrimSpace(string(rest))
+	if got != `data: {"revision":2,"kind":"resync"}` {
+		t.Fatalf("after the oversized revision: %q", got)
 	}
 }
 

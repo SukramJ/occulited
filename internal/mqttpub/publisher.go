@@ -70,7 +70,7 @@ func (p *Publisher) session(ctx context.Context) error {
 		return err
 	}
 	events := p.Store.Subscribe()
-	defer p.Store.Unsubscribe(events)
+	defer func() { p.Store.Unsubscribe(events) }()
 	ping := time.NewTicker(30 * time.Second)
 	defer ping.Stop()
 	for {
@@ -86,6 +86,15 @@ func (p *Publisher) session(ctx context.Context) error {
 		case ev, ok := <-events:
 			if !ok {
 				return nil
+			}
+			if ev.Kind == "resync" {
+				// too slow for a revision: the store ended the subscription. A new one first,
+				// then the whole store again, so nothing falls between the two
+				events = p.Store.Subscribe()
+				if err := p.mirror(c); err != nil {
+					return err
+				}
+				continue
 			}
 			if err := p.publishEvent(c, ev); err != nil {
 				return err
