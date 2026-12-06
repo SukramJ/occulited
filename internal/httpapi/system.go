@@ -2958,10 +2958,14 @@ func (a *SystemAPI) backupSchedule(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *SystemAPI) backupSchedulePut(w http.ResponseWriter, r *http.Request) {
-	var s system.CronBackupSettings
+	// occulited B-219: a body without max_backups keeps the count set, never the zero value ("keep all")
+	s := system.CronBackupSettings{MaxBackups: maxUnset}
 	if err := readJSON(r, &s); err != nil {
 		badBody(w, err)
 		return
+	}
+	if s.MaxBackups == maxUnset {
+		s.MaxBackups = a.Root.CronBackupMaxBackups()
 	}
 	if err := a.Root.SetCronBackup(s); err != nil {
 		writeJSON(w, http.StatusBadRequest, apiError{Error: "invalid", Message: err.Error()})

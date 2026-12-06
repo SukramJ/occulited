@@ -220,3 +220,41 @@ func TestBackupTargetsRestoreAndWarnings(t *testing.T) {
 		t.Fatalf("%+v", ws)
 	}
 }
+
+// occulited B-219: a body without max_backups (or with null) is no "keep all": a new target gets
+// cronBackup.sh's 30, a changed one keeps its count, PUT /backup/schedule keeps the marker's; an
+// explicit 0 stays the user's "keep all"; deleting the directory target takes its count with it
+func TestBackupTargetsMaxBackupsUnset(t *testing.T) {
+	g, _, _ := newTargetsRig(t)
+	marker := func() string {
+		b, _ := os.ReadFile(filepath.Join(string(g.root), backuptarget.MarkerMax))
+		return strings.TrimSpace(string(b))
+	}
+	max := func(out map[string]any) any { return out["target"].(map[string]any)["max_backups"] }
+	st, out := g.do(t, "POST", "/backup/targets", `{"kind":"directory","name":"USB","enabled":true,"directory":{"path":"/media/usb1/backup"}}`)
+	if st != 201 || max(out) != float64(30) || marker() != "30" {
+		t.Fatalf("new without a count: %d %v marker %q", st, out, marker())
+	}
+	if st, out = g.do(t, "PUT", "/backup/targets/directory", `{"kind":"directory","name":"USB","enabled":true,"max_backups":12,"directory":{"path":"/media/usb1/backup"}}`); st != 200 || marker() != "12" {
+		t.Fatalf("12: %d %v", st, out)
+	}
+	if st, out = g.do(t, "PUT", "/backup/targets/directory", `{"kind":"directory","name":"Stick","enabled":true,"max_backups":null,"directory":{"path":"/media/usb1/backup"}}`); st != 200 || max(out) != float64(12) || marker() != "12" {
+		t.Fatalf("changed without a count: %d %v marker %q", st, out, marker())
+	}
+	if st, out = g.do(t, "PUT", "/backup/schedule", `{"enabled":true,"path":"/media/usb1/backup"}`); st != 200 || marker() != "12" {
+		t.Fatalf("schedule without a count: %d %v marker %q", st, out, marker())
+	}
+	if st, out = g.do(t, "PUT", "/backup/targets/directory", `{"kind":"directory","name":"USB","enabled":true,"max_backups":0,"directory":{"path":"/media/usb1/backup"}}`); st != 200 || max(out) != float64(0) || marker() != "0" {
+		t.Fatalf("keep all: %d %v marker %q", st, out, marker())
+	}
+	st, out = g.do(t, "POST", "/backup/targets", `{"kind":"sftp","name":"NAS","enabled":true,"subdir":"lab-box","encrypt":true,"sftp":{"host":"nas.lan","user":"backup","path":"/srv/backup"}}`)
+	if st != 201 || max(out) != float64(30) {
+		t.Fatalf("sftp without a count: %d %v", st, out)
+	}
+	if st, _ := g.do(t, "DELETE", "/backup/targets/directory", ""); st != 204 {
+		t.Fatalf("delete: %d", st)
+	}
+	if _, err := os.Stat(filepath.Join(string(g.root), backuptarget.MarkerMax)); !os.IsNotExist(err) {
+		t.Fatalf("the count outlived its target: %v", err)
+	}
+}

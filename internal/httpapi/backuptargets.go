@@ -107,8 +107,12 @@ func (a *SystemAPI) targetsList(w http.ResponseWriter, r *http.Request) {
 var errLegacyKind = errors.New("NFS and SMB shares are added on System → Storage now; a backup target of kind share picks one and a folder")
 
 // targetBody reads a target; the id comes from the path, never from the body.
+// maxUnset is targetBody's max_backups when the body has none (or null): a new target then keeps
+// cronBackup.sh's default, a changed one its count (occulited B-219 - the zero value was "keep all")
+const maxUnset = -1
+
 func targetBody(r *http.Request) (backuptarget.Target, error) {
-	var t backuptarget.Target
+	t := backuptarget.Target{MaxBackups: maxUnset}
 	if err := readJSON(r, &t); err != nil {
 		return t, err
 	}
@@ -146,6 +150,9 @@ func (a *SystemAPI) targetsCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if t.MaxBackups == maxUnset {
+		t.MaxBackups = backuptarget.DefaultMaxBackups
+	}
 	a.saveTarget(w, r, t, true)
 }
 
@@ -177,6 +184,9 @@ func (a *SystemAPI) targetsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.ID = id
+	if t.MaxBackups == maxUnset {
+		t.MaxBackups = old.MaxBackups
+	}
 	a.saveTarget(w, r, t, false)
 }
 

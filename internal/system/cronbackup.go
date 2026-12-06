@@ -39,6 +39,15 @@ type BackupFile struct {
 	Time time.Time `json:"time"`
 }
 
+// CronBackupMaxBackups is the count CronBackupMaxBackups says, cronBackup.sh's default 30 when it
+// says none.
+func (r Root) CronBackupMaxBackups() int {
+	if n, err := strconv.Atoi(strings.TrimSpace(readFile(r.join("/etc/config/CronBackupMaxBackups")))); err == nil && n >= 0 {
+		return n
+	}
+	return 30
+}
+
 // ReadCronBackup reads the markers and lists the backups present.
 func (r Root) ReadCronBackup() CronBackup {
 	c := CronBackup{Enabled: true, Path: "/media/usb0/backup", MaxBackups: 30, Backups: []BackupFile{}}
@@ -48,9 +57,7 @@ func (r Root) ReadCronBackup() CronBackup {
 	if p := strings.TrimSpace(readFile(r.join("/etc/config/CronBackupPath"))); p != "" {
 		c.Path = p
 	}
-	if n, err := strconv.Atoi(strings.TrimSpace(readFile(r.join("/etc/config/CronBackupMaxBackups")))); err == nil && n >= 0 {
-		c.MaxBackups = n
-	}
+	c.MaxBackups = r.CronBackupMaxBackups()
 	entries, err := os.ReadDir(r.join(c.Path))
 	if err == nil {
 		c.PathExists = true

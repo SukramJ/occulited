@@ -358,7 +358,11 @@
         box.checked = !ok;
     }
     function body(d: Draft): Record<string, unknown> {
-        const b: Record<string, unknown> = {kind: d.kind, name: d.name.trim(), enabled: d.enabled, max_backups: Number(d.max_backups), subdir: d.subdir.trim(), encrypt: d.encrypt, append_only: d.append_only};
+        const b: Record<string, unknown> = {kind: d.kind, name: d.name.trim(), enabled: d.enabled, subdir: d.subdir.trim(), encrypt: d.encrypt, append_only: d.append_only};
+        // B-219: an emptied Keep field is no 0 ("keep all"): it is left out, and the system keeps the
+        // count it has (30 for a new target)
+        const keep = d.max_backups as unknown;
+        if (keep !== null && keep !== undefined && String(keep).trim() !== '' && Number.isFinite(Number(keep))) b.max_backups = Number(keep);
         // task 228: chosen as a location (the stick by its label, the system storage); an older
         // setting's path is kept only while no location is picked
         if (d.kind === 'directory') b.directory = d.loc ? {path: '', location: formatLocation(d.loc, d.folder)} : {path: d.path.trim()};

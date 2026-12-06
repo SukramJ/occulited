@@ -726,7 +726,8 @@ func credValue(text, key string) string {
 }
 
 // Delete removes a target's configuration and secrets - never a file on the target. The
-// directory target loses its path marker.
+// directory target loses its path marker and its count (occulited B-219: a later directory target
+// starts from cronBackup.sh's default, not from the deleted one's count).
 func (s *Store) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -736,6 +737,9 @@ func (s *Store) Delete(id string) error {
 	}
 	if id == DirectoryID {
 		if err := s.removeMarker(MarkerPath); err != nil {
+			return err
+		}
+		if err := s.removeMarker(MarkerMax); err != nil {
 			return err
 		}
 		c.Directory = nil

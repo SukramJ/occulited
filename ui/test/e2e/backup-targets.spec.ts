@@ -233,5 +233,26 @@ test('add a share target: the share by its name and a folder', async ({page}) =>
         page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/backup/targets')),
         form.locator('[data-action="save"]').click(),
     ]);
-    expect(req.postDataJSON()).toMatchObject({kind: 'share', name: 'NAS', subdir: '', share: {id: 'nas', folder: 'openccu'}});
+    expect(req.postDataJSON()).toMatchObject({kind: 'share', name: 'NAS', subdir: '', max_backups: 30, share: {id: 'nas', folder: 'openccu'}});
+});
+
+// occulited B-219: Keep is what the field says - its own count, 0 when 0 is typed ("keep all") -
+// and an emptied field is no 0: it is left out, so the system keeps the count it has
+test('Keep: the count typed, 0 for all, an empty field left out', async ({page}) => {
+    await page.goto('/system/backup');
+    const sent = async (value: string) => {
+        await card(page, 'directory').locator('[data-action="edit"]').click();
+        const form = page.locator('[data-form="directory"]');
+        await expect(form.locator('[data-field="max"]')).toHaveValue('7');
+        await form.locator('[data-field="max"]').fill(value);
+        const [req] = await Promise.all([
+            page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/backup/targets/directory')),
+            form.locator('[data-action="save"]').click(),
+        ]);
+        await expect(form).toHaveCount(0);
+        return req.postDataJSON() as Record<string, unknown>;
+    };
+    expect((await sent('12')).max_backups).toBe(12);
+    expect((await sent('0')).max_backups).toBe(0);
+    expect('max_backups' in (await sent(''))).toBe(false);
 });
