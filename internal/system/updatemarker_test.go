@@ -229,3 +229,52 @@ func TestUpdateMarker(t *testing.T) {
 		}
 	})
 }
+
+// occulited task 228: at start, a marker without a staged update goes; one beside a staged update
+// (even one whose file is gone) stays.
+func TestDropStaleUpdateMarker(t *testing.T) {
+	cases := []struct {
+		name          string
+		marker, link  bool
+		dangling      bool
+		want, removed bool
+	}{
+		{"nothing there", false, false, false, false, false},
+		{"marker, no update", true, false, false, true, true},
+		{"marker beside a staged update", true, true, false, false, false},
+		{"marker beside a link whose file is gone", true, true, true, false, false},
+		{"update without marker", false, true, false, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := systemWith(t, "rpi3", 16)
+			if c.marker {
+				if err := os.WriteFile(r.join(updateMarker), []byte("CHECK_FORMAT=1\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.link {
+				target := "tmp/update.zip"
+				if !c.dangling {
+					if err := os.MkdirAll(r.join("/usr/local/tmp"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(r.join("/usr/local/tmp/update.zip"), []byte("x"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Symlink(target, r.join(updateLink)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := r.DropStaleUpdateMarker()
+			if err != nil || got != c.want {
+				t.Fatalf("dropped %v, %v; want %v", got, err, c.want)
+			}
+			_, statErr := os.Lstat(r.join(updateMarker))
+			if gone := os.IsNotExist(statErr); c.marker && gone != c.removed {
+				t.Errorf("marker gone %v, want %v", gone, c.removed)
+			}
+		})
+	}
+}

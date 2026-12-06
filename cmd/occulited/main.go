@@ -628,6 +628,12 @@ func run(opts daemonOptions) error {
 	}
 	// occulited B-91: the working directories a killed createBackup.sh left in /usr/local/tmp
 	go root.SweepBackupTemp(time.Now(), system.BackupTempMaxAge)
+	// occulited task 228: the marker of a checked update that an older recovery left behind
+	if dropped, err := root.DropStaleUpdateMarker(); err != nil {
+		log.Warn("update: the marker of a checked update could not be removed although no update is staged", "err", err)
+	} else if dropped {
+		log.Info("update: the marker of a checked update removed, no update is staged")
+	}
 	if renamed, err := regaimport.TranslateBuiltinNodes(store); err != nil {
 		log.Warn("metadata: the CCU's built-in room and function names could not be translated", "err", err, "renamed", len(renamed))
 	} else if len(renamed) > 0 {

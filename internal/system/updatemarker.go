@@ -75,6 +75,23 @@ func (r Root) writeUpdateMarker(path string, c *updateCheck) error {
 	return nil
 }
 
+// DropStaleUpdateMarker removes the marker when no update is staged (occulited task 228): a
+// recovery from before task 223 installs an update and leaves the marker it does not know behind.
+// Harmless - the next staging or a discard takes it away, and a recovery holds the file against
+// it - but it says "checked" with nothing there. true when it was removed. Called once at start.
+func (r Root) DropStaleUpdateMarker() (bool, error) {
+	if _, err := os.Lstat(r.join(updateLink)); err == nil {
+		return false, nil // staged, the marker may be its own
+	}
+	if _, err := os.Lstat(r.join(updateMarker)); err != nil {
+		return false, nil
+	}
+	if err := remove(r.join(updateMarker)); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (r Root) removeUpdateMarker() {
 	if _, err := os.Lstat(r.join(updateMarker)); err == nil {
 		_ = remove(r.join(updateMarker))
