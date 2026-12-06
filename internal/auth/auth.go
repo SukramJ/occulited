@@ -453,6 +453,9 @@ type Store struct {
 	// file's identity: a save that would write the same bytes over it writes nothing (task 190).
 	diskBytes   []byte
 	diskBytesOf os.FileInfo
+	// saveSeq numbers the durable saves, renamedSeq is the newest one on the disk (B-147: the
+	// fsync runs without the lock, so saves overlap; an older one never replaces a newer one)
+	saveSeq, renamedSeq uint64
 	// the userfs copy of the session store, when the live one is in /run (task 190): its bytes as
 	// last read or written (nil: none or unreadable), the session hashes it holds, and when it was
 	// last brought up to date (or the store opened)
@@ -668,15 +671,23 @@ func (s *Store) failed(err error) error {
 }
 
 // synced records that users.json (st) now holds exactly what is in memory.
-func (s *Store) synced(st os.FileInfo) {
-	s.disk, s.readErr = st, ""
-	s.base = records{users: map[string]string{}, tokens: map[string]string{}}
+func (s *Store) synced(st os.FileInfo) { s.syncedWith(st, s.records()) }
+
+// syncedWith records st as the file this store last read or wrote, and base as what it holds.
+func (s *Store) syncedWith(st os.FileInfo, base records) {
+	s.disk, s.readErr, s.base = st, "", base
+}
+
+// records are the accounts and tokens in memory, as the merge compares them.
+func (s *Store) records() records {
+	r := records{users: map[string]string{}, tokens: map[string]string{}}
 	for name, u := range s.users {
-		s.base.users[name] = asJSON(u)
+		r.users[name] = asJSON(u)
 	}
 	for _, t := range s.tokens {
-		s.base.tokens[t.Name] = asJSON(t)
+		r.tokens[t.Name] = asJSON(t)
 	}
+	return r
 }
 
 // save writes users.json. When another writer changed the file since this store last synced
@@ -685,29 +696,45 @@ func (s *Store) synced(st os.FileInfo) {
 // itself, and it does not overwrite a file it cannot read.
 func (s *Store) save() error { return s.saveDurable(true, false) }
 
-// saveDurable is save; durable false leaves out the fsync (occulited B-146). The store's lock is
-// held while users.json is written, and an fsync waits for the file system's journal commit: while a
-// full backup streams gigabytes onto the same disk that took minutes on a lab VM, and every
-// authenticated request waited on the lock that long. A token's last-use time is the one save on
-// the request path and needs no durability - a crash loses at most that time, and the rename of
-// the written file still replaces users.json whole. stamps says the times kept in memory are what
-// is to be written (saveUsage); otherwise a save that changes nothing of the accounts and tokens
-// writes nothing and leaves them in memory (task 190).
+// saveDurable is save; durable false leaves out the fsync (occulited B-146). An fsync waits for
+// the file system's journal commit: while a full backup streams gigabytes onto the same disk that
+// took minutes on a lab VM. A token's last-use time is the one save on the request path and needs
+// no durability - a crash loses at most that time, and the rename of the written file still
+// replaces users.json whole. A durable save holds the store's lock while it prepares the file, lets
+// go of it for the fsync and takes it again for the rename (B-147: a login, a token check, any
+// request waited out the fsync before); see writeDurable. stamps says the times kept in memory are
+// what is to be written (saveUsage); otherwise a save that changes nothing of the accounts and
+// tokens writes nothing and leaves them in memory (task 190). The caller holds the lock.
 func (s *Store) saveDurable(durable, stamps bool) error {
+	for attempt := 1; ; attempt++ {
+		done, err := s.saveOnce(durable, stamps)
+		if done || err != nil {
+			return err
+		}
+		if attempt == 3 {
+			return errors.New("users.json was changed by someone else while it was written, three times; not written")
+		}
+	}
+}
+
+// saveOnce is one try of saveDurable; done false when another writer replaced users.json while
+// the fsync ran, so that the save must merge and write again.
+func (s *Store) saveOnce(durable, stamps bool) (done bool, err error) {
 	cur, err := os.Stat(s.path)
 	merged := false
 	if err == nil && s.changed(cur) {
 		doc, st, err := s.read()
 		if err != nil {
-			return fmt.Errorf("users.json was changed by someone else and cannot be read, so it is not overwritten: %w", s.failed(err))
+			return false, fmt.Errorf("users.json was changed by someone else and cannot be read, so it is not overwritten: %w", s.failed(err))
 		}
 		old := s.users
 		s.merge(doc)
 		s.accountsChanged(old)
 		cur, merged = st, true
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
+	seen := cur // the file this save has taken in
 	// task 190: the same bytes over the same file are no write - preferences saved unchanged, a
 	// merge that brought nothing of this store's. Without a change of its own the times kept in
 	// memory stay there: they are written once a day, not with every save that changes nothing.
@@ -719,7 +746,7 @@ func (s *Store) saveDurable(durable, stamps bool) error {
 		if merged {
 			s.syncGateTokens()
 		}
-		return nil
+		return true, nil
 	}
 	// after the merge: a use alone never makes a token "changed by this store", so it cannot
 	// outvote what another writer changed on it; nor does a login time an account (task 190)
@@ -733,21 +760,76 @@ func (s *Store) saveDurable(durable, stamps bool) error {
 		if merged {
 			s.syncGateTokens()
 		}
-		return nil
+		return true, nil
 	}
-	st, err := writeAtomicSync(s.path, b, 0o600, durable)
-	if err != nil {
-		return err
-	}
-	s.synced(st)
-	s.diskBytes, s.diskBytesOf = b, st
+	base := s.records()
+	// the times are in b now; a use while the file is written waits for the next save
 	s.usage, s.usageSaved = map[string]tokenUse{}, s.opt.Now()
 	s.stamps = map[string]*userStamp{}
+	var st os.FileInfo
+	if durable {
+		var current bool
+		st, current, err = s.writeDurable(b, seen)
+		if err != nil || st == nil {
+			return current || err != nil, err
+		}
+	} else if st, err = writeAtomicSync(s.path, b, 0o600, false); err != nil {
+		return false, err
+	}
+	s.syncedWith(st, base)
+	s.diskBytes, s.diskBytesOf = b, st
 	s.syncGateTokens()
 	if s.opt.Changed != nil {
 		go s.opt.Changed() // off the lock: the listener reads the accounts back
 	}
-	return nil
+	return true, nil
+}
+
+// writeDurable writes b to users.json with an fsync that does not hold the store's lock (B-147):
+// the file is prepared under the lock, synced without it and renamed under it again. The caller
+// holds the lock; it is held again when writeDurable returns. st is the new file's identity, nil
+// when nothing was renamed: current then says a later save is on the disk already (it holds this
+// one's state as well), otherwise another writer replaced users.json meanwhile and the save has to
+// merge and write again.
+func (s *Store) writeDurable(b []byte, seen os.FileInfo) (st os.FileInfo, current bool, err error) {
+	f, err := writeTemp(s.path, b, 0o600)
+	if err != nil {
+		return nil, false, err
+	}
+	name := f.Name()
+	defer os.Remove(name) // after the rename there is nothing to remove
+	s.saveSeq++
+	seq := s.saveSeq
+	s.mu.Unlock()
+	err = syncFile(f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	s.mu.Lock()
+	if err != nil {
+		return nil, false, err
+	}
+	if s.renamedSeq > seq {
+		return nil, true, nil
+	}
+	// users.json is what this save took in, or what an earlier save of this store wrote while
+	// the fsync ran; anything else is another writer's, to be merged first
+	if now, serr := os.Stat(s.path); serr == nil {
+		if (seen == nil || !sameIdentity(seen, now)) && s.changed(now) {
+			return nil, false, nil
+		}
+	} else if !errors.Is(serr, os.ErrNotExist) {
+		return nil, false, serr
+	}
+	// renaming keeps inode, size and modification time: this is the identity path will have
+	if st, err = os.Stat(name); err != nil {
+		return nil, false, err
+	}
+	if err := os.Rename(name, s.path); err != nil {
+		return nil, false, err
+	}
+	s.renamedSeq = seq
+	return st, true, nil
 }
 
 // usersBytes is users.json's content for the accounts and tokens in memory.
@@ -896,15 +978,11 @@ var syncFile = func(f *os.File) error { return f.Sync() }
 
 // writeAtomicSync is writeAtomic; durable false writes and renames without the fsync.
 func writeAtomicSync(path string, b []byte, mode os.FileMode, durable bool) (os.FileInfo, error) {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
+	tmp, err := writeTemp(path, b, mode)
 	if err != nil {
 		return nil, err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(b); err != nil {
-		tmp.Close()
-		return nil, err
-	}
 	if durable {
 		if err := syncFile(tmp); err != nil {
 			tmp.Close()
@@ -914,8 +992,31 @@ func writeAtomicSync(path string, b []byte, mode os.FileMode, durable bool) (os.
 	if err := tmp.Close(); err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
+	// renaming keeps inode, size and modification time: this is the identity path will have
+	st, err := os.Stat(tmp.Name())
+	if err != nil {
 		return nil, err
+	}
+	return st, os.Rename(tmp.Name(), path)
+}
+
+// writeTemp writes b into a new file beside path, with mode and the state directory's owner, and
+// returns it open; the caller syncs, closes, renames or removes it.
+func writeTemp(path string, b []byte, mode os.FileMode) (*os.File, error) {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
+	if err != nil {
+		return nil, err
+	}
+	fail := func(err error) (*os.File, error) {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return nil, err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		return fail(err)
 	}
 	// The console commands run as root, the daemon as its own user. A file root writes keeps
 	// the owner of the state directory, or the daemon could not read it (0600) and its next
@@ -923,18 +1024,13 @@ func writeAtomicSync(path string, b []byte, mode os.FileMode, durable bool) (os.
 	if os.Geteuid() == 0 {
 		if dir, err := os.Stat(filepath.Dir(path)); err == nil {
 			if sys, ok := dir.Sys().(*syscall.Stat_t); ok {
-				if err := os.Chown(tmp.Name(), int(sys.Uid), int(sys.Gid)); err != nil {
-					return nil, err
+				if err := tmp.Chown(int(sys.Uid), int(sys.Gid)); err != nil {
+					return fail(err)
 				}
 			}
 		}
 	}
-	// renaming keeps inode, size and modification time: this is the identity path will have
-	st, err := os.Stat(tmp.Name())
-	if err != nil {
-		return nil, err
-	}
-	return st, os.Rename(tmp.Name(), path)
+	return tmp, nil
 }
 
 // --- passwords ---

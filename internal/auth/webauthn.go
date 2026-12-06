@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -254,7 +255,8 @@ func (s *Store) AddWebAuthn(user string, key webauthn.Credential, name string) (
 	c := &WebAuthnCredential{Key: key, Name: name, Created: s.opt.Now()}
 	u.WebAuthn = append(u.WebAuthn, c)
 	if err := s.save(); err != nil {
-		u.WebAuthn = u.WebAuthn[:len(u.WebAuthn)-1]
+		// the lock was let go for the fsync (B-147): another key may have come meanwhile
+		u.WebAuthn = slices.DeleteFunc(u.WebAuthn, func(k *WebAuthnCredential) bool { return k == c })
 		return WebAuthnView{}, err
 	}
 	return c.view(), nil
