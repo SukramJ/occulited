@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http/httptest"
 	"os"
@@ -87,7 +88,7 @@ func TestDeviceKeysAddViewApplyExport(t *testing.T) {
 		t.Fatalf("empty: %+v", v)
 	}
 	res, err := d.Add(ctx, dkCode, "", "")
-	if err != nil || !res.Paired || res.SGTIN != dkPDT || res.Address != "000A1B2C3D4E5F" || res.Replaced || res.Same {
+	if err != nil || !isTrue(res.Paired) || res.SGTIN != dkPDT || res.Address != "000A1B2C3D4E5F" || res.Replaced || res.Same {
 		t.Fatalf("add: %+v %v", res, err)
 	}
 	st, err := os.Stat(filepath.Join(root, "etc/config/crRFD/sgtin.map"))
@@ -102,7 +103,7 @@ func TestDeviceKeysAddViewApplyExport(t *testing.T) {
 		t.Fatalf("again: %+v %v", res, err)
 	}
 	// a sticker of a device not paired yet: stored all the same
-	if res, err := d.Add(ctx, "", "3014-F711-A000-0E00-0000-0A05", "014E2-PG2EB-SQQZX-Q5TL1-U58CHH"); err != nil || res.Paired {
+	if res, err := d.Add(ctx, "", "3014-F711-A000-0E00-0000-0A05", "014E2-PG2EB-SQQZX-Q5TL1-U58CHH"); err != nil || res.Paired == nil || *res.Paired {
 		t.Fatalf("unpaired: %+v %v", res, err)
 	}
 	v = d.View(ctx)
@@ -110,8 +111,8 @@ func TestDeviceKeysAddViewApplyExport(t *testing.T) {
 		t.Fatalf("after adding: %+v", v)
 	}
 	// the paired ones without a key first, then the paired with one, then the stored others
-	if v.Rows[0].HasKey || v.Rows[1].HasKey || !v.Rows[2].HasKey || !v.Rows[2].Paired || v.Rows[2].Name != "Dimmer Hall" || !v.Rows[2].Pending ||
-		v.Rows[3].Paired || v.Rows[3].SGTIN != dkNew || !v.Rows[3].Pending {
+	if v.Rows[0].HasKey || v.Rows[1].HasKey || !v.Rows[2].HasKey || !isTrue(v.Rows[2].Paired) || v.Rows[2].Name != "Dimmer Hall" || !v.Rows[2].Pending ||
+		v.Rows[3].Paired == nil || *v.Rows[3].Paired || v.Rows[3].SGTIN != dkNew || !v.Rows[3].Pending {
 		t.Fatalf("rows: %+v", v.Rows)
 	}
 	// no answer but the export carries a key
@@ -132,7 +133,7 @@ func TestDeviceKeysAddViewApplyExport(t *testing.T) {
 	}
 	// the export: every stored key with its QR text, the device's type and name
 	ex := d.Export(ctx)
-	if len(ex) != 1 || ex[0].Key != "0123456789ABCDEF0123456789ABCDEF" || ex[0].Payload != "EQ01SG"+dkPDT+"DLK0123456789ABCDEF0123456789ABCDEF" || ex[0].Type != "HmIP-PDT" || ex[0].Name != "Dimmer Hall" {
+	if len(ex) != 1 || ex[0].Key != "0123456789ABCDEF0123456789ABCDEF" || ex[0].Payload != "EQ01SG"+dkPDT+"DLK0123456789ABCDEF0123456789ABCDEF" || ex[0].Type != "HmIP-PDT" || ex[0].Name != "Dimmer Hall" || !isTrue(ex[0].Paired) {
 		t.Fatalf("export: %+v", ex)
 	}
 	// Apply restarts HmIP-RF, which reads the map at its start: nothing waits any more
@@ -157,12 +158,18 @@ func TestDeviceKeysRefusals(t *testing.T) {
 			t.Fatalf("%v: %v", c, err)
 		}
 	}
-	// hmipserver silent: the stored keys are listed, not as paired devices
-	if _, err := d.Add(ctx, dkCode, "", ""); err != nil {
-		t.Fatal(err)
+	// hmipserver silent: the stored keys are listed, neither paired nor not (B-220: paired null)
+	if res, err := d.Add(ctx, dkCode, "", ""); err != nil || res.Paired != nil {
+		t.Fatalf("silent add: %+v %v", res, err)
 	}
-	if v := d.View(ctx); v.DevicesKnown || v.Paired != 0 || v.Stored != 1 || len(v.Rows) != 1 || v.Rows[0].Paired {
+	if v := d.View(ctx); v.DevicesKnown || v.Paired != 0 || v.Stored != 1 || len(v.Rows) != 1 || v.Rows[0].Paired != nil {
 		t.Fatalf("silent: %+v", v)
+	}
+	if b, _ := json.Marshal(d.View(ctx).Rows[0]); !strings.Contains(string(b), `"paired":null`) {
+		t.Fatalf("silent row: %s", b)
+	}
+	if ks := d.Export(ctx); len(ks) != 1 || ks[0].Paired != nil {
+		t.Fatalf("silent export: %+v", ks)
 	}
 	// KeyServer.Mode=KEYSERVER: HmIP-RF would not read the map, and the page says so
 	conf := filepath.Join(root, "etc/config/crRFD/hmip_user.conf")
@@ -203,3 +210,5 @@ func TestPairedSGTINs(t *testing.T) {
 		t.Errorf("hmipserver silent: %+v %v", got, ok)
 	}
 }
+
+func isTrue(b *bool) bool { return b != nil && *b }

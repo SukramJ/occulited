@@ -18,7 +18,7 @@
     import {onMount} from 'svelte';
     import {api} from './api';
     import BootBar from './BootBar.svelte';
-    import {BAR_KINDS, EASE_MS, bootText, isBack, markSeen, readyView, startingInterfaces, timingBody, uptimeOf, type BootEntry, type ServiceState} from './bootbar';
+    import {BAR_KINDS, EASE_MS, RADIO_READY, bootText, isBack, markSeen, readyView, startingInterfaces, timingBody, uptimeOf, type BootEntry, type ServiceState} from './bootbar';
     import {probeHealth, readEntry, removeEntry, watchBoot, writeEntry} from './bootwatch';
     import {i18n, t} from './i18n.svelte';
 
@@ -82,6 +82,7 @@
                     /* asked again */
                 }
                 if (stopped) return;
+                if (done) window.dispatchEvent(new CustomEvent(RADIO_READY));
                 if (done || readyView(e, Date.now(), i18n.language).expired) {
                     await finish(e, done ? Date.now() : undefined);
                     return;

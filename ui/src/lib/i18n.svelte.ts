@@ -3513,9 +3513,17 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'Apply now (restarts HmIP-RF)': {de: 'Jetzt übernehmen (startet HmIP-RF neu)'},
     '{n} of {m} paired HmIP devices have their key here.': {de: '{n} von {m} angelernten HmIP-Geräten haben ihren Schlüssel hier.'},
     '{k} more for devices not paired yet.': {de: '{k} weitere für noch nicht angelernte Geräte.'},
-    'HmIP-RF did not answer, so the stored keys are listed without their devices ({k} stored).': {
-        de: 'HmIP-RF hat nicht geantwortet, darum stehen die gespeicherten Schlüssel ohne ihre Geräte in der Liste ({k} gespeichert).',
+    'HmIP-RF has not answered yet, so it is not known which devices the {k} stored keys belong to. The list updates itself once HmIP-RF answers.': {
+        de: 'HmIP-RF hat noch nicht geantwortet, darum ist nicht bekannt, zu welchen Geräten die {k} gespeicherten Schlüssel gehören. Die Liste aktualisiert sich, sobald HmIP-RF antwortet.',
     },
+    'HmIP-RF has not answered yet, so it is not known which device the stored key belongs to. The list updates itself once HmIP-RF answers.': {
+        de: 'HmIP-RF hat noch nicht geantwortet, darum ist nicht bekannt, zu welchem Gerät der gespeicherte Schlüssel gehört. Die Liste aktualisiert sich, sobald HmIP-RF antwortet.',
+    },
+    'Unknown until HmIP-RF answers': {de: 'Unbekannt, bis HmIP-RF antwortet'},
+    'HmIP-RF has not answered yet, so it is not known whether this device is paired. It may well be.': {
+        de: 'HmIP-RF hat noch nicht geantwortet, darum ist nicht bekannt, ob dieses Gerät angelernt ist. Gut möglich, dass es das ist.',
+    },
+    'HmIP device': {de: 'HmIP-Gerät'},
     'Photo of a sticker': {de: 'Foto eines Aufklebers'},
     'Device code': {de: 'Gerätecode'},
     Store: {de: 'Speichern'},

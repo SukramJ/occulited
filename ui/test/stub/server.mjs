@@ -1810,7 +1810,9 @@ function raRoute(req, u, res) {
 
 // task 154: the HmIP device keys - one state per test (the cookie stub-dk); three paired devices,
 // the dimmer's key stored. The export wants the confirmed ticket in X-Occulite-Confirm; the cookie
-// stub-confirm says how the session confirms (password, the default; oidc; none)
+// stub-confirm says how the session confirms (password, the default; oidc; none). B-220: the cookie
+// stub-dk-silent=<n> makes the first n reads of the list answer as while HmIP-RF does not answer
+// (devices_known false, every row's paired null), as right after a reboot
 const DK_PAIRED = [
     {address: '000A1B2C3D4E5F', type: 'HmIP-PDT', name: 'Dimmer Flur'},
     {address: '000B1B2C3D4E5F', type: 'HmIP-eTRV-2', name: 'Heizung Bad'},
@@ -1824,10 +1826,16 @@ function dkBase() {
 function dkStateOf(jar) {
     const id = jar['stub-dk'] ?? '';
     if (!id) return dkBase();
-    if (!dkStates.has(id)) dkStates.set(id, dkBase());
+    if (!dkStates.has(id)) dkStates.set(id, {...dkBase(), silent: Number(jar['stub-dk-silent'] ?? 0)});
     return dkStates.get(id);
 }
 function dkView(st) {
+    if (st.silent > 0) {
+        const rows = Object.keys(st.keys)
+            .sort()
+            .map((sg) => ({sgtin: sg, address: sg.slice(10), paired: null, has_key: true, ...(st.pending.has(sg) ? {pending: true} : {})}));
+        return {rows, paired: 0, with_key: 0, stored: rows.length, pending: st.pending.size, devices_known: false};
+    }
     const rows = [];
     let withKey = 0;
     const matched = new Set();
@@ -1961,13 +1969,15 @@ function dkRoute(req, u, res) {
     if (req.method === 'GET' && path === '') {
         // HmIP-RF restarts over two reads, then has read the keys
         if (st.applying > 0 && --st.applying === 0) st.pending.clear();
-        return sendJSON(res, dkView(st));
+        const v = dkView(st);
+        if (st.silent > 0) st.silent--;
+        return sendJSON(res, v);
     }
     if (req.method === 'GET' && path === '/export') {
         if (req.headers['x-occulite-confirm'] !== DK_CONFIRMED) return sendJSON(res, {error: 'confirm-required', message: 'the key sheet asks for the password every time'}, 403);
         const keys = Object.entries(st.keys).map(([sgtin, key]) => {
             const d = DK_PAIRED.find((x) => x.address === sgtin.slice(10));
-            return {sgtin, key, payload: `EQ01SG${sgtin}DLK${key}`, address: sgtin.slice(10), ...(d ? {type: d.type, name: d.name} : {})};
+            return {sgtin, key, payload: `EQ01SG${sgtin}DLK${key}`, address: sgtin.slice(10), ...(d ? {type: d.type, name: d.name} : {}), paired: st.silent > 0 ? null : !!d};
         });
         return sendJSON(res, {keys});
     }
@@ -1982,7 +1992,7 @@ function dkRoute(req, u, res) {
             const replaced = !!st.keys[k.sgtin] && !same;
             st.keys[k.sgtin] = k.key;
             if (!same) st.pending.add(k.sgtin);
-            return sendJSON(res, {sgtin: k.sgtin, address: k.sgtin.slice(10), paired: DK_PAIRED.some((d) => d.address === k.sgtin.slice(10)), ...(replaced ? {replaced} : {}), ...(same ? {same} : {})});
+            return sendJSON(res, {sgtin: k.sgtin, address: k.sgtin.slice(10), paired: st.silent > 0 ? null : DK_PAIRED.some((d) => d.address === k.sgtin.slice(10)), ...(replaced ? {replaced} : {}), ...(same ? {same} : {})});
         }
         if (req.method === 'POST' && path === '/apply') {
             st.applying = 3;

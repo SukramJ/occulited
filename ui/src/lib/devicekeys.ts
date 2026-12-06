@@ -10,7 +10,8 @@ export interface DeviceKeyRow {
     address?: string;
     type?: string;
     name?: string;
-    paired: boolean;
+    /** null while HmIP-RF does not answer: not known, never "not paired" (occulited B-220) */
+    paired: boolean | null;
     has_key: boolean;
     pending?: boolean;
 }
@@ -31,7 +32,8 @@ export interface DeviceKeysView {
 export interface AddResult {
     sgtin: string;
     address: string;
-    paired: boolean;
+    /** null while HmIP-RF does not answer (B-220) */
+    paired: boolean | null;
     replaced?: boolean;
     same?: boolean;
 }
@@ -43,6 +45,8 @@ export interface ExportedKey {
     address?: string;
     type?: string;
     name?: string;
+    /** null while HmIP-RF does not answer (B-220) */
+    paired?: boolean | null;
 }
 
 const squeeze = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();

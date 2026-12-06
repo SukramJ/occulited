@@ -30,7 +30,7 @@ func (s *dkServices) Control(_ context.Context, id, action string) (string, erro
 }
 
 // deviceKeysServer: the auth routes and the system API with task 154's device keys (no hmipserver
-// to ask, so every stored key is listed as not paired), admin with a password, bob a user.
+// to ask, so every stored key is listed with paired null - B-220), admin with a password, bob a user.
 func deviceKeysServer(t *testing.T) (*httptest.Server, *auth.Store, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -73,7 +73,7 @@ func TestDeviceKeysOverHTTP(t *testing.T) {
 	}
 	// the administrator stores two keys: a code, and a typed SGTIN with the printed key
 	st, out, _ := do(t, srv, "POST", dkBase, `{"code":"EQ01SG3014F711A0000A1B2C3D4E5FDLK0123456789ABCDEFFEDCBA9876543210"}`, admin)
-	if st != 200 || out["sgtin"] != "3014F711A0000A1B2C3D4E5F" || out["paired"] != false {
+	if st != 200 || out["sgtin"] != "3014F711A0000A1B2C3D4E5F" || out["paired"] != nil {
 		t.Fatalf("add: %d %v", st, out)
 	}
 	if st, out, _ := do(t, srv, "POST", dkBase, `{"sgtin":"3014-F711-A000-0E00-0000-0A05","key":"014E2-PG2EB-SQQZX-Q5TL1-U58CHH"}`, admin); st != 200 {
@@ -85,6 +85,10 @@ func TestDeviceKeysOverHTTP(t *testing.T) {
 	st, out, body := do(t, srv, "GET", dkBase, "", admin)
 	if st != 200 || out["stored"] != float64(2) || out["pending"] != float64(2) || out["devices_known"] != false || strings.Contains(body, "01234567") {
 		t.Fatalf("view: %d %s", st, body)
+	}
+	// B-220: hmipserver did not answer, so no row says "not paired"
+	if strings.Contains(body, `"paired":false`) || strings.Count(body, `"paired":null`) != 2 {
+		t.Fatalf("view rows: %s", body)
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "etc/config/crRFD/sgtin.map")); !strings.Contains(string(b), "3014F711A0000A1B2C3D4E5F=0123456789ABCDEFFEDCBA9876543210\n") {
 		t.Fatalf("the map: %s", b)

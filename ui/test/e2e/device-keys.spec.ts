@@ -75,6 +75,53 @@ test('the count, a pasted code, a photo, the SGTIN and printed key, a device not
     await expect(row(page, '3014F711A0000E0000000A05')).toHaveCount(0);
 });
 
+// occulited B-220: right after a reboot HmIP-RF does not answer for about a minute. No stored key
+// reads "not paired" then, Remove says the state is unknown, and the list fills in by itself.
+test('before HmIP-RF answers nothing reads "not paired", Remove says so, and the list fills in by itself', async ({page, baseURL}) => {
+    await own(page, baseURL, {'stub-dk-silent': '4'});
+    await page.goto('/system/keys');
+    const count = page.locator('[data-count]');
+    await expect(count).toHaveText('HmIP-RF has not answered yet, so it is not known which device the stored key belongs to. The list updates itself once HmIP-RF answers.');
+    const dimmer = row(page, '3014F711A0000A1B2C3D4E5F');
+    await expect(dimmer).toHaveAttribute('data-paired', 'unknown');
+    await expect(dimmer.locator('td').first()).toHaveText('Unknown until HmIP-RF answers');
+    await expect(page.locator('.dk-table')).not.toContainText('not paired', {ignoreCase: true});
+    const remove = dimmer.getByRole('button', {name: 'Remove'});
+    const before = await remove.boundingBox();
+    await remove.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('HmIP-RF has not answered yet, so it is not known whether this device is paired. It may well be.');
+    await expect(dialog).toContainText("Without it, pairing this device needs eQ-3's key server again");
+    await dialog.getByRole('button', {name: 'Cancel'}).click();
+    // a sticker stored meanwhile is not asked about and not called unpaired: nobody knows yet
+    await page.getByLabel('Device code').fill('EQ01SG3014F711A0000E0000000A05DLK0123456789ABCDEFFEDCBA9876543210');
+    await page.locator('.dk-paste').getByRole('button', {name: 'Store'}).click();
+    await expect(page.locator('[data-notice="device-key-added"]')).toHaveText('Key stored for 3014-F711-A000-0E00-0000-0A05.');
+    await expect(count).toHaveText('HmIP-RF has not answered yet, so it is not known which devices the 2 stored keys belong to. The list updates itself once HmIP-RF answers.');
+    await expect(row(page, '3014F711A0000E0000000A05')).toHaveAttribute('data-paired', 'unknown');
+    // no reload: the list asks again until HmIP-RF answers
+    await expect(count).toHaveText('1 of 3 paired HmIP devices have their key here. 1 more for devices not paired yet.', {timeout: 15_000});
+    await expect(row(page, '3014F711A0000E0000000A05')).toHaveAttribute('data-paired', 'false');
+    await expect(row(page, '3014F711A0000E0000000A05')).toContainText('device not paired yet');
+    await expect(dimmer).toHaveAttribute('data-paired', 'true');
+    await expect(dimmer).toContainText('Dimmer Flur');
+    const after = await dimmer.getByRole('button', {name: 'Remove'}).boundingBox();
+    expect(after?.width).toBe(before?.width);
+    expect(after?.height).toBe(before?.height);
+    await dimmer.getByRole('button', {name: 'Remove'}).click();
+    await expect(dialog).not.toContainText('not known whether');
+    await dialog.getByRole('button', {name: 'Cancel'}).click();
+});
+
+test('before HmIP-RF answers, in German', async ({page, baseURL}) => {
+    await own(page, baseURL, {'stub-dk-silent': '1000'});
+    await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
+    await page.goto('/system/keys');
+    await expect(page.locator('[data-count]')).toHaveText('HmIP-RF hat noch nicht geantwortet, darum ist nicht bekannt, zu welchem Gerät der gespeicherte Schlüssel gehört. Die Liste aktualisiert sich, sobald HmIP-RF antwortet.');
+    await expect(row(page, '3014F711A0000A1B2C3D4E5F').locator('td').first()).toHaveText('Unbekannt, bis HmIP-RF antwortet');
+    await expect(page.locator('.dk-table')).not.toContainText('angelernt');
+});
+
 test('the key sheet asks for the password every time and shows every key as its code', async ({page, baseURL}) => {
     await own(page, baseURL);
     const exports: (string | undefined)[] = [];

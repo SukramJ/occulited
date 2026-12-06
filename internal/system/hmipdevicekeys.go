@@ -50,8 +50,10 @@ type DeviceKeyRow struct {
 	Address string `json:"address,omitempty"`
 	Type    string `json:"type,omitempty"`
 	Name    string `json:"name,omitempty"`
-	Paired  bool   `json:"paired"`
-	HasKey  bool   `json:"has_key"`
+	// Paired: the device is among hmipserver's; null while hmipserver does not answer (B-220): a
+	// stored key is then not known to be a paired device's or not, and never reads "not paired"
+	Paired *bool `json:"paired"`
+	HasKey bool  `json:"has_key"`
 	// Pending: the key was added or changed since HmIP-RF started, so HmIP-RF does not know it yet
 	Pending bool `json:"pending,omitempty"`
 }
@@ -65,7 +67,7 @@ type DeviceKeysView struct {
 	Stored  int `json:"stored"`
 	// Pending: the changes (removals too) HmIP-RF picks up at its next start
 	Pending int `json:"pending"`
-	// DevicesKnown: hmipserver answered; without it every stored key is listed as not paired
+	// DevicesKnown: hmipserver answered; without it every stored key is listed with paired null
 	DevicesKnown bool `json:"devices_known"`
 	// Unread says why HmIP-RF would not read the map at all (KeyServer.Mode=KEYSERVER)
 	Unread string `json:"unread,omitempty"`
@@ -83,6 +85,8 @@ type ExportedKey struct {
 	Address string `json:"address,omitempty"`
 	Type    string `json:"type,omitempty"`
 	Name    string `json:"name,omitempty"`
+	// Paired: as DeviceKeyRow's, null while hmipserver does not answer (B-220)
+	Paired *bool `json:"paired"`
 }
 
 // ErrDeviceKeys is a request that cannot be done now or is wrong; its message says why.
@@ -171,6 +175,22 @@ func (d *HmIPDeviceKeys) pending() map[string]bool {
 
 type pairedDevice struct{ address, typ string }
 
+// knownPaired is a row's paired: whether the address is among the devices, nil when hmipserver did
+// not answer (devices nil) - "not paired" only when it answered without the device (B-220).
+func knownPaired(devices []pairedDevice, address string) *bool {
+	if devices == nil {
+		return nil
+	}
+	p := false
+	for _, dev := range devices {
+		if dev.address == address {
+			p = true
+			break
+		}
+	}
+	return &p
+}
+
 // paired is the HmIP devices hmipserver lists (the module itself and the receivers left out); nil
 // when it does not answer.
 func (d *HmIPDeviceKeys) paired(ctx context.Context) []pairedDevice {
@@ -223,7 +243,8 @@ func (d *HmIPDeviceKeys) View(ctx context.Context) DeviceKeysView {
 	v.DevicesKnown = devices != nil
 	matched := map[string]bool{}
 	for _, dev := range devices {
-		row := DeviceKeyRow{Address: dev.address, Type: dev.typ, Name: d.name(dev.address), Paired: true}
+		yes := true
+		row := DeviceKeyRow{Address: dev.address, Type: dev.typ, Name: d.name(dev.address), Paired: &yes}
 		if k, ok := byAddr[dev.address]; ok {
 			row.SGTIN, row.HasKey, row.Pending = k.SGTIN, true, pend[k.SGTIN]
 			matched[k.SGTIN] = true
@@ -234,14 +255,15 @@ func (d *HmIPDeviceKeys) View(ctx context.Context) DeviceKeysView {
 	v.Paired = len(devices)
 	for _, k := range keys {
 		if !matched[k.SGTIN] {
-			v.Rows = append(v.Rows, DeviceKeyRow{SGTIN: k.SGTIN, Address: radio.DeviceAddressOf(k.SGTIN), HasKey: true, Pending: pend[k.SGTIN]})
+			a := radio.DeviceAddressOf(k.SGTIN)
+			v.Rows = append(v.Rows, DeviceKeyRow{SGTIN: k.SGTIN, Address: a, HasKey: true, Pending: pend[k.SGTIN], Paired: knownPaired(devices, a)})
 		}
 	}
 	// the paired devices without a key first (what is left to scan), then by name and address
 	sort.SliceStable(v.Rows, func(a, b int) bool {
 		ra, rb := v.Rows[a], v.Rows[b]
-		if ra.Paired != rb.Paired {
-			return ra.Paired
+		if pa, pb := ra.Paired != nil && *ra.Paired, rb.Paired != nil && *rb.Paired; pa != pb {
+			return pa
 		}
 		if ra.HasKey != rb.HasKey {
 			return !ra.HasKey
@@ -258,7 +280,7 @@ func (d *HmIPDeviceKeys) View(ctx context.Context) DeviceKeysView {
 type AddResult struct {
 	SGTIN    string `json:"sgtin"`
 	Address  string `json:"address"`
-	Paired   bool   `json:"paired"`
+	Paired   *bool  `json:"paired"`             // null while hmipserver does not answer (B-220)
 	Replaced bool   `json:"replaced,omitempty"` // the SGTIN had another key
 	Same     bool   `json:"same,omitempty"`     // the same key was stored already
 }
@@ -276,11 +298,7 @@ func (d *HmIPDeviceKeys) Add(ctx context.Context, code, sgtin, key string) (AddR
 		return AddResult{}, ErrDeviceKeys{err.Error()}
 	}
 	res := AddResult{SGTIN: k.SGTIN, Address: radio.DeviceAddressOf(k.SGTIN)}
-	for _, dev := range d.paired(ctx) {
-		if dev.address == res.Address {
-			res.Paired = true
-		}
-	}
+	res.Paired = knownPaired(d.paired(ctx), res.Address)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	keys, _ := d.keys()
@@ -302,7 +320,11 @@ func (d *HmIPDeviceKeys) Add(ctx context.Context, code, sgtin, key string) (AddR
 	if err := d.write(keys, k.SGTIN); err != nil {
 		return AddResult{}, err
 	}
-	d.log().Info("hmip device keys: key stored", "sgtin", k.SGTIN, "paired", res.Paired, "replaced", res.Replaced)
+	paired := "unknown"
+	if res.Paired != nil {
+		paired = fmt.Sprint(*res.Paired)
+	}
+	d.log().Info("hmip device keys: key stored", "sgtin", k.SGTIN, "paired", paired, "replaced", res.Replaced)
 	return res, nil
 }
 
@@ -395,14 +417,15 @@ func (d *HmIPDeviceKeys) Export(ctx context.Context) []ExportedKey {
 	d.mu.Lock()
 	keys, _ := d.keys()
 	d.mu.Unlock()
+	devices := d.paired(ctx)
 	types := map[string]string{}
-	for _, dev := range d.paired(ctx) {
+	for _, dev := range devices {
 		types[dev.address] = dev.typ
 	}
 	out := make([]ExportedKey, 0, len(keys))
 	for _, k := range keys {
 		a := radio.DeviceAddressOf(k.SGTIN)
-		out = append(out, ExportedKey{SGTIN: k.SGTIN, Key: k.Key, Payload: k.Payload(), Address: a, Type: types[a], Name: d.name(a)})
+		out = append(out, ExportedKey{SGTIN: k.SGTIN, Key: k.Key, Payload: k.Payload(), Address: a, Type: types[a], Name: d.name(a), Paired: knownPaired(devices, a)})
 	}
 	return out
 }

@@ -12,6 +12,7 @@
     import {ask} from './dialog.svelte';
     import {t} from './i18n.svelte';
     import {scrollToAnchor} from './anchor';
+    import {RADIO_READY} from './bootbar';
     import {DEVICE_KEYS, addressOf, formatSGTIN, keyShape, normalizeSGTIN, parseDeviceCode, type AddResult, type DeviceKeysView, type ExportedKey} from './devicekeys';
     import Disclosure from './Disclosure.svelte';
     import Help from './Help.svelte';
@@ -32,6 +33,8 @@
     let typedOpen = $state(false);
     let sheet = $state<ExportedKey[] | null>(null);
     let poll: ReturnType<typeof setTimeout> | undefined;
+    /** B-220: how often the list asks again while HmIP-RF has not answered (it starts for about a minute after a reboot) */
+    const UNKNOWN_POLL_MS = 3000;
 
     const shape = $derived(keyShape(key));
     const typedOk = $derived(!!normalizeSGTIN(sgtin) && (shape === 'printed' || shape === 'hex'));
@@ -51,6 +54,9 @@
         }
         clearTimeout(poll);
         if (view?.applying) poll = setTimeout(load, 2000);
+        // B-220: until HmIP-RF answers no row is known to be paired or not; the list asks again by
+        // itself, so it fills in once HmIP-RF is up after a reboot or a restart
+        else if (view && !view.devices_known) poll = setTimeout(load, UNKNOWN_POLL_MS);
     }
 
     function label(sg: string): string {
@@ -76,9 +82,9 @@
                 ? t('The key of {device} was stored already.', {device: label(r.sgtin)})
                 : r.replaced
                   ? t('The key of {device} was replaced.', {device: label(r.sgtin)})
-                  : r.paired
-                    ? t('Key stored for {device}.', {device: label(r.sgtin)})
-                    : t('Key stored for {device}; it is used when the device is paired.', {device: formatSGTIN(r.sgtin)});
+                  : r.paired === false
+                    ? t('Key stored for {device}; it is used when the device is paired.', {device: formatSGTIN(r.sgtin)})
+                    : t('Key stored for {device}.', {device: label(r.sgtin)});
             await load();
             return true;
         } catch (e) {
@@ -131,9 +137,12 @@
     }
 
     async function remove(sg: string) {
+        // B-220: while HmIP-RF has not answered, the device may well be paired - the question says so
+        const unknown = view?.rows.find((r) => r.sgtin === sg)?.paired === null;
+        const without = t('Without it, pairing this device needs eQ-3\'s key server again, and a lost sticker cannot be replaced from here.');
         await ask({
             title: t('Remove the key of {device}?', {device: label(sg)}),
-            message: t('Without it, pairing this device needs eQ-3\'s key server again, and a lost sticker cannot be replaced from here.'),
+            message: unknown ? t('HmIP-RF has not answered yet, so it is not known whether this device is paired. It may well be.') + ' ' + without : without,
             confirm: t('Remove'),
             danger: true,
             focusCancel: true,
@@ -175,7 +184,15 @@
         if (back && 'ticket' in back) void openSheet(back.ticket);
         else if (back) refused = t('The confirmation at the identity provider was refused: {reason}', {reason: back.refused});
         void load();
-        return () => clearTimeout(poll);
+        // B-220: the restart banner saw the radio interfaces come up - ask at once, not at the next poll
+        const ready = () => {
+            if (view && !view.devices_known) void load();
+        };
+        window.addEventListener(RADIO_READY, ready);
+        return () => {
+            clearTimeout(poll);
+            window.removeEventListener(RADIO_READY, ready);
+        };
     });
 </script>
 
@@ -197,7 +214,7 @@
             {t('{n} of {m} paired HmIP devices have their key here.', {n: view.with_key, m: view.paired})}
             {#if view.stored > view.with_key}{t('{k} more for devices not paired yet.', {k: view.stored - view.with_key})}{/if}
         {:else}
-            {t('HmIP-RF did not answer, so the stored keys are listed without their devices ({k} stored).', {k: view.stored})}
+            <span class="ol-dot starting"></span>{view.stored === 1 ? t('HmIP-RF has not answered yet, so it is not known which device the stored key belongs to. The list updates itself once HmIP-RF answers.') : t('HmIP-RF has not answered yet, so it is not known which devices the {k} stored keys belong to. The list updates itself once HmIP-RF answers.', {k: view.stored})}
         {/if}
     </p>
 
@@ -224,12 +241,12 @@
                 <thead><tr><th>{t('Device')}</th><th>{t('SGTIN or address')}</th><th>{t('Key')}</th><th></th></tr></thead>
                 <tbody>
                     {#each view.rows as r (r.sgtin ?? r.address)}
-                        <tr data-row={r.sgtin ?? r.address} data-key={r.has_key ? 'stored' : 'missing'}>
-                            <td data-label={t('Device')}>{r.name || r.type || t('Not paired yet')}{#if r.name && r.type}<span class="ol-muted">{' · '}{r.type}</span>{/if}</td>
+                        <tr data-row={r.sgtin ?? r.address} data-key={r.has_key ? 'stored' : 'missing'} data-paired={r.paired === null ? 'unknown' : String(r.paired)}>
+                            <td data-label={t('Device')}>{#if r.name || r.type}{r.name || r.type}{#if r.name && r.type}<span class="ol-muted">{' · '}{r.type}</span>{/if}{:else if r.paired === false}{t('Not paired yet')}{:else}<span class="ol-muted">{t('Unknown until HmIP-RF answers')}</span>{/if}</td>
                             <td data-label={t('SGTIN or address')} class="hmm-mono">{r.sgtin ? formatSGTIN(r.sgtin) : r.address}</td>
                             <td data-label={t('Key')}>
                                 {#if r.has_key}
-                                    <span class="dk-stored">{t('stored')}</span>{#if r.pending}<span class="ol-muted">{' · '}{t('waits for the HmIP-RF start')}</span>{/if}{#if !r.paired}<span class="ol-muted">{' · '}{t('device not paired yet')}</span>{/if}
+                                    <span class="dk-stored">{t('stored')}</span>{#if r.pending}<span class="ol-muted">{' · '}{t('waits for the HmIP-RF start')}</span>{/if}{#if r.paired === false}<span class="ol-muted">{' · '}{t('device not paired yet')}</span>{/if}
                                 {:else}
                                     <span class="ol-muted">{t('missing')}</span>
                                 {/if}

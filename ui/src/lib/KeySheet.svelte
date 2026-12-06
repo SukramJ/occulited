@@ -45,7 +45,7 @@
                         <path d={qr.path} fill="#000" />
                     </svg>
                     <div class="ks-text">
-                        <strong>{k.name || k.type || t('Not paired')}</strong>
+                        <strong>{k.name || k.type || (k.paired === false ? t('Not paired') : t('HmIP device'))}</strong>
                         {#if k.name && k.type}<span>{k.type}</span>{/if}
                         <span class="ks-label">SGTIN</span>
                         <span class="ks-mono">{formatSGTIN(k.sgtin)}</span>

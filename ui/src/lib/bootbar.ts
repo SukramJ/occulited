@@ -444,6 +444,12 @@ export function startingInterfaces(services: readonly ServiceState[]): string[] 
     }).map((u) => u.name);
 }
 
+/**
+ * occulited B-220: the window event the restart banner (BootReady) sends once the radio interfaces
+ * are up, so a page that waits for one of them (the Keys page's device keys) asks again at once.
+ */
+export const RADIO_READY = 'ol:radio-ready';
+
 /** The radio interfaces are up: rfd and hmipserver each are, by startingInterfaces's rule. */
 export function readyDone(services: readonly ServiceState[]): boolean {
     return startingInterfaces(services).length === 0;

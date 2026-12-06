@@ -10267,7 +10267,10 @@
             "type": "string"
           },
           "paired": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "replaced": {
             "type": "boolean"
@@ -11749,7 +11752,10 @@
             "type": "string"
           },
           "paired": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "pending": {
             "type": "boolean"
@@ -11864,6 +11870,12 @@
           "name": {
             "type": "string"
           },
+          "paired": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "payload": {
             "type": "string"
           },
@@ -11876,6 +11888,7 @@
         },
         "required": [
           "key",
+          "paired",
           "payload",
           "sgtin"
         ],
