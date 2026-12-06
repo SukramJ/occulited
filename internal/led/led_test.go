@@ -1679,6 +1679,49 @@ func TestControllerNoReadBackAtShutdown(t *testing.T) {
 // hmipserver stall, up to its 420 s start timeout) is radio-down; a normal start stays
 // interfaces-starting; the time counts across the restarts in between and starts anew once the
 // unit was up.
+// B-212: a start that gets stuck goes from interfaces-starting straight to radio-down; the 15 s
+// radio-down must hold first are still interfaces-starting, not what lies beneath. A unit that
+// fails while starting does the same.
+func TestControllerNoGapBeforeRadioDown(t *testing.T) {
+	blue := Look{Color: Blue, Pattern: Solid}
+	red := Look{Color: Red, Pattern: Solid}
+	cases := []struct {
+		name string
+		down func(r *rig)
+		wait int // refreshes from the start to the first one that finds the unit down
+	}{
+		{"stuck past stuckStart", func(r *rig) {}, 18},
+		{"failed while starting", func(r *rig) { r.setUnit("hmipserver.service", "failed", "failed") }, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := upRig(t, charly())
+			r.setUnit("hmipserver.service", "activating", "start")
+			r.steps(1)
+			r.expectShownOver(startingLook, Blue, StateInterfacesStarting)
+			r.steps(tc.wait - 1)
+			r.expectShownOver(startingLook, Blue, StateInterfacesStarting)
+			tc.down(r)
+			// down from here on: radio-down waits for its hold, the LED stays on starting
+			r.steps(1)
+			r.expectShownOver(startingLook, Blue, StateInterfacesStarting)
+			r.steps(1)
+			r.expectShownOver(startingLook, Blue, StateInterfacesStarting)
+			r.steps(1)
+			r.expectShown(red, StateRadioDown)
+			// up again: normal, and a later down without a start before it is no starting
+			r.setUnit("hmipserver.service", "active", "running")
+			r.steps(1)
+			r.expectShown(blue, StateNormal)
+			r.setUnit("hmipserver.service", "failed", "failed")
+			r.steps(1)
+			r.expectShown(blue, StateNormal)
+			r.steps(2)
+			r.expectShown(red, StateRadioDown)
+		})
+	}
+}
+
 func TestControllerStuckStartIsRadioDown(t *testing.T) {
 	blue := Look{Color: Blue, Pattern: Solid}
 	red := Look{Color: Red, Pattern: Solid}

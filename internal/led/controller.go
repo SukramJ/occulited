@@ -207,6 +207,10 @@ type Controller struct {
 	// notUpSince: when each interface unit was last seen leave active (activating or waiting for
 	// its restart), kept across the restarts in between - for stuckStart (task 206)
 	notUpSince map[string]time.Time
+	// wasStarting: the units interfaces-starting named on the last refresh. One that turns down
+	// stays starting until radio-down shows, past its errorHold (B-212: else the LED fell back to
+	// what lies beneath for those 15 s)
+	wasStarting map[string]bool
 
 	shown      Shown
 	shownSince time.Time
@@ -795,6 +799,17 @@ func (c *Controller) evaluate(now time.Time, rows []system.UnitRow, unitsOK bool
 		down = slices.DeleteFunc(down, func(u string) bool { return !slices.Contains(radio, u) })
 		if len(down) > 0 {
 			cond[StateRadioDown] = strings.Join(down, ", ")
+		}
+		if _, shown := c.active[StateRadioDown]; !shown {
+			for _, u := range down {
+				if c.wasStarting[u] && !slices.Contains(starting, u) {
+					starting = append(starting, u)
+				}
+			}
+		}
+		c.wasStarting = map[string]bool{}
+		for _, u := range starting {
+			c.wasStarting[u] = true
 		}
 		if len(starting) > 0 {
 			cond[StateInterfacesStarting] = strings.Join(starting, ", ")
