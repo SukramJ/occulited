@@ -66,6 +66,8 @@
                 return t('the kept snapshot belongs to another radio module ({sgtin}); restoring it would break this one', {sgtin: s?.snapshots[0]?.sgtin ?? ''});
             case 'manual':
                 return t('there is no snapshot of this module from before the switch (the key was set by hand)');
+            case 'no-snapshot':
+                return t('there is no snapshot of this module from before the switch');
         }
         return fallback;
     }

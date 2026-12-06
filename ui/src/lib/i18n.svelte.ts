@@ -3089,6 +3089,7 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'no HmIP radio module is in use': {de: 'kein HmIP-Funkmodul ist in Betrieb'},
     'the kept snapshot belongs to another radio module ({sgtin}); restoring it would break this one': {de: 'die aufbewahrte Sicherung gehört zu einem anderen Funkmodul ({sgtin}); sie zurückzulegen, würde dieses unbrauchbar machen'},
     'there is no snapshot of this module from before the switch (the key was set by hand)': {de: 'es gibt keine Sicherung dieses Moduls von vor dem Umschalten (der Schlüssel wurde von Hand eingetragen)'},
+    'there is no snapshot of this module from before the switch': {de: 'es gibt keine Sicherung dieses Moduls von vor dem Umschalten'},
     'Allow the key server for the next pairing': {de: 'Den Schlüsselserver für das nächste Anlernen erlauben'},
     'On until the next install mode has ended, at the latest 30 minutes. HmIP-RF restarted for it.': {de: 'An, bis der nächste Anlernmodus vorbei ist, höchstens 30 Minuten. HmIP-RF ist dafür neu gestartet.'},
     'For a device whose key is not at hand: its pairing then asks eQ-3 once. Switching restarts HmIP-RF.': {de: 'Für ein Gerät, dessen Schlüssel nicht zur Hand ist: sein Anlernen fragt dann einmal eQ-3. Das Umschalten startet HmIP-RF neu.'},

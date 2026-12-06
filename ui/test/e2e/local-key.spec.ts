@@ -255,3 +255,21 @@ test('a key set by hand, a snapshot of another module: the reason the way back i
     await expect(note).toHaveText('Jetzt nicht möglich: die aufbewahrte Sicherung gehört zu einem anderen Funkmodul (3014F711A0001F0000000A04); sie zurückzulegen, würde dieses unbrauchbar machen');
     await expect(note).toHaveAttribute('data-code', 'other-module');
 });
+
+test('a generated key whose snapshot was discarded: no "set by hand" in the reason', async ({page, baseURL}) => {
+    await own(page, baseURL, {'stub-lk-empty': '1'});
+    await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
+    await page.goto('/system/keys');
+    await page.getByRole('button', {name: 'Auf lokalen Schlüssel umschalten'}).first().click();
+    await page.getByLabel('Einen neuen Schlüssel erzeugen').check();
+    await page.locator('.lk-form').getByRole('button', {name: 'Auf lokalen Schlüssel umschalten'}).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox').fill('openccu');
+    await dialog.getByRole('button', {name: 'Umschalten', exact: true}).click();
+    await expect(page.locator('[data-state="on"]')).toBeVisible();
+    await page.locator('.lk-snapshots li').getByRole('button', {name: 'Verwerfen'}).click();
+    await page.getByRole('dialog').getByRole('button', {name: 'Verwerfen'}).click();
+    const note = page.locator('[data-note="revert-blocked"]');
+    await expect(note).toHaveText('Jetzt nicht möglich: es gibt keine Sicherung dieses Moduls von vor dem Umschalten');
+    await expect(note).toHaveAttribute('data-code', 'no-snapshot');
+});

@@ -116,7 +116,8 @@ type LocalKeyStatus struct {
 	Snapshots  []LocalKeySnapshot `json:"snapshots"`
 	// RevertBlocked says why "back to eQ-3's key server" is not possible now; empty when it is.
 	// RevertBlockedCode names it for the UI, which translates it (B-221): off, no-module,
-	// other-module (the snapshot kept is Snapshots[0]'s), manual
+	// other-module (the snapshot kept is Snapshots[0]'s), manual (a key set by hand), no-snapshot (a key lite
+	// wrote, its snapshot discarded)
 	RevertBlocked     string `json:"revert_blocked,omitempty"`
 	RevertBlockedCode string `json:"revert_blocked_code,omitempty"`
 	// Hostname is the system's name, which the restore of a fresh-start snapshot has typed as
@@ -303,8 +304,11 @@ func (k *HmIPLocalKey) Status() LocalKeyStatus {
 		out.RevertBlocked, out.RevertBlockedCode = "no HmIP module is in use", RevertNoModule
 	case !ok && len(out.Snapshots) > 0:
 		out.RevertBlocked, out.RevertBlockedCode = "the snapshot belongs to another radio module ("+out.Snapshots[0].SGTIN+"); restoring it would break this one", RevertOtherModule
-	case !ok:
+	case !ok && out.Source == "manual":
 		out.RevertBlocked, out.RevertBlockedCode = "there is no snapshot of this module from before the switch (the key was set by hand)", RevertManual
+	case !ok:
+		// a key lite wrote whose snapshot is gone (discarded): no "set by hand" (B-221, seen on ova-1)
+		out.RevertBlocked, out.RevertBlockedCode = "there is no snapshot of this module from before the switch", RevertNoSnapshot
 	}
 	return out
 }
@@ -323,6 +327,7 @@ const (
 	RevertNoModule    = "no-module"
 	RevertOtherModule = "other-module"
 	RevertManual      = "manual"
+	RevertNoSnapshot  = "no-snapshot"
 )
 
 // ErrLocalKey is a switch that cannot be done now; its message says why. Code, where set, names

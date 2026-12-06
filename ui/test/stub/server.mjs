@@ -2179,7 +2179,8 @@ function lkView(jar, st) {
     // B-221: the reason's code beside the English sentence, as the daemon sends them
     const [revert, code] = !st.enabled ? ['local key mode is off', 'off'] : snap ? [undefined, undefined]
         : st.snapshots.length ? [`the snapshot belongs to another radio module (${st.snapshots[0].sgtin}); restoring it would break this one`, 'other-module']
-        : ['there is no snapshot of this module from before the switch (the key was set by hand)', 'manual'];
+        : st.source === 'manual' ? ['there is no snapshot of this module from before the switch (the key was set by hand)', 'manual']
+        : ['there is no snapshot of this module from before the switch', 'no-snapshot'];
     return {available: true, sgtin: LK_SGTIN, hostname: 'openccu', enabled: st.enabled, source: st.enabled ? st.source : undefined, keyserver_mode: st.keyserver_mode, exchange_id: false, snapshots: st.snapshots, revert_blocked: revert, revert_blocked_code: code, override_active: st.override_active, check: st.check};
 }
 function lkRoute(req, u, res) {

@@ -669,3 +669,20 @@ func TestLocalKeyStateUnchangedNotWritten(t *testing.T) {
 		t.Fatal("a change was not written")
 	}
 }
+
+// B-221: a key lite generated whose snapshot was discarded is no key "set by hand"
+func TestLocalKeyRevertBlockedNoSnapshot(t *testing.T) {
+	fake := &fakeHmIPServer{state: "ok"}
+	k, _, _ := lkRig(t, fake.serve(t))
+	if err := k.Enable("generate", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	lkWait(t, k)
+	if err := k.DiscardSnapshot(lkSGTIN); err != nil {
+		t.Fatal(err)
+	}
+	st := k.Status()
+	if st.Source != "generated" || st.RevertBlockedCode != RevertNoSnapshot || strings.Contains(st.RevertBlocked, "by hand") {
+		t.Fatalf("%q %q %q", st.Source, st.RevertBlockedCode, st.RevertBlocked)
+	}
+}
