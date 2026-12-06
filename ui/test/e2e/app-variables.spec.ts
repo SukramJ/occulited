@@ -182,7 +182,7 @@ test('a boolean: the disc switches it; the sheet has its two texts as buttons th
     await tile(page, ref).locator('[data-app-act]').click();
     await expect(state(page, ref)).toHaveText('true');
     await expect(tile(page, ref)).toHaveAttribute('data-app-tone', 'on');
-    expect(o.writes).toEqual([['var-regen:1', 'VALUE', true]]);
+    await expect.poll(() => o.writes).toEqual([['var-regen:1', 'VALUE', true]]);
     expect(await sizeOf(page, ref)).toEqual(box);
     // the variable with texts of its own
     await openSheet(page, 'Logic.var-anwesend:1');
@@ -195,7 +195,7 @@ test('a boolean: the disc switches it; the sheet has its two texts as buttons th
     await expect(off).toHaveAttribute('aria-pressed', 'true');
     await expect(sheet(page).locator('[data-sheet-state]')).toHaveText('abwesend');
     expect([await off.boundingBox(), await on.boundingBox()]).toEqual(before);
-    expect(o.writes.at(-1)).toEqual(['var-anwesend:1', 'VALUE', false]);
+    await expect.poll(() => o.writes.at(-1)).toEqual(['var-anwesend:1', 'VALUE', false]);
     await closeSheet(page);
     await expect(state(page, 'Logic.var-anwesend:1')).toHaveText('abwesend');
 });
@@ -220,7 +220,7 @@ test('a number: its limits and step, plus and minus, the field, the slider; what
     await s.locator('[data-sheet-minus]').click();
     await expect(field).toHaveValue('20.5');
     // a float that is a whole number goes out marked as a double (openccu-lite B-335)
-    expect(o.writes).toEqual([['var-temperatur:1', 'VALUE', 22.5], ['var-temperatur:1', 'VALUE', 21.5], ['var-temperatur:1', 'VALUE', 20.5]]);
+    await expect.poll(() => o.writes).toEqual([['var-temperatur:1', 'VALUE', 22.5], ['var-temperatur:1', 'VALUE', 21.5], ['var-temperatur:1', 'VALUE', 20.5]]);
     // outside the limits, and no number: said in the hint's line, in its box, and nothing is sent
     await field.fill('61');
     await field.press('Enter');
@@ -241,7 +241,7 @@ test('a number: its limits and step, plus and minus, the field, the slider; what
     await field.fill('18');
     await field.press('Enter');
     await expect(s.locator('[data-sheet-state]')).toHaveText('18 °C');
-    expect(o.writes.slice(3)).toEqual([['var-temperatur:1', 'VALUE', 19.5], ['var-temperatur:1', 'VALUE', {double: 18}]]);
+    await expect.poll(() => o.writes.slice(3)).toEqual([['var-temperatur:1', 'VALUE', 19.5], ['var-temperatur:1', 'VALUE', {double: 18}]]);
     // the sheet is no wider than the window
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await closeSheet(page);
@@ -263,7 +263,7 @@ test('a value list is a dropdown; a string a field; a value nobody writes only s
     await expect(select).toHaveValue('1');
     await select.selectOption({label: 'Urlaub'});
     await expect(sheet(page).locator('[data-sheet-state]')).toHaveText('Urlaub');
-    expect(o.writes).toEqual([['var-modus:1', 'VALUE', 2]]);
+    await expect.poll(() => o.writes).toEqual([['var-modus:1', 'VALUE', 2]]);
     await closeSheet(page);
     await expect(state(page, 'Logic.var-modus:1')).toHaveText('Urlaub');
 
@@ -277,7 +277,7 @@ test('a value list is a dropdown; a string a field; a value nobody writes only s
     await expect(set).toBeDisabled();
     await text.fill('');
     await text.press('Enter');
-    expect(o.writes.slice(1)).toEqual([['var-hinweis:1', 'VALUE', 'Fenster schließen'], ['var-hinweis:1', 'VALUE', '']]);
+    await expect.poll(() => o.writes.slice(1)).toEqual([['var-hinweis:1', 'VALUE', 'Fenster schließen'], ['var-hinweis:1', 'VALUE', '']]);
     await closeSheet(page);
 
     // a system value: the sheet shows it and offers nothing to change it with
@@ -302,7 +302,7 @@ test('an alarm: how often and since when, and its acknowledgement', async ({page
     // nothing to acknowledge any more: the button stays where it is, switched off
     await expect(ack).toBeDisabled();
     expect(await ack.boundingBox()).toEqual(box);
-    expect(o.writes).toEqual([['var-alarm-wasser:1', 'ACKNOWLEDGE', true]]);
+    await expect.poll(() => o.writes).toEqual([['var-alarm-wasser:1', 'ACKNOWLEDGE', true]]);
     await closeSheet(page);
     await expect(tile(page, ref)).toHaveAttribute('data-app-tone', '');
     await expect(tile(page, ref).locator('[data-icon]')).toHaveAttribute('data-icon', 'secur_alarm');
@@ -317,7 +317,7 @@ test('a program: the disc runs it; the sheet runs it with or without its conditi
     await expect(state(page, ref)).toHaveText('Started');
     expect(await sizeOf(page, ref)).toEqual(box);
     await expect(state(page, ref)).toHaveText('Active');
-    expect(o.writes).toEqual([['prg-markise:1', 'RUN', true]]);
+    await expect.poll(() => o.writes).toEqual([['prg-markise:1', 'RUN', true]]);
     await openSheet(page, ref);
     const s = sheet(page);
     const run = s.locator('[data-sheet-run]'), then = s.locator('[data-sheet-run-then]');
@@ -328,12 +328,12 @@ test('a program: the disc runs it; the sheet runs it with or without its conditi
     await expect(then).toHaveAttribute('data-sheet-run-then', '');
     await run.click();
     await expect(run).toHaveAttribute('data-sheet-run', 'done');
-    expect(o.writes.slice(1)).toEqual([['prg-markise:1', 'RUN_THEN', true], ['prg-markise:1', 'RUN', true]]);
+    await expect.poll(() => o.writes.slice(1)).toEqual([['prg-markise:1', 'RUN_THEN', true], ['prg-markise:1', 'RUN', true]]);
     await expect(s.locator('[data-sheet-active]')).toHaveAttribute('aria-pressed', 'true');
     await s.locator('[data-sheet-inactive]').click();
     await expect(s.locator('[data-sheet-inactive]')).toHaveAttribute('aria-pressed', 'true');
     await expect(s.locator('[data-sheet-state]')).toHaveText('Inactive');
-    expect(o.writes.at(-1)).toEqual(['prg-markise:1', 'ACTIVE', false]);
+    await expect.poll(() => o.writes.at(-1)).toEqual(['prg-markise:1', 'ACTIVE', false]);
     await closeSheet(page);
     await expect(state(page, ref)).toHaveText('Inactive');
     // a program that is not operable: nothing to run it with, and it is switched all the same
@@ -389,7 +389,7 @@ test('the settings per object: read-only, the icon and a number\'s step, kept si
     await sheet(page).locator('[data-sheet-plus]').click();
     await expect(sheet(page).locator('[data-sheet-number]')).toHaveValue('21.75');
     await expect(sheet(page).locator('[data-sheet-range]')).toHaveAttribute('step', '0.25');
-    expect(o.writes).toEqual([['var-temperatur:1', 'VALUE', 21.75]]);
+    await expect.poll(() => o.writes).toEqual([['var-temperatur:1', 'VALUE', 21.75]]);
 });
 
 test('read-only: a boolean\'s and a program\'s tile have no disc to press, the sheet nothing to operate', async ({page, baseURL}) => {
@@ -469,7 +469,7 @@ test('a program\'s play button: RUN by default, RUN_THEN where its settings say;
     await closeSheet(page);
     await tile(page, ref).locator('[data-app-act]').click();
     await expect(state(page, ref)).toHaveText('Started');
-    expect(o.writes.at(-1)).toEqual(['prg-markise:1', 'RUN_THEN', true]);
+    await expect.poll(() => o.writes.at(-1)).toEqual(['prg-markise:1', 'RUN_THEN', true]);
     // back to RUN: the key leaves the namespace, the icon stays
     await openSheet(page, ref);
     await sheet(page).locator('[data-sheet-assign]').click();

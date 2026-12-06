@@ -1659,12 +1659,16 @@ test('the assignment sheet lands with the icons folded and the rooms in view, on
     await expect(room).toBeInViewport();
     const rb = (await room.boundingBox())!;
     expect(rb.y + rb.height).toBeLessThanOrEqual(700);
-    // open and closed again: the row keeps its box
+    // open and closed again: the row keeps its box - each measured with the sheet at rest (B-206: the first was
+    // once taken while the sheet still moved in, 47.9967 x 329.986 for 48 x 330)
+    const rest = () => page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).map((a) => a.finished.catch(() => undefined))));
+    await rest();
     const fb = (await fold.boundingBox())!;
     await fold.click();
     await expect(sheet.locator('[data-icon-picker]')).toBeVisible();
     await fold.click();
     await expect(sheet.locator('[data-icon-picker]')).toHaveCount(0);
+    await rest();
     expect(await fold.boundingBox()).toEqual(fb);
 });
 

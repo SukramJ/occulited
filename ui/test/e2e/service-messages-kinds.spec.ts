@@ -326,10 +326,31 @@ async function frozenSamples(page: Page, img: Locator) {
         return {card: px(2, 2), background: px(8 + 2, 2)};
     }, shot.toString('base64'))) as Record<'card' | 'background', RGB>;
 }
-/** pauses the list's transition at a share of its run (the list nearly full, so the picture is inside it) */
+/**
+ * B-206: every animation the page starts from now on starts paused, so the list's transition cannot run out before
+ * freeze() reaches it - catching it in flight lost the race under load (the 200 ms were over, the picture gone).
+ * freeze() then puts it at a share of its run and lets go of the hold.
+ */
+async function hold(page: Page) {
+    await page.evaluate(() => {
+        const w = window as unknown as {__animate?: typeof Element.prototype.animate};
+        w.__animate ??= Element.prototype.animate;
+        const animate = w.__animate;
+        Element.prototype.animate = function (this: Element, ...args: Parameters<typeof animate>) {
+            const a = animate.apply(this, args);
+            // Svelte starts a transition with a zero-length animation whose end starts the real one: only a
+            // run with a length is held
+            if (Number(a.effect?.getComputedTiming().duration) > 0) a.pause();
+            return a;
+        };
+    });
+}
+/** puts the list's held transition at a share of its run (the list nearly full, so the picture is inside it) */
 async function freeze(page: Page, at: number) {
-    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => Number(a.effect?.getComputedTiming().duration) > 0).length)).toBeGreaterThan(0);
     await page.evaluate((share) => {
+        const w = window as unknown as {__animate?: typeof Element.prototype.animate};
+        if (w.__animate) Element.prototype.animate = w.__animate;
         for (const a of document.getAnimations()) {
             a.pause();
             const d = Number(a.effect?.getComputedTiming().duration) || 0;
@@ -350,6 +371,7 @@ for (const mode of ['dark', 'light'] as const) {
         if (mode === 'light') await card.evaluate((c) => (c.style.background = 'rgb(208, 224, 240)'));
         await opaque.scrollIntoViewIfNeeded();
         // hiding: just begun
+        await hold(page);
         await card.locator('[data-all]').click();
         await freeze(page, 0.1);
         let s = await frozenSamples(page, opaque);
@@ -357,6 +379,7 @@ for (const mode of ['dark', 'light'] as const) {
         await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
         await expect(opaque).toHaveCount(0);
         // showing: nearly done
+        await hold(page);
         await card.locator('[data-all]').click();
         await freeze(page, 0.9);
         await expect.poll(() => opaque.evaluate((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth)).toBe(40);

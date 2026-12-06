@@ -113,6 +113,9 @@ async function overflow(page: Page) {
 
 async function expectFits(page: Page, what: string) {
     await page.evaluate(() => document.fonts.ready);
+    // B-206: measured at rest - a panel that is still opening clips its content (lib/Disclosure.svelte), and the
+    // /system/backup table, wider than a 360 px phone in German, passed for as long as the measurement came early
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).map((a) => a.finished.catch(() => undefined))));
     const o = await overflow(page);
     expect(o.page, `${what}: ${o.page} px in a ${o.window} px window - ${o.culprits.join('; ')}`).toBeLessThanOrEqual(o.window);
 }

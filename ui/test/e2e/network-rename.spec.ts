@@ -49,6 +49,8 @@ test('a lease that could not be renewed is said, the name set all the same; Germ
     await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
     await page.route('**/api/system/v1/network', (r) => (r.request().method() === 'POST' ? r.fulfill({json: {ok: true, applied: true, pending: null, rename: RENAME({renewed: false, error: 'systemctl reload occu-network: exit 1'}), certificate: {names: ['openccu'], fits: false, mode: 'self-signed', known: true}}}) : r.fallback()));
     await page.goto('/system/network');
+    // B-206: the field is filled once the page's read has landed - typed before, the read overwrote it
+    await expect(page.locator('#net-hostname')).toHaveValue('openccu');
     await page.locator('#net-hostname').fill('attic');
     await page.locator('.ol-field-row:has(#net-hostname)').getByRole('button', {name: 'Speichern'}).click();
     await expect(page.locator('[data-notice="network"]')).toContainText('Hostname auf attic gesetzt. Die DHCP-Adresse konnte nicht unter dem neuen Namen erneuert werden: systemctl reload occu-network: exit 1 Bis zum nächsten Start kennt der Server das System als openccu.');

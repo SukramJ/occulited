@@ -524,12 +524,14 @@
                 {:else if open[x.id]}
                     {@const list = open[x.id] ?? []}
                     {#if !list.length}<p class="ol-muted" data-backups-empty>{t('No backups there.')}</p>{:else}
-                        <table class="ol-table" data-backups>
+                        <!-- B-206: below 700 px a row stacks (B-105's .ol-stack): at 360 px in German the four columns
+                             were wider than the panel, and "Diese wiederherstellen" ran off the screen -->
+                        <table class="ol-table ol-stack" data-backups>
                             <thead><tr><th>{t('File')}</th><th>{t('Size')}</th><th>{t('Time')}</th><th></th></tr></thead>
                             <tbody>
                                 {#each list as b (b.name)}
                                     <tr>
-                                        <td class="hmm-mono">{b.name}{#if b.encrypted && b.known === 'previous'}{' '}<span class="ol-badge warn">{t('earlier key')}</span>{:else if b.encrypted && b.known === 'unknown'}{' '}<span class="ol-badge bad">{t('unknown key')}</span>{/if}</td>
+                                        <td class="hmm-mono ol-stack-line">{b.name}{#if b.encrypted && b.known === 'previous'}{' '}<span class="ol-badge warn">{t('earlier key')}</span>{:else if b.encrypted && b.known === 'unknown'}{' '}<span class="ol-badge bad">{t('unknown key')}</span>{/if}</td>
                                         <td>{size(b.size)}</td>
                                         <td>{when(b.time)}</td>
                                         <td><button class="hmm-button" onclick={() => void restore(x, b)} data-action="restore-this">{t('Restore this')}</button></td>
