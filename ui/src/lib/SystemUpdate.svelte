@@ -565,7 +565,10 @@
             {/if}
             <CheckDaily label={t('Check now')} busy={localPhase === 'check'} disabled={blocked} onCheck={checkFeed} daily={feed.enabled} onDaily={setDaily} host={feedHost(feed.feed_url)} name="system-update" />
             <UpdateChannel channel={normalChannel(feed.channel)} disabled={blocked} onchanged={channelStored} />
-            {#if feed.checked}<span class="ol-muted">{t('checked')} {dateTime(feed.checked)}</span>{/if}
+            <!-- B-215: the time belongs to an answer - a release, none in the channel, or a failure. Without one the
+                 line says "No release check yet." (or that the channel changed, or that the check is off), and a
+                 "checked <date>" beside it contradicted it -->
+            {#if feed.checked && (feed.available || feed.error || feed.none_in_channel)}<span class="ol-muted" data-release-checked>{t('checked')} {dateTime(feed.checked)}</span>{/if}
         </div>
     {/if}
     {#if !container && !installPhase}

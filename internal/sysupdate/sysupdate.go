@@ -342,6 +342,11 @@ func pick(rels []release, v system.Version, prefix, suffix, channel string) *Ava
 
 // Check fetches the feed once (ETag-cached) and remembers the result.
 func (s *Service) Check(ctx context.Context) error {
+	return s.check(ctx, true)
+}
+
+// check is Check; again says a 304 that confirms nothing may be answered by one more request.
+func (s *Service) check(ctx context.Context, again bool) error {
 	v := s.Root.ReadVersion()
 	prefix, suffix, err := assetPattern(v)
 	if err != nil {
@@ -370,10 +375,26 @@ func (s *Service) Check(ctx context.Context) error {
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusNotModified {
+		// B-215: a 304 confirms the answer the ETag was sent for. The channel changed while the
+		// request was under way (SetChannel), that answer is forgotten, and a check time beside no
+		// answer read "no release check yet, checked just now". The feed is asked anew, without
+		// the ETag, for the channel that is stored now.
 		s.mu.Lock()
-		s.checked, s.err = time.Now(), ""
+		confirmed := s.available != nil
+		if confirmed {
+			s.checked, s.err = time.Now(), ""
+		}
 		s.mu.Unlock()
-		return nil
+		if confirmed {
+			return nil
+		}
+		if again {
+			_ = res.Body.Close()
+			return s.check(ctx, false)
+		}
+		err := errors.New("feed: HTTP 304 to a request without an ETag")
+		s.remember(nil, err)
+		return err
 	}
 	if res.StatusCode == http.StatusNotFound {
 		// GitHub answers 404 on releases/latest when a repository has no published release, which
