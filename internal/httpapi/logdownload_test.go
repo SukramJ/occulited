@@ -73,10 +73,10 @@ func TestLogDownloadPassesEveryFilterToTheJournal(t *testing.T) {
 	cases := []struct {
 		name, path, want string
 	}{
-		{"no filter", "", "journalctl -o json --no-pager -q"},
+		{"no filter", "", "journalctl -o json --no-pager -q " + system.JournalFieldsArg + ""},
 		{"every filter, the page's limit dropped", "?unit=rfd&tag=S61rfd.script&severity=warning&since=%401757350800&until=%401757354400&q=Address+in+use&limit=5&format=json",
-			"journalctl -o json --no-pager -q -u rfd.service -t S61rfd.script -p 4 --since @1757350800 --until @1757354400 -g Address in use --case-sensitive=false"},
-		{"a relative start", "?since=-1h&format=text", "journalctl -o json --no-pager -q --since -1h"},
+			"journalctl -o json --no-pager -q " + system.JournalFieldsArg + " -u rfd.service -t S61rfd.script -p 4 --since @1757350800 --until @1757354400 -g Address in use --case-sensitive=false"},
+		{"a relative start", "?since=-1h&format=text", "journalctl -o json --no-pager -q " + system.JournalFieldsArg + " --since -1h"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

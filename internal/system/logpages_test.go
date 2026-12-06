@@ -2,6 +2,9 @@ package system
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -15,13 +18,13 @@ func TestJournalPageArgs(t *testing.T) {
 		q    LogQuery
 		want string
 	}{
-		{LogQuery{Limit: 1001, Before: c, Unit: "rfd"}, "-o json --no-pager -q -n 1001 -r --after-cursor=" + c + " -u rfd.service"},
-		{LogQuery{Limit: 1001, After: c}, "-o json --no-pager -q -n 1001 --after-cursor=" + c},
-		{LogQuery{Limit: 1001, Head: true, Boot: "0"}, "-o json --no-pager -q -n +1001 --boot=0"},
+		{LogQuery{Limit: 1001, Before: c, Unit: "rfd"}, "-o json --no-pager -q " + JournalFieldsArg + " -n 1001 -r --after-cursor=" + c + " -u rfd.service"},
+		{LogQuery{Limit: 1001, After: c}, "-o json --no-pager -q " + JournalFieldsArg + " -n 1001 --after-cursor=" + c},
+		{LogQuery{Limit: 1001, Head: true, Boot: "0"}, "-o json --no-pager -q " + JournalFieldsArg + " -n +1001 --boot=0"},
 		// following after a cursor replays the entries since it; -n 0 stays, so nothing else is
-		{LogQuery{Limit: 0, Follow: true, After: c}, "-o json --no-pager -q -n 0 --after-cursor=" + c + " -f"},
+		{LogQuery{Limit: 0, Follow: true, After: c}, "-o json --no-pager -q " + JournalFieldsArg + " -n 0 --after-cursor=" + c + " -f"},
 		// following takes neither a page backwards nor the head
-		{LogQuery{Limit: 0, Follow: true, Before: c, Head: true}, "-o json --no-pager -q -n 0 -f"},
+		{LogQuery{Limit: 0, Follow: true, Before: c, Head: true}, "-o json --no-pager -q " + JournalFieldsArg + " -n 0 -f"},
 	} {
 		if got := strings.Join(j.args(tc.q), " "); got != tc.want {
 			t.Errorf("%+v:\n got %s\nwant %s", tc.q, got, tc.want)
@@ -73,5 +76,49 @@ func TestJournalGrepIsOldestFirst(t *testing.T) {
 		if err != nil || strings.Join(got, " ") != tc.want {
 			t.Errorf("%s: %v %v, want %s", tc.name, err, got, tc.want)
 		}
+	}
+}
+
+// B-223: every journalctl -o json whose entries parseJournalLine reads names the fields it reads,
+// and an entry of those fields alone still gives the whole line.
+func TestJournalReadsNameTheirFields(t *testing.T) {
+	j := JournalLog{}
+	for _, q := range []LogQuery{{Limit: 201, Unit: "rfd"}, {Follow: true}, {Kernel: true, Limit: 5}, {}} {
+		if args := j.args(q); !slices.Contains(args, JournalFieldsArg) {
+			t.Errorf("%+v: %v", q, args)
+		}
+	}
+	entry := map[string]string{"__CURSOR": "s=1;i=2", "__REALTIME_TIMESTAMP": "1789203930250771", "__MONOTONIC_TIMESTAMP": "77", "_BOOT_ID": "4c1d2a6b0e8f4a2b9c3d5e7f8a1b2c3d"}
+	for _, f := range strings.Split(strings.TrimPrefix(JournalFieldsArg, "--output-fields="), ",") {
+		entry[f] = map[string]string{"PRIORITY": "4", "_PID": "688", "_SOURCE_MONOTONIC_TIMESTAMP": "42", "_SYSTEMD_UNIT": "rfd.service"}[f]
+		if entry[f] == "" {
+			entry[f] = "v-" + f
+		}
+	}
+	b, _ := json.Marshal(entry)
+	l, ok := ParseJournalLine(b)
+	want := LogLine{Message: "v-MESSAGE", Host: "v-_HOSTNAME", Unit: "rfd", Tag: "v-SYSLOG_IDENTIFIER", Severity: "warning", PID: 688, Facility: "v-SYSLOG_FACILITY", Area: "v-OCCULITED_AREA", MonotonicUS: 42, Cursor: "s=1;i=2"}
+	want.Time, want.Timestamp = l.Time, l.Timestamp
+	if !ok || l != want || l.Timestamp == "" {
+		t.Errorf("got  %+v\nwant %+v", l, want)
+	}
+	// _COMM stands in where an entry has no SYSLOG_IDENTIFIER
+	delete(entry, "SYSLOG_IDENTIFIER")
+	b, _ = json.Marshal(entry)
+	if l, _ := ParseJournalLine(b); l.Tag != "v-_COMM" {
+		t.Errorf("tag %q", l.Tag)
+	}
+}
+
+// B-223: a read ends with its context.
+func TestJournalReadContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	j := JournalLog{Run: func(c context.Context, _ string, _ ...string) ([]byte, error) {
+		cancel()
+		<-c.Done()
+		return nil, c.Err()
+	}}
+	if _, err := j.ReadContext(ctx, LogQuery{Unit: "rfd"}); err == nil || !errors.Is(err, context.Canceled) {
+		t.Errorf("err %v", err)
 	}
 }

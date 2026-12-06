@@ -128,11 +128,13 @@ type SystemAPI struct {
 	Commit   string
 	Services system.ServiceManager
 	Log      system.LogReader
-	Addons   AddonLister
-	Manager  AddonManager
-	Nav      NavProvider
-	Firmware Firmware
-	Catalog  Catalog
+	// LogStreamPing is how often a quiet log stream writes its comment line (B-223); 0 = logStreamPing
+	LogStreamPing time.Duration
+	Addons        AddonLister
+	Manager       AddonManager
+	Nav           NavProvider
+	Firmware      Firmware
+	Catalog       Catalog
 	// DataStore is occulited's database file's setting (task 214); nil = the routes answer 501.
 	DataStore DataStore
 	// OnFirmwareToggle persists the switch (the config file); nil = memory only.
@@ -1206,8 +1208,18 @@ func (a *SystemAPI) log(w http.ResponseWriter, r *http.Request) {
 	}
 	a.resolveBoot(r.Context(), &q) // B-114: an earlier boot by its id
 	reader, source := a.logReader(q)
-	lines, err := reader.Read(q)
+	var lines []system.LogLine
+	// B-223: the journal's read ends with the request - a page that has moved on to another filter
+	// drops this one, and its journalctl is not read to the end for nobody
+	if cr, ok := reader.(system.ContextLogReader); ok {
+		lines, err = cr.ReadContext(r.Context(), q)
+	} else {
+		lines, err = reader.Read(q)
+	}
 	if err != nil {
+		if r.Context().Err() != nil {
+			return // nobody is listening any more
+		}
 		writeJSON(w, 200, map[string]any{"lines": []system.LogLine{}, "error": err.Error(), "source": source})
 		return
 	}
@@ -3034,16 +3046,55 @@ func (a *SystemAPI) logStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(200)
 	fl.Flush()
-	err = a.Journal.Follow(r.Context(), q, func(l system.LogLine) {
-		b, _ := json.Marshal(l)
-		fmt.Fprintf(w, "data: %s\n\n", b)
-		fl.Flush()
-	})
-	if err != nil && r.Context().Err() == nil {
-		fmt.Fprintf(w, "event: error\ndata: %q\n\n", err.Error())
+	// B-223: a comment line every logStreamPing while the journal is quiet. lighttpd keeps its
+	// connection to occulited when the browser has closed the stream and only ends it when the next
+	// bytes arrive for nobody - without them the stream of a quiet unit (rfd, a timer's service)
+	// stayed open with its `journalctl -f` until that unit logged again: one more left behind with
+	// every filter chosen, each woken by every entry the journal takes. A write that fails ends
+	// the stream too.
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	var mu sync.Mutex
+	write := func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if _, err := fmt.Fprintf(w, format, args...); err != nil {
+			cancel()
+			return
+		}
 		fl.Flush()
 	}
+	ping := a.LogStreamPing
+	if ping <= 0 {
+		ping = logStreamPing
+	}
+	pinged := make(chan struct{})
+	// the handler does not return before the pings have ended: nothing writes after it
+	defer func() { cancel(); <-pinged }()
+	go func() {
+		defer close(pinged)
+		t := time.NewTicker(ping)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				write(": ping\n\n")
+			}
+		}
+	}()
+	err = a.Journal.Follow(ctx, q, func(l system.LogLine) {
+		b, _ := json.Marshal(l)
+		write("data: %s\n\n", b)
+	})
+	if err != nil && ctx.Err() == nil {
+		write("event: error\ndata: %q\n\n", err.Error())
+	}
 }
+
+// logStreamPing is how often a quiet log stream writes its comment line.
+const logStreamPing = 15 * time.Second
 
 func (a *SystemAPI) timers(w http.ResponseWriter, r *http.Request) {
 	if a.Timers == nil {

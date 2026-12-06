@@ -72,8 +72,8 @@ func TestFollowStartsAgainWhenTheJournalMoves(t *testing.T) {
 		t.Errorf("emitted %q", got)
 	}
 	want := []string{
-		"journalctl -o json --no-pager -q -n 50 -u rfd.service -f",
-		"journalctl -o json --no-pager -q -n 0 --after-cursor=s=2 -u rfd.service -f",
+		"journalctl -o json --no-pager -q " + JournalFieldsArg + " -n 50 -u rfd.service -f",
+		"journalctl -o json --no-pager -q " + JournalFieldsArg + " -n 0 --after-cursor=s=2 -u rfd.service -f",
 	}
 	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
 		t.Errorf("journalctl runs\n%s\nwant\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))

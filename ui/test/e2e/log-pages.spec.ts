@@ -1,7 +1,7 @@
 import {expect, test, type Locator, type Page} from '@playwright/test';
 
 // task 178: the whole log since boot, loaded while scrolling. The stub serves a boot of as many
-// entries as the cookie names, in pages of 1000 with a cursor per line; the page keeps them in
+// entries as the cookie names, in pages (the first of 200, B-223, the others of 1000) with a cursor per line; the page keeps them in
 // one contiguous run, renders only the rows in view, says at each end what is there, and never
 // cuts the log silently.
 
@@ -77,8 +77,8 @@ async function loadAll(page: Page, oldEnd: 'top' | 'bottom' = 'top') {
 test('the tail first, then the pages while scrolling up to the start, contiguous and in place', async ({page, baseURL}) => {
     await longBoot(page, baseURL!, 3500);
     await open(page);
-    // the newest 1000 of 3500, the count says so and that more load while scrolling
-    await expect(page.locator('[data-count]')).toHaveText('1,000 entries · more load while scrolling');
+    // the newest 200 of 3500 (B-223: the first page is the small one), the count says so and that more load while scrolling
+    await expect(page.locator('[data-count]')).toHaveText('200 entries · more load while scrolling');
     await expect(page.locator('[data-edge="more"]')).toHaveText('Older entries load while scrolling.');
     // only the rows in view and a margin are in the DOM
     expect((await rowNumbers(page)).length).toBeLessThan(200);
@@ -101,7 +101,7 @@ test('the tail first, then the pages while scrolling up to the start, contiguous
     await expect.poll(async () => (await topRow(page)).inView).toBe(true);
     const before = await topRow(page);
     release();
-    await expect.poll(() => count(page)).toBe(2000);
+    await expect.poll(() => count(page)).toBe(1200);
     await page.unroute(olderPage);
     // within a pixel and a half: the rows lie on fractional pixels, while Chromium keeps the scroll
     // position in whole ones, so a pixel of rounding stays (1.19 px at most in 400 phone runs). The
@@ -131,14 +131,14 @@ test('the tail first, then the pages while scrolling up to the start, contiguous
 test('the jump to the start of the boot pages towards the newest, then the stream takes over', async ({page, baseURL}) => {
     await longBoot(page, baseURL!, 2500);
     await open(page);
-    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '1000');
+    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '200');
     const stream = page.waitForRequest((r) => r.url().includes('/log/stream') && r.url().includes('after=c2499'));
     await page.getByRole('button', {name: 'Start of the boot'}).click();
     // with every boot on screen the jump goes to this boot first
     await expect(page).toHaveURL(/boot=0/);
     await expect(page.locator('[data-edge="start"]')).toHaveText('Start of the boot');
     await expect.poll(async () => (await rowNumbers(page))[0]).toBe(0);
-    await expect(page.locator('[data-count]')).toHaveText('1,000 entries · more load while scrolling');
+    await expect(page.locator('[data-count]')).toHaveText('200 entries · more load while scrolling');
     // the run is detached from the live end: the newer pages load at the bottom, the button back
     await expect(page.locator('[data-edge="more"]')).toHaveText('Newer entries load while scrolling.');
     const newest = page.getByRole('button', {name: 'Newest', exact: true});
@@ -161,21 +161,21 @@ test('past 20 000 entries the far end is unloaded and says so; Newest is the tai
     test.setTimeout(120_000);
     await longBoot(page, baseURL!, 21_500);
     await open(page);
-    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '1000');
+    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '200');
     await loadAll(page);
     await expect(page.locator('[data-count]')).toHaveText('20,000 entries · more load while scrolling');
     await expect(page.locator('[data-edge="unloaded"]')).toHaveText('Newer entries were unloaded; they load again while scrolling.');
     await scrollTo(page, 'top');
     await expect.poll(async () => (await rowNumbers(page))[0]).toBe(0);
     await page.getByRole('button', {name: 'Newest', exact: true}).click();
-    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '1000');
+    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '200');
     await expect.poll(async () => (await rowNumbers(page)).at(-1)).toBe(21_499);
 });
 
 test('newest first: the old end is at the bottom and pages load there', async ({page, baseURL}) => {
     await longBoot(page, baseURL!, 2500);
     await open(page);
-    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '1000');
+    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '200');
     await page.getByLabel('Order').selectOption('newest');
     await expect.poll(async () => (await rowNumbers(page))[0]).toBe(2499);
     await loadAll(page, 'bottom');
@@ -188,7 +188,7 @@ test('newest first: the old end is at the bottom and pages load there', async ({
 test('with a time range the end is the range\'s start, and the jump goes there', async ({page, baseURL}) => {
     await longBoot(page, baseURL!, 1500);
     await open(page, '/system/log?since=@1757350800');
-    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '1000');
+    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '200');
     await page.getByRole('button', {name: 'Start of the range'}).click();
     await expect(page).not.toHaveURL(/boot=0/);
     await expect(page.locator('[data-edge="start"]')).toHaveText('Start of the time range');

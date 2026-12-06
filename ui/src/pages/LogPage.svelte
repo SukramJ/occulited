@@ -3,7 +3,7 @@
     import {flushSync, onMount, tick, untrack} from 'svelte';
     import {copyText, type CopyOutcome} from '../lib/clipboard';
     import {pageLife} from '../lib/pagelife.svelte';
-    import {api, type LogLine} from '../lib/api';
+    import {aborted, api, type LogLine} from '../lib/api';
     import {t, i18n} from '../lib/i18n.svelte';
     import SystemTitle from '../lib/SystemTitle.svelte';
     import {router, navigate, replace} from '../lib/router.svelte';
@@ -19,7 +19,7 @@
     import {OCCULITED_AREAS} from '../lib/loglevels';
     import {LASTING_MAX, LASTING_MIN} from '../lib/lasting';
     import {bootParam, bootSpanMs, durationLabel, findBoot, isEarlierBoot, kernelParam, lineStamp, logPath, runParam, settingsParam, sourceParam, DATASTORE_PATH, type BootInfo, type BootList, type LogSettingsTab, type LogSource} from '../lib/logpage';
-    import {countLabel, joinPages, jumpButtons, LOG_AT_END, LOG_KEEP, LOG_LOAD_AHEAD, LOG_PAGE, rowAt, rowOffsets, rowWindow} from '../lib/logvirtual';
+    import {countLabel, joinPages, jumpButtons, LOG_AT_END, LOG_FIRST, LOG_KEEP, LOG_LOAD_AHEAD, LOG_PAGE, rowAt, rowOffsets, rowWindow} from '../lib/logvirtual';
 
     // Task 93: the viewer shows every message, the system's without the kernel's, or the kernel's
     // alone (a Source among the filters); above it the boot the lines are of, the download, and the
@@ -146,6 +146,13 @@
     // wider filter can land after the newer one and overwrite its lines - the tag showed as
     // chosen while the lines were the unit's alone. Only the newest request's answer counts.
     let loadSeq = 0;
+    // occulited B-223: a filter, a unit or a boot chosen says at once that its lines are on their
+    // way - the lines of the filter before stay, dimmed, under a running light and "Loading…", and
+    // nothing in the panel changes its size. The request of the filter before is dropped (and with
+    // it occulited's journalctl): only the newest one is waited for. The poll of a log without a
+    // stream loads quietly.
+    let loading = $state(false);
+    let runCtl: AbortController | null = null;
     let error = $state('');
     // B-223: the journal's copies on a share the system cannot read - the lines are RAM's alone
     let copiesUnreadable = $state<{path: string; error: string} | null>(null);
@@ -629,19 +636,35 @@
             scrollHome();
         }
     }
-    async function load() {
+    async function load(quiet = false) {
         const seq = ++loadSeq;
+        runCtl?.abort();
+        const ctl = (runCtl = new AbortController());
+        if (!quiet) loading = true;
         const head = pendingHead;
         pendingHead = false;
         const p = params();
+        // B-223: the first page is small, so it is there at once; busybox syslog has no cursor to
+        // page from, so its one page stays the large one
+        const first = source === 'syslog' && lines !== null ? LOG_PAGE : LOG_FIRST;
+        p.set('limit', String(first));
         if (head) p.set('head', '1');
         try {
-            const r = await api.get<LogAnswer>(`/api/system/v1/log?${p}`);
+            const r = await api.getAbortable<LogAnswer>(`/api/system/v1/log?${p}`, ctl.signal);
             if (seq !== loadSeq) return; // a newer filter's answer is in, or on its way
+            if (r.source === 'syslog' && first < LOG_PAGE && r.older) {
+                // the first answer says there is no journal: the large page, once
+                source = 'syslog';
+                lines ??= [];
+                return load(quiet);
+            }
+            loading = false;
             replaceRun(r, head);
             if (source === 'journald' && follow && !earlier && !newer) openStream();
         } catch (e) {
-            if (seq === loadSeq) error = (e as Error).message;
+            if (seq !== loadSeq || aborted(e)) return;
+            loading = false;
+            error = (e as Error).message;
         }
     }
     // task 178: the page before the run's first line, added at the old end
@@ -653,7 +676,7 @@
         const p = params();
         p.set('before', first.cursor);
         try {
-            const r = await api.get<LogAnswer>(`/api/system/v1/log?${p}`);
+            const r = await (runCtl ? api.getAbortable<LogAnswer>(`/api/system/v1/log?${p}`, runCtl.signal) : api.get<LogAnswer>(`/api/system/v1/log?${p}`));
             if (seq !== loadSeq || !lines || lines[0] !== first) return; // reloaded meanwhile
             if (r.error) {
                 error = r.error;
@@ -672,7 +695,7 @@
                 }
             });
         } catch (e) {
-            if (seq === loadSeq) error = (e as Error).message;
+            if (seq === loadSeq && !aborted(e)) error = (e as Error).message;
         } finally {
             if (seq === loadSeq) loadingOlder = false;
         }
@@ -687,7 +710,7 @@
         const p = params();
         p.set('after', last.cursor);
         try {
-            const r = await api.get<LogAnswer>(`/api/system/v1/log?${p}`);
+            const r = await (runCtl ? api.getAbortable<LogAnswer>(`/api/system/v1/log?${p}`, runCtl.signal) : api.get<LogAnswer>(`/api/system/v1/log?${p}`));
             if (seq !== loadSeq || !lines || lines.at(-1) !== last) return;
             if (r.error) {
                 error = r.error;
@@ -705,7 +728,7 @@
                 }
             });
         } catch (e) {
-            if (seq === loadSeq) error = (e as Error).message;
+            if (seq === loadSeq && !aborted(e)) error = (e as Error).message;
         } finally {
             if (seq === loadSeq) loadingNewer = false;
         }
@@ -811,27 +834,34 @@
         api.get<{services: {id: string}[]}>('/api/system/v1/services').then((r) => (known = r.services.map((s) => s.id))).catch(() => {});
         api.get<BootList>('/api/system/v1/boots').then((r) => (bootList = r)).catch(() => {});
         // the poll replaces the run with the tail: not while the reader is in the history (task 178)
-        const id = setInterval(() => life.active && auto && lines !== null && source !== 'journald' && home && !newer && load(), 5000);
+        const id = setInterval(() => life.active && auto && lines !== null && source !== 'journald' && home && !newer && load(true), 5000);
         // task 177: hidden, the live stream closes; back, the lines load again (and the stream with them)
         const stopHide = $effect.root(() => {
             $effect(() => {
                 if (!life.active) closeStream();
             });
         });
-        const stopReturn = life.onReturn(() => void load());
+        // B-223: back with another unit in the route (the Services page's Log button), the route's
+        // effect below loads - once, for that unit; this load asked for the filter before as well,
+        // and the system read two pages for one
+        const stopReturn = life.onReturn(() => {
+            if (routeKey() === loadedKey) void load();
+        });
         return () => {
             stopReturn();
             stopHide();
             clearInterval(id);
             closeStream();
+            runCtl?.abort();
         };
     });
     // the route is the source of truth: arriving, walking back, a source, a unit or a boot chosen -
     // each loads once. The kernel's lines are another log than the system's: its lines, tags and
     // units are not the ones on screen, which go.
     let loadedKey = '';
+    const routeKey = () => `${routeSource}|${routeUnit}|${routeBoot}|${routeRun}`;
     $effect(() => {
-        const key = `${routeSource}|${routeUnit}|${routeBoot}|${routeRun}`;
+        const key = routeKey();
         if (key === loadedKey) return;
         loadedKey = key;
         const [toSource, toUnit, toBoot, toRun] = [routeSource, routeUnit, routeBoot, routeRun];
@@ -1099,11 +1129,14 @@
 </div>
 </div>
 <LogSettings bind:open={settingsOpen} bind:tab={settingsTab} />
-{#if !lines}
-    <div class="lg-state"><Loading {error} /></div>
+{#if loading && (!lines || !!error || lines.length === 0)}
+    <!-- B-223: nothing of a filter before to show meanwhile - no lines yet, none, or its error -->
+    <div class="lg-state" aria-busy="true"><Loading /></div>
+{:else if !lines}
+    <div class="lg-state lg-failed"><Loading {error} />{#if error}<button type="button" class="hmm-button" data-log-retry onclick={reload}>{t('Try again')}</button>{/if}</div>
 {:else if error}
     <!-- a filter whose query failed must not pass off the previous lines as its result -->
-    <div class="lg-state"><div class="ol-notice error">{error}</div></div>
+    <div class="lg-state lg-failed"><div class="ol-notice error">{error}</div><button type="button" class="hmm-button" data-log-retry onclick={reload}>{t('Try again')}</button></div>
 {:else if lines.length === 0}
     <div class="lg-state ol-muted">{t('No lines.')}</div>
 {:else}
@@ -1125,7 +1158,11 @@
             <div class="lg-edge ol-muted" data-edge="more">{end === 'old' ? t('Older entries load while scrolling.') : t('Newer entries load while scrolling.')}</div>
         {/if}
     {/snippet}
-    <div class="lg-view" style:--lg-bar="{barWidth}px">
+    <!-- B-223: while another filter's lines load, these stay - dimmed, under a running light on the
+         log's top edge and a "Loading…" laid over it. Both are always in the DOM: nothing moves. -->
+    <div class="lg-view" class:lg-busy={loading} aria-busy={loading} style:--lg-bar="{barWidth}px">
+    <div class="lg-loadbar" aria-hidden="true"></div>
+    <div class="lg-loading" role="status" data-log-loading={loading ? 'on' : 'off'}>{#if loading}{t('Loading…')}{/if}</div>
     <div class="ol-log ol-journal lg-box" class:lg-kernel={kernel} bind:this={box} onscroll={onScroll}>
         <div class="lg-edges" bind:this={edgeTop}>{@render edge(newestFirst ? 'new' : 'old')}</div>
         <div class="lg-pad" style:height="{padTop}px" aria-hidden="true"></div>
@@ -1196,10 +1233,40 @@
     .lg-panel .ol-toolbar { margin: 0; }
     .lg-panel > .ol-notice { margin: 8px 0 0; }
     .lg-filters-toggle { display: inline-flex; align-items: center; gap: 6px; }
+    /* B-223: the count of the filters set is taller than the button's text and made the button, the
+       panel and so the log move by 2.6 px when the first filter was chosen; it stands in the line's height now */
+    .lg-filters-toggle :global(.ol-badge) { margin-block: -3px; }
     /* B-150: the filter row's "Newest" keeps its box while hidden */
     .lg-newest { visibility: hidden; }
     .lg-newest.lg-newest-on { visibility: visible; }
     .lg-state { padding: 0 16px 14px; }
+    /* B-223: a failed load and the button that asks again, under each other */
+    .lg-failed { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+    .lg-failed > :global(.ol-notice) { margin: 0; align-self: stretch; }
+    /* B-223: loading another filter's lines. The light runs along the log's top edge from the first
+       moment; the lines dim and the word comes a moment later, so an answer that is there at once
+       does not flash them. Laid over the log, always there: nothing changes its size. */
+    .lg-loadbar { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; pointer-events: none; z-index: 2; visibility: hidden; }
+    .lg-busy .lg-loadbar { visibility: visible; }
+    .lg-loadbar::before {
+        content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 35%;
+        background: linear-gradient(90deg, transparent, var(--hmm-accent), transparent);
+        transform: translateX(-100%);
+    }
+    .lg-busy .lg-loadbar::before { animation: lg-loadbar 1.1s linear infinite; }
+    @keyframes lg-loadbar { to { transform: translateX(286%); } }
+    .lg-loading {
+        position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; min-width: 5em; text-align: center;
+        padding: 3px 14px; border: 1px solid var(--hmm-border); border-radius: 999px; background: var(--hmm-bg); color: var(--hmm-fg);
+        font-size: var(--hmm-font-size-small); box-shadow: var(--hmm-shadow-menu); pointer-events: none;
+        opacity: 0; visibility: hidden;
+    }
+    .lg-busy .lg-loading { opacity: 1; visibility: visible; transition: opacity 0.15s 0.12s, visibility 0s 0.12s; }
+    .lg-busy .lg-box { opacity: 0.45; transition: opacity 0.15s 0.12s; }
+    @media (prefers-reduced-motion: reduce) {
+        .lg-busy .lg-loadbar::before { animation: none; transform: none; width: 100%; opacity: 0.5; }
+        .lg-busy .lg-loading, .lg-busy .lg-box { transition: none; }
+    }
     /* task 64: the row's menus - the same hmm-button, an icon before its word and the caret of the
        shell's other menus after it; the menu hangs under it like the power menu's */
     .lg-menu-btn { display: inline-flex; align-items: center; gap: 6px; }

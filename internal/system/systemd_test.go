@@ -236,7 +236,7 @@ func TestJournalLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls[0] != "journalctl -o json --no-pager -q -n 10 -u rfd.service -p 4 --since 1h -g x --case-sensitive=false" {
+	if calls[0] != "journalctl -o json --no-pager -q "+JournalFieldsArg+" -n 10 -u rfd.service -p 4 --since 1h -g x --case-sensitive=false" {
 		t.Errorf("%v", calls)
 	}
 	if len(lines) != 2 {
@@ -246,7 +246,7 @@ func TestJournalLog(t *testing.T) {
 	if _, err := j.Read(LogQuery{Unit: "rfd", Tag: "S61rfd.script", Since: "@1757350800", Until: "@1757354400", Limit: 5}); err != nil {
 		t.Fatal(err)
 	}
-	if calls[1] != "journalctl -o json --no-pager -q -n 5 -u rfd.service -t S61rfd.script --since @1757350800 --until @1757354400" {
+	if calls[1] != "journalctl -o json --no-pager -q "+JournalFieldsArg+" -n 5 -u rfd.service -t S61rfd.script --since @1757350800 --until @1757354400" {
 		t.Errorf("%v", calls[1])
 	}
 	if lines[0].Tag != "occulited" || lines[0].Severity != "info" || lines[0].PID != 1053 || lines[0].Unit != "occulited" || lines[0].Cursor != "s=1;i=2" || lines[0].Message != "occulited started" || lines[0].Timestamp == "" {

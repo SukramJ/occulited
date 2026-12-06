@@ -161,14 +161,14 @@ func TestJournalArgsKernelAndBoot(t *testing.T) {
 		q    LogQuery
 		want string
 	}{
-		{LogQuery{Kernel: true, Limit: 500}, "-o json --no-pager -q -n 500 -k"},
-		{LogQuery{Kernel: true, Boot: "-1", Severity: "warning", Limit: 10}, "-o json --no-pager -q -n 10 -p 4 -k --boot=-1"},
-		{LogQuery{Unit: "rfd", Boot: "4c1d2a6b0e8f4a2b9c3d5e7f8a1b2c3d", Limit: 5}, "-o json --no-pager -q -n 5 -u rfd.service --boot=4c1d2a6b0e8f4a2b9c3d5e7f8a1b2c3d"},
-		{LogQuery{Kernel: true, Follow: true}, "-o json --no-pager -q -n 0 -k -f"},
+		{LogQuery{Kernel: true, Limit: 500}, "-o json --no-pager -q " + JournalFieldsArg + " -n 500 -k"},
+		{LogQuery{Kernel: true, Boot: "-1", Severity: "warning", Limit: 10}, "-o json --no-pager -q " + JournalFieldsArg + " -n 10 -p 4 -k --boot=-1"},
+		{LogQuery{Unit: "rfd", Boot: "4c1d2a6b0e8f4a2b9c3d5e7f8a1b2c3d", Limit: 5}, "-o json --no-pager -q " + JournalFieldsArg + " -n 5 -u rfd.service --boot=4c1d2a6b0e8f4a2b9c3d5e7f8a1b2c3d"},
+		{LogQuery{Kernel: true, Follow: true}, "-o json --no-pager -q " + JournalFieldsArg + " -n 0 -k -f"},
 		// the System source: the other transports, after every option
-		{LogQuery{NoKernel: true, Unit: "rfd", Severity: "err", Follow: true}, "-o json --no-pager -q -n 0 -u rfd.service -p 3 -f _TRANSPORT=journal _TRANSPORT=stdout _TRANSPORT=syslog _TRANSPORT=driver _TRANSPORT=audit"},
+		{LogQuery{NoKernel: true, Unit: "rfd", Severity: "err", Follow: true}, "-o json --no-pager -q " + JournalFieldsArg + " -n 0 -u rfd.service -p 3 -f _TRANSPORT=journal _TRANSPORT=stdout _TRANSPORT=syslog _TRANSPORT=driver _TRANSPORT=audit"},
 		// both at once is the kernel's
-		{LogQuery{NoKernel: true, Kernel: true, Limit: 1}, "-o json --no-pager -q -n 1 -k"},
+		{LogQuery{NoKernel: true, Kernel: true, Limit: 1}, "-o json --no-pager -q " + JournalFieldsArg + " -n 1 -k"},
 	} {
 		if got := strings.Join(j.args(tc.q), " "); got != tc.want {
 			t.Errorf("%+v:\n got %s\nwant %s", tc.q, got, tc.want)

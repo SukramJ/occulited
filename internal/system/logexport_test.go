@@ -45,10 +45,10 @@ func TestJournalExportPassesEveryFilterWithoutALimit(t *testing.T) {
 		q    LogQuery
 		want string
 	}{
-		{"no filter", LogQuery{}, "journalctl -o json --no-pager -q"},
-		{"a page limit and follow are dropped", LogQuery{Limit: 500, Follow: true}, "journalctl -o json --no-pager -q"},
+		{"no filter", LogQuery{}, "journalctl -o json --no-pager -q " + JournalFieldsArg + ""},
+		{"a page limit and follow are dropped", LogQuery{Limit: 500, Follow: true}, "journalctl -o json --no-pager -q " + JournalFieldsArg + ""},
 		{"every filter", LogQuery{Unit: "rfd", Tag: "S61rfd.script", Severity: "warning", Since: "@1757350800", Until: "@1757354400", Contains: "Address in use", Limit: 5},
-			"journalctl -o json --no-pager -q -u rfd.service -t S61rfd.script -p 4 --since @1757350800 --until @1757354400 -g Address in use --case-sensitive=false"},
+			"journalctl -o json --no-pager -q " + JournalFieldsArg + " -u rfd.service -t S61rfd.script -p 4 --since @1757350800 --until @1757354400 -g Address in use --case-sensitive=false"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

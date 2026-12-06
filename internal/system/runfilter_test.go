@@ -13,12 +13,12 @@ func TestJournalArgsRun(t *testing.T) {
 		q    LogQuery
 		want string
 	}{
-		{LogQuery{Run: "20260912T221500-0badcafe", Limit: 1000}, "-o json --no-pager -q -n 1000 OCCULITE_RUN_ID=20260912T221500-0badcafe"},
-		{LogQuery{Run: "20260912T221500-0badcafe", Severity: "err", Follow: true}, "-o json --no-pager -q -n 0 -p 3 -f OCCULITE_RUN_ID=20260912T221500-0badcafe"},
-		{LogQuery{Run: "20260912T221500-0badcafe", NoKernel: true, Limit: 5}, "-o json --no-pager -q -n 5 OCCULITE_RUN_ID=20260912T221500-0badcafe _TRANSPORT=journal _TRANSPORT=stdout _TRANSPORT=syslog _TRANSPORT=driver _TRANSPORT=audit"},
-		{LogQuery{Limit: 5}, "-o json --no-pager -q -n 5"},
+		{LogQuery{Run: "20260912T221500-0badcafe", Limit: 1000}, "-o json --no-pager -q " + JournalFieldsArg + " -n 1000 OCCULITE_RUN_ID=20260912T221500-0badcafe"},
+		{LogQuery{Run: "20260912T221500-0badcafe", Severity: "err", Follow: true}, "-o json --no-pager -q " + JournalFieldsArg + " -n 0 -p 3 -f OCCULITE_RUN_ID=20260912T221500-0badcafe"},
+		{LogQuery{Run: "20260912T221500-0badcafe", NoKernel: true, Limit: 5}, "-o json --no-pager -q " + JournalFieldsArg + " -n 5 OCCULITE_RUN_ID=20260912T221500-0badcafe _TRANSPORT=journal _TRANSPORT=stdout _TRANSPORT=syslog _TRANSPORT=driver _TRANSPORT=audit"},
+		{LogQuery{Limit: 5}, "-o json --no-pager -q " + JournalFieldsArg + " -n 5"},
 		// task 186: one of occulited's areas, a field match like the run
-		{LogQuery{Area: "acme", Tag: "occulited", Limit: 5}, "-o json --no-pager -q -n 5 -t occulited OCCULITED_AREA=acme"},
+		{LogQuery{Area: "acme", Tag: "occulited", Limit: 5}, "-o json --no-pager -q " + JournalFieldsArg + " -n 5 -t occulited OCCULITED_AREA=acme"},
 	} {
 		if got := strings.Join(j.args(tc.q), " "); got != tc.want {
 			t.Errorf("%+v:\n got %s\nwant %s", tc.q, got, tc.want)

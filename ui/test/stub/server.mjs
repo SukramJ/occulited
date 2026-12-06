@@ -5334,7 +5334,9 @@ const srv = http.createServer((req, res) => {
                     message: `churn line ${i}`,
                 };
                 churned.push(l);
-                if (churned.length > 200) churned.shift();
+                // B-223: with the sample lines still less than the page's first 200 entries, so a
+                // test of the plain log has the whole log in its one page whatever ran before it
+                if (churned.length > 100) churned.shift();
                 if (logMatches(l, u.searchParams)) res.write(`data: ${JSON.stringify(l)}\n\n`);
             }, 200);
         }

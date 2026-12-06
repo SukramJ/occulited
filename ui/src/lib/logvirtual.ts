@@ -5,6 +5,13 @@
 
 /** entries per page: about 0.4 s of journalctl on a Pi 3 (0.36 ms per entry) */
 export const LOG_PAGE = 1000;
+/**
+ * occulited B-223: the entries of the first page - what a filter, a unit or a boot chosen shows at
+ * once. A page costs its entries (journalctl writes them, occulited reads and sends them, about
+ * 0.25 ms each on a Pi 4 and three times that on a Pi 3), and a screen holds some forty: the first
+ * page is a fifth of the others, which load while scrolling as before.
+ */
+export const LOG_FIRST = 200;
 /** entries kept in the page at most; past that the far end is unloaded and reloads on scroll */
 export const LOG_KEEP = 20_000;
 /** the pixels beyond the view that are rendered above and below it */

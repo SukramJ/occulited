@@ -48,10 +48,10 @@ async function geometry(page: Page): Promise<string> {
 }
 
 test('at the end only the start button shows, in between both, at the start only the end button', async ({page, baseURL}) => {
-    await longBoot(page, baseURL!, 600); // one page: the run is the whole log
+    await longBoot(page, baseURL!, 150); // one page (B-223: the first is 200): the run is the whole log
     await open(page);
     // the page opens at the newest line
-    await expect.poll(async () => (await rowNumbers(page)).at(-1)).toBe(599);
+    await expect.poll(async () => (await rowNumbers(page)).at(-1)).toBe(149);
     await expect(toEnd(page)).toBeHidden();
     await expect(toStart(page)).toBeVisible();
     const atEnd = await geometry(page);
@@ -74,7 +74,7 @@ test('at the end only the start button shows, in between both, at the start only
 });
 
 test('the buttons float over the log: top right and bottom right, beside the scroll bar, with a name', async ({page, baseURL}) => {
-    await longBoot(page, baseURL!, 600);
+    await longBoot(page, baseURL!, 150);
     await open(page);
     await scrollTo(page, 'middle');
     await expect(toStart(page)).toBeVisible();
@@ -105,9 +105,9 @@ test('the buttons float over the log: top right and bottom right, beside the scr
 });
 
 test('a click jumps: to the start, and back to the end', async ({page, baseURL}) => {
-    await longBoot(page, baseURL!, 600);
+    await longBoot(page, baseURL!, 150);
     await open(page);
-    await expect.poll(async () => (await rowNumbers(page)).at(-1)).toBe(599);
+    await expect.poll(async () => (await rowNumbers(page)).at(-1)).toBe(149);
     await scrollTo(page, 'middle');
     await expect(toStart(page)).toBeVisible();
 
@@ -124,7 +124,7 @@ test('a click jumps: to the start, and back to the end', async ({page, baseURL})
     await expect(toEnd(page)).toBeVisible();
 
     await toEnd(page).click();
-    await expect.poll(async () => (await rowNumbers(page)).at(-1)).toBe(599);
+    await expect.poll(async () => (await rowNumbers(page)).at(-1)).toBe(149);
     await expect.poll(async () => (await away(page)).bottom).toBeLessThanOrEqual(1);
     await expect(toEnd(page)).toBeHidden();
     await expect(toStart(page)).toBeVisible();
@@ -134,7 +134,7 @@ test('a click jumps: to the start, and back to the end', async ({page, baseURL})
 test('the start is the log\'s start, not the oldest line loaded: the oldest page is fetched, the boot stays', async ({page, baseURL}) => {
     await longBoot(page, baseURL!, 3500);
     await open(page);
-    // the newest 1000 of 3500
+    // the newest 200 of 3500 (B-223: the first page is the small one)
     await expect.poll(async () => (await rowNumbers(page)).at(-1)).toBe(3499);
     await expect(toEnd(page)).toBeHidden();
     await expect(toStart(page)).toBeVisible();
@@ -195,7 +195,7 @@ test('a log that fits its box shows neither button', async ({page, baseURL}) => 
 });
 
 test('lines that arrive: the view at the end follows without the button, a reader in the history gets it', async ({page, baseURL}) => {
-    await longBoot(page, baseURL!, 600);
+    await longBoot(page, baseURL!, 150);
     await page.context().addCookies([{name: 'stub-log-churn', value: '1', url: baseURL!}]);
     await open(page);
     const count = async () => Number(await page.locator('[data-count]').getAttribute('data-count'));
@@ -211,7 +211,14 @@ test('lines that arrive: the view at the end follows without the button, a reade
     await expect(toStart(page)).toBeVisible();
 
     // at the start: the end button shows and stays while lines arrive below, the start button stays hidden
-    await scrollTo(page, 'top');
+    // B-223: the first page is 200 entries, and the stub's churned lines (up to 200, other tests'
+    // too) can make the log longer than that: the older page loads at the top, and then the top is
+    // the log's start
+    await expect(async () => {
+        await scrollTo(page, 'top');
+        await expect(page.locator('[data-edge="start"]')).toBeVisible({timeout: 500});
+        expect((await away(page)).top).toBe(0);
+    }).toPass();
     await expect(toStart(page)).toBeHidden();
     await expect(toEnd(page)).toBeVisible();
     const n = await count();
@@ -260,7 +267,7 @@ test('newest first: the top button goes to the newest entry, the bottom one to t
 
 test('the buttons are named in German too', async ({page, baseURL}) => {
     await page.addInitScript(() => localStorage.setItem('ol.language', 'de'));
-    await longBoot(page, baseURL!, 600);
+    await longBoot(page, baseURL!, 150);
     await open(page);
     await scrollTo(page, 'middle');
     await expect(toStart(page)).toHaveAccessibleName('Zum ältesten Eintrag springen');

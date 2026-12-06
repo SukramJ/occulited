@@ -903,6 +903,13 @@ func fileArgs(r Root, files []string) []string {
 // is all such a read names.
 func JournalFileArgs(r Root) []string { return JournalLog{Root: r}.sourceArgsFor("0") }
 
+// JournalFieldsArg names the fields parseJournalLine reads (B-223): journalctl -o json prints every
+// field of an entry otherwise - some twenty-five, 1.4 kB an entry where these are 0.7 kB - and a
+// page's cost is its entries times their fields: writing them, reading them here. Measured on a
+// Pi 4, 1001 entries: 163 ms with every field, 104 ms with these. The cursor, the two timestamps
+// and the boot id are always printed.
+const JournalFieldsArg = "--output-fields=MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_COMM,_PID,_SYSTEMD_UNIT,_HOSTNAME,SYSLOG_FACILITY,OCCULITED_AREA,_TRANSPORT,_SOURCE_MONOTONIC_TIMESTAMP"
+
 // namesFiles: the arguments name journal files (sourceArgs).
 func namesFiles(args []string) bool {
 	for _, a := range args {
@@ -914,7 +921,7 @@ func namesFiles(args []string) bool {
 }
 
 func (j JournalLog) args(q LogQuery) []string {
-	args := []string{"-o", "json", "--no-pager", "-q"}
+	args := []string{"-o", "json", "--no-pager", "-q", JournalFieldsArg}
 	if !q.Follow {
 		// task 197: one boot's files for a read of one boot; the kernel's log alone is this boot's
 		boot := q.Boot
@@ -1059,11 +1066,18 @@ var systemTransports = []string{"_TRANSPORT=journal", "_TRANSPORT=stdout", "_TRA
 
 // Read returns the newest matching entries, oldest first.
 func (j JournalLog) Read(q LogQuery) ([]LogLine, error) {
+	return j.ReadContext(context.Background(), q)
+}
+
+// ReadContext is Read that ends with ctx (B-223): the Log page's request. A filter chosen while
+// the answer to the one before is still read leaves that one's journalctl nobody waits for; with
+// the request's context it is killed when the request goes.
+func (j JournalLog) ReadContext(ctx context.Context, q LogQuery) ([]LogLine, error) {
 	if q.Limit <= 0 {
 		q.Limit = 500
 	}
 	q.Follow = false
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	var out []byte
 	var err error

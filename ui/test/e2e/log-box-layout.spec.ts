@@ -23,7 +23,7 @@ async function scrollTo(page: Page, where: 'top' | 'middle' | 'bottom') {
 }
 
 test('B-149: the first entry sits directly under the start row, the last one at the end of the box', async ({page, baseURL}) => {
-    await longBoot(page, baseURL!, 600);
+    await longBoot(page, baseURL!, 150);
     await open(page);
     await scrollTo(page, 'top');
     await expect(page.locator('[data-edge="start"]')).toBeVisible();
@@ -51,7 +51,7 @@ test('B-149: the first entry sits directly under the start row, the last one at 
 });
 
 test('B-151: no entry runs under the floating jump buttons, in any state', async ({page, baseURL}) => {
-    await longBoot(page, baseURL!, 600);
+    await longBoot(page, baseURL!, 150);
     await open(page);
     for (const where of ['middle', 'top', 'bottom'] as const) {
         await scrollTo(page, where);
@@ -84,7 +84,7 @@ test('B-150: the filter row keeps its height when "Newest" appears, and the log 
     await open(page);
     const fold = page.locator('.lg-filters-toggle');
     if (await fold.isVisible()) await fold.click();
-    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '1000');
+    await expect(page.locator('[data-count]')).toHaveAttribute('data-count', '200');
     const newest = page.locator('[data-jump="newest"]');
     await expect(newest).toBeHidden();
     const geometry = () => page.evaluate(() => {

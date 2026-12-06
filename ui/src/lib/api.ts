@@ -16,6 +16,11 @@ export class ApiError extends Error {
     }
 }
 
+/** occulited B-223: the rejection of a request its caller dropped (api.getAbortable) */
+export function aborted(e: unknown): boolean {
+    return e instanceof Error && e.name === 'AbortError';
+}
+
 /**
  * The header credential (openccu-lite task 259, D-78): a state-changing API call that rides on the
  * session cookie alone must carry X-Occulite-Request - any value - or the daemon answers 403
@@ -66,7 +71,7 @@ export function credentialHeaders(): Record<string, string> {
     return headers;
 }
 
-async function request<T>(method: string, path: string, body?: unknown, extra?: Record<string, string>, cache?: RequestCache): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, extra?: Record<string, string>, cache?: RequestCache, signal?: AbortSignal): Promise<T> {
     const headers: Record<string, string> = {...REQUEST_HEADER, ...extra};
     // lighttpd's mod_proxy answers 411 to a body-less POST/PUT without Content-Length: always send
     // a JSON body for anything but GET
@@ -79,6 +84,7 @@ async function request<T>(method: string, path: string, body?: unknown, extra?: 
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         ...(cache ? {cache} : {}),
+        ...(signal ? {signal} : {}),
     });
     return answer<T>(res, await res.text(), sid);
 }
@@ -171,6 +177,9 @@ async function requestText(path: string): Promise<string> {
 
 export const api = {
     get: <T>(path: string) => request<T>('GET', path),
+    /** occulited B-223: a GET the caller can drop (the Log page's, when the filter has moved on);
+     *  a dropped one rejects with an AbortError, see `aborted` */
+    getAbortable: <T>(path: string, signal: AbortSignal) => request<T>('GET', path, undefined, undefined, undefined, signal),
     /** occulited task 162: a GET that revalidates the held answer with its ETag (requestTagged) */
     getTagged: <T>(path: string) => requestTagged<T>(path),
     /** task 154: a GET with headers of its own (the key sheet's confirmation) that never goes into

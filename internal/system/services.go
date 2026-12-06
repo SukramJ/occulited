@@ -721,6 +721,11 @@ type LogReader interface {
 	Read(q LogQuery) ([]LogLine, error)
 }
 
+// ContextLogReader is a LogReader whose read ends with a context - the request's (B-223).
+type ContextLogReader interface {
+	ReadContext(ctx context.Context, q LogQuery) ([]LogLine, error)
+}
+
 // lineMatcher is the filter of a log read without journalctl - the kernel's ring buffer through
 // dmesg (Dmesg): the tag, the severity floor, the text and a run's id. The unit and the time range
 // are ignored. /log and the download share it, so the two can never disagree about what a filter
