@@ -689,10 +689,11 @@ test('the tiles: one fixed box for every tile, whatever it shows', async ({page,
     const nameBox = (await lamp.locator('.app-tile-name').boundingBox())!;
     expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(text.x + text.width - 15);
     expect(nameBox.x + nameBox.width).toBeLessThan(corner.x + corner.width);
-    // B-100: no ellipsis - the long name shrinks to its minimum (10 px) and only then is cut, the whole one in its tooltip
+    // B-100: the long name shrinks to its minimum (10 px) and only then is cut, the whole one in its tooltip;
+    // B-213: what is cut ends in an ellipsis
     expect(await lamp.locator('.app-tile-name').evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
     await expect(lamp.locator('.app-tile-name')).toHaveCSS('font-size', '10px');
-    await expect(lamp.locator('.app-tile-name')).toHaveCSS('text-overflow', 'clip');
+    await expect(lamp.locator('.app-tile-name')).toHaveCSS('text-overflow', 'ellipsis');
     expect(await lamp.locator('.app-tile-name').boundingBox()).toMatchObject({height: name.height});
     await expect(lamp.locator('.app-tile-name')).toHaveAttribute('title', /Waschbecken links neben der Tür zum Flur$/);
     // the thermostat (T2E) with a valve: the bar and its percent keep their places from 0 to 100 %, the tile its box

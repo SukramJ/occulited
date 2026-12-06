@@ -1,7 +1,8 @@
 /*
  * occulited B-100: no ellipsis on Control's tiles. A line that does not fit the tile's width
  * shrinks its font in 0.5 px steps until it does, down to a minimum; only below that is it cut,
- * with the whole text in its tooltip. The line keeps its height (CSS), so the tile's box never
+ * with the whole text in its tooltip - and, B-213, with an ellipsis that says so (a name cut
+ * mid-word read as the whole name). The line keeps its height (CSS), so the tile's box never
  * changes. It is fitted again when its width changes (one ResizeObserver for all lines) and when
  * its text changes (the action's update).
  */
@@ -62,6 +63,8 @@ export function refit(el: HTMLElement): void {
     el.dataset.fit = String(size);
     if (cut) el.dataset.fitCut = '1';
     else delete el.dataset.fitCut;
+    // B-213: only a line that is cut at its smallest size ends in an ellipsis; one that fits has none (B-100)
+    el.style.textOverflow = cut ? 'ellipsis' : '';
     if (o.tip !== false) {
         if (cut) el.title = o.text ?? el.textContent ?? '';
         else el.removeAttribute('title');

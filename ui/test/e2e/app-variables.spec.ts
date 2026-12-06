@@ -27,7 +27,7 @@ interface Opened {
     writes: unknown[][];
 }
 
-async function open(page: Page, baseURL: string, opt: {path?: string; meta?: Meta; rooms?: string[]; before?: () => Promise<void>} = {}): Promise<Opened> {
+async function open(page: Page, baseURL: string, opt: {path?: string; meta?: Meta; rooms?: string[]; names?: Record<string, string>; before?: () => Promise<void>} = {}): Promise<Opened> {
     const o: Opened = {meta: {...opt.meta}, patches: [], writes: []};
     // task 194: the unassigned list shows the variables and programs behind their own checkbox (off by default); here
     // it is on unless the test chose otherwise
@@ -38,7 +38,7 @@ async function open(page: Page, baseURL: string, opt: {path?: string; meta?: Met
     await page.route('**/api/meta/v1/snapshot', async (r) => {
         const res = await r.fetch();
         const json = await res.json();
-        for (const [ref, name] of Object.entries({...VARS, ...PROGRAMS, ...HIDDEN})) {
+        for (const [ref, name] of Object.entries({...VARS, ...PROGRAMS, ...HIDDEN, ...opt.names})) {
             json.objects[ref] = {name, enums: opt.rooms?.includes(ref) ? [ROOM] : [], meta: o.meta[ref] ? {control: o.meta[ref]} : {}};
             // the device and its channel 0, as the addon names them
             json.objects[ref.replace(/:1$/, '')] = {name, enums: [], meta: {}};
@@ -490,4 +490,26 @@ test('German: the play button\'s choice and the invisible objects\' checkbox', a
     await sheet(page).locator('[data-sheet-assign]').click();
     await expect(assign(page).locator('[data-assign="run-mode"]')).toContainText('Die Schaltfläche auf der Kachel');
     await expect(assign(page).locator('[data-assign="run-mode"]')).toContainText('startet es ohne Bedingungen');
+});
+
+// occulited B-213: B-100's fit shrinks a line that is too long down to its smallest type; a name that is too long even
+// then was cut mid-word with nothing to say so ("Markise bei Regen einfahr"). It ends in an ellipsis now, the whole
+// name in its tooltip, and the tile keeps its box.
+const LONG_PROGRAM = 'Markise bei Regen einfahren und die Terrassenbeleuchtung im Garten ausschalten';
+test('B-213: a program name too long for its tile even at the smallest type ends in an ellipsis, the whole name in its tooltip', async ({page, baseURL}) => {
+    const ref = 'Logic.prg-markise:1';
+    await open(page, baseURL!, {names: {[ref]: LONG_PROGRAM}});
+    const name = tile(page, ref).locator('.app-tile-name');
+    await expect(name).toHaveAttribute('data-fit-cut', '1');
+    // the smallest type first (B-100), and only then the cut - with an ellipsis
+    await expect(name).toHaveCSS('font-size', '10px');
+    await expect(name).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(name).toHaveAttribute('title', LONG_PROGRAM);
+    expect(await name.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+    // the tile's box and the name's line are those of a tile whose name fits
+    const short = tile(page, 'Logic.prg-fest:1');
+    await expect(short.locator('.app-tile-name')).not.toHaveAttribute('data-fit-cut');
+    await expect(short.locator('.app-tile-name')).toHaveCSS('text-overflow', 'clip');
+    expect(await sizeOf(page, ref)).toEqual(await sizeOf(page, 'Logic.prg-fest:1'));
+    expect((await name.boundingBox())!.height).toBe((await short.locator('.app-tile-name').boundingBox())!.height);
 });
