@@ -8,6 +8,14 @@ import {expect, test} from '@playwright/test';
 // test suppressed; an id that begins with preset starts with an HmIP suppression, an inactive rule and a
 // rule of a device that is gone.
 
+// B-222: a box that keeps its place, compared to half a pixel - layout lands on sub-pixel values
+// (517.97 for 518 once), as the other no-resize checks compare
+function sameBox(got: {x: number; y: number; width: number; height: number} | null, want: {x: number; y: number; width: number; height: number} | null) {
+    expect(got).not.toBeNull();
+    expect(want).not.toBeNull();
+    for (const k of ['x', 'y', 'width', 'height'] as const) expect(got![k], k).toBeCloseTo(want![k], 0);
+}
+
 async function open(page: Page, baseURL: string, extra: Record<string, string> = {}, preset = false) {
     const id = `${preset ? 'preset' : 't'}-${Math.random().toString(36).slice(2)}`;
     await page.context().addCookies([{name: 'stub-servicemsg', value: 'suppress', url: baseURL}, {name: 'stub-suppress', value: id, url: baseURL}, ...Object.entries(extra).map(([name, value]) => ({name, value, url: baseURL}))]);
@@ -111,7 +119,7 @@ test('the HmIP interface suppresses by itself: the dialog says what that means, 
     const before = await dialog.boundingBox();
     await dialog.locator('[data-suppress-duration="until"]').check();
     await expect(dialog.locator('[data-suppress-dialog]')).toHaveAttribute('data-mechanism', 'rule');
-    expect(await dialog.boundingBox()).toEqual(before);
+    sameBox(await dialog.boundingBox(), before);
     await dialog.locator('[data-suppress-duration="permanent"]').check();
     await dialog.locator('[data-suppress-confirm]').click();
     expect(sent[0]).toEqual({path: 'suppress', body: {interface: 'HmIP-RF', address: '00010000000D01', channel: '0', key: 'LOW_BAT', until_clear: false}});
@@ -168,7 +176,9 @@ test('what was suppressed elsewhere is listed and can be lifted: an HmIP one, an
     const before = await boxes();
     await pill(card).click();
     await expect(pill(card)).toHaveAttribute('aria-pressed', 'true');
-    expect(await boxes()).toEqual(before);
+    const after = await boxes();
+    sameBox(after.pill, before.pill);
+    sameBox(after.all, before.all);
     await expect(card.locator('[data-suppressed="00010000000D01:0:CONFIG_PENDING"] [data-suppressed-status]')).toHaveText('state unknown - the interface does not report it');
     await expect(card.locator('[data-suppressed="JEQ9000003:0:CONFIG_PENDING"] [data-suppressed-status]')).toHaveText('not active now');
     const gone = card.locator('[data-suppressed="JEQ9000009::*"]');
@@ -184,7 +194,7 @@ test('what was suppressed elsewhere is listed and can be lifted: an HmIP one, an
     });
     await button.click();
     await expect(button).toBeDisabled();
-    expect(await button.boundingBox()).toEqual(box);
+    sameBox(await button.boundingBox(), box);
     await expect(gone).toHaveCount(0);
     await expect(pill(card)).toHaveText('Suppressed · 2');
     await page.unrouteAll({behavior: 'wait'});
