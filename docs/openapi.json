@@ -34132,6 +34132,9 @@
                         "error": {
                           "type": "string"
                         },
+                        "error_code": {
+                          "type": "string"
+                        },
                         "lines": {
                           "items": {
                             "$ref": "#/components/schemas/SystemLogLine"

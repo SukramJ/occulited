@@ -274,7 +274,12 @@
         p.set('limit', String(LOG_PAGE));
         return p;
     }
-    type LogAnswer = {lines: LogLine[]; source: 'syslog' | 'journald' | 'dmesg'; error?: string; copies_unreadable?: {path: string; error: string}; older?: boolean; newer?: boolean};
+    type LogAnswer = {lines: LogLine[]; source: 'syslog' | 'journald' | 'dmesg'; error?: string; error_code?: string; copies_unreadable?: {path: string; error: string}; older?: boolean; newer?: boolean};
+    // B-226: a read that ran into its time limit (20 s) is said in the page's words, not journalctl's
+    function answerError(r: LogAnswer): string {
+        if (r.error_code === 'timeout') return t('Reading the log took longer than {s} seconds - the system may be busy. Try again, or choose one boot.', {s: 20});
+        return r.error ?? '';
+    }
 
     // task 64: the download, a menu of the two formats above the viewer. It is what the filters
     // select, not the lines on screen: the same filters without the page's limit, and oldest first
@@ -619,7 +624,7 @@
         source = r.source ?? 'syslog';
         takeIn(r.lines);
         // a log that could not be read (dmesg refused, journalctl failed) says so
-        error = r.error ?? '';
+        error = answerError(r);
         copiesUnreadable = r.copies_unreadable ?? null;
         older = !!r.older;
         newer = !!r.newer;
@@ -679,7 +684,7 @@
             const r = await (runCtl ? api.getAbortable<LogAnswer>(`/api/system/v1/log?${p}`, runCtl.signal) : api.get<LogAnswer>(`/api/system/v1/log?${p}`));
             if (seq !== loadSeq || !lines || lines[0] !== first) return; // reloaded meanwhile
             if (r.error) {
-                error = r.error;
+                error = answerError(r);
                 return;
             }
             takeIn(r.lines);
@@ -713,7 +718,7 @@
             const r = await (runCtl ? api.getAbortable<LogAnswer>(`/api/system/v1/log?${p}`, runCtl.signal) : api.get<LogAnswer>(`/api/system/v1/log?${p}`));
             if (seq !== loadSeq || !lines || lines.at(-1) !== last) return;
             if (r.error) {
-                error = r.error;
+                error = answerError(r);
                 return;
             }
             takeIn(r.lines);

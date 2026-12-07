@@ -1209,9 +1209,15 @@ func (a *SystemAPI) log(w http.ResponseWriter, r *http.Request) {
 	a.resolveBoot(r.Context(), &q) // B-114: an earlier boot by its id
 	reader, source := a.logReader(q)
 	var lines []system.LogLine
+	cut := false
 	// B-223: the journal's read ends with the request - a page that has moved on to another filter
-	// drops this one, and its journalctl is not read to the end for nobody
-	if cr, ok := reader.(system.ContextLogReader); ok {
+	// drops this one, and its journalctl is not read to the end for nobody. B-226: a read over
+	// every boot may come back short of the page with the log going on (cut)
+	if pr, ok := reader.(system.PageLogReader); ok {
+		var p system.LogPage
+		p, err = pr.ReadPage(r.Context(), q)
+		lines, cut = p.Lines, p.Cut
+	} else if cr, ok := reader.(system.ContextLogReader); ok {
 		lines, err = cr.ReadContext(r.Context(), q)
 	} else {
 		lines, err = reader.Read(q)
@@ -1220,7 +1226,12 @@ func (a *SystemAPI) log(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() != nil {
 			return // nobody is listening any more
 		}
-		writeJSON(w, 200, map[string]any{"lines": []system.LogLine{}, "error": err.Error(), "source": source})
+		answer := map[string]any{"lines": []system.LogLine{}, "error": err.Error(), "source": source}
+		// B-226: the read's own time limit, which the page says in its words
+		if errors.Is(err, system.ErrLogTimeout) {
+			answer["error_code"] = "timeout"
+		}
+		writeJSON(w, 200, answer)
 		return
 	}
 	if fallback, src, ok := a.kernelFallback(q, lines); ok {
@@ -1237,9 +1248,9 @@ func (a *SystemAPI) log(w http.ResponseWriter, r *http.Request) {
 			lines = lines[len(lines)-limit:]
 		}
 	}
-	older, newer := more, false
+	older, newer := more || cut, false
 	if forward {
-		older, newer = q.After != "", more
+		older, newer = q.After != "", more || cut
 	} else if q.Before != "" {
 		newer = true
 	}

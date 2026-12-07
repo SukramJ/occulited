@@ -82,23 +82,43 @@ func (t *tailBuffer) String() string {
 
 // Export streams `journalctl -o json` with the query's filters and no line count: everything the
 // journal holds that matches, oldest first. The query's Limit and Follow are ignored.
+//
+// Over every boot with the journal's copies on a stick or a share it is one journalctl per boot,
+// oldest boot first, and a boot wholly outside the time range is not opened (B-226, exportGroups).
 func (j JournalLog) Export(ctx context.Context, q LogQuery, emit func(LogLine) error) error {
 	q.Limit, q.Follow = 0, false
+	place := j.kernelClock(ctx) // B-116: the download's kernel lines at their boot's start plus their stamp
+	groups := j.exportGroups(q)
+	if groups == nil {
+		return j.exportFiles(ctx, q, j.args(q), place, emit)
+	}
+	for _, g := range groups {
+		if err := j.exportFiles(ctx, q, j.argsFrom(q, g.files), place, emit); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// exportFiles streams one journalctl's entries to emit. A text filter that matches nothing in the
+// files is no failure (noMatchExit) - over every boot, one boot without the text among others.
+func (j JournalLog) exportFiles(ctx context.Context, q LogQuery, args []string, place func(string) (time.Time, bool), emit func(LogLine) error) error {
 	run := j.Stream
 	if run == nil {
 		run = ExecStream
 	}
 	cmdCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	out, err := run(cmdCtx, "journalctl", j.args(q)...)
+	out, err := run(cmdCtx, "journalctl", args...)
 	if err != nil {
 		return fmt.Errorf("journalctl: %w", err)
 	}
-	place := j.kernelClock(ctx) // B-116: the download's kernel lines at their boot's start plus their stamp
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	var emitErr error
+	read := false
 	for sc.Scan() {
+		read = true
 		l, ok := parseJournalLine(sc.Bytes(), place)
 		if !ok {
 			continue
@@ -119,6 +139,9 @@ func (j JournalLog) Export(ctx context.Context, q LogQuery, emit func(LogLine) e
 		return fmt.Errorf("journalctl: %w", scanErr)
 	}
 	if err := out.Close(); err != nil && ctx.Err() == nil {
+		if !read && noMatchExit(q, nil, err) {
+			return nil
+		}
 		return fmt.Errorf("journalctl: %w", err)
 	}
 	return ctx.Err()

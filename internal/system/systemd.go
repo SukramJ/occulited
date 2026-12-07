@@ -921,7 +921,13 @@ func namesFiles(args []string) bool {
 }
 
 func (j JournalLog) args(q LogQuery) []string {
-	args := []string{"-o", "json", "--no-pager", "-q", JournalFieldsArg}
+	return j.argsFrom(q, j.sources(q))
+}
+
+// sources names the files a read takes (task 197): one boot's files for a read of one boot, every
+// file for every boot, none (journalctl's default places) without copies or when following.
+func (j JournalLog) sources(q LogQuery) []string {
+	var args []string
 	if !q.Follow {
 		// task 197: one boot's files for a read of one boot; the kernel's log alone is this boot's
 		boot := q.Boot
@@ -940,6 +946,13 @@ func (j JournalLog) args(q LogQuery) []string {
 			args = append(args, j.sourceArgsFor(boot)...)
 		}
 	}
+	return args
+}
+
+// argsFrom is journalctl's command line for a query over the files named (sources, or one boot's
+// files of a walk over every boot - B-226).
+func (j JournalLog) argsFrom(q LogQuery, files []string) []string {
+	args := append([]string{"-o", "json", "--no-pager", "-q", JournalFieldsArg}, files...)
 	// -n 0 matters when following: without it journalctl -f replays its default ten lines - and
 	// Follow's default of 50 replayed the tail the page had just loaded (28.3, the Log filter
 	// "not working": every filter change showed the last lines twice)
@@ -973,25 +986,12 @@ func (j JournalLog) args(q LogQuery) []string {
 // writes sync.state at its end, so an entry after that time is in RAM. A copy that runs right now
 // (seconds, every few hours) can have moved a file that holds such entries before it writes its time.
 func (j JournalLog) sinceLastCopy(since string) bool {
-	since = strings.TrimSpace(since)
-	if since == "" || j.Root == "" {
+	if j.Root == "" {
 		return false
 	}
-	var at time.Time
-	if sec, ok := strings.CutPrefix(since, "@"); ok {
-		n, err := strconv.ParseInt(sec, 10, 64)
-		if err != nil {
-			return false
-		}
-		at = time.Unix(n, 0)
-	} else {
-		m := sinceRelRe.FindStringSubmatch(since)
-		if m == nil {
-			return false
-		}
-		n, _ := strconv.ParseInt(m[1], 10, 64)
-		unit := map[string]time.Duration{"s": time.Second, "min": time.Minute, "h": time.Hour}[m[2]]
-		at = j.now().Add(-time.Duration(n) * unit)
+	at, ok := j.timeBound(since)
+	if !ok {
+		return false
 	}
 	st := parseSyslogConfig(readFile(j.Root.join(journalStateDir + "/sync.state")))
 	last, err := strconv.ParseInt(st["LAST_SYNC"], 10, 64)
@@ -999,6 +999,26 @@ func (j JournalLog) sinceLastCopy(since string) bool {
 		return true
 	}
 	return at.After(time.Unix(last, 0))
+}
+
+// timeBound reads a --since or --until in the forms the Log page sends - journalctl's relative
+// "-60s", "-5min", "-2h" and "@<epoch>" - as a time; ok is false for any other form.
+func (j JournalLog) timeBound(s string) (time.Time, bool) {
+	s = strings.TrimSpace(s)
+	if sec, ok := strings.CutPrefix(s, "@"); ok {
+		n, err := strconv.ParseInt(sec, 10, 64)
+		if err != nil {
+			return time.Time{}, false
+		}
+		return time.Unix(n, 0), true
+	}
+	m := sinceRelRe.FindStringSubmatch(s)
+	if m == nil {
+		return time.Time{}, false
+	}
+	n, _ := strconv.ParseInt(m[1], 10, 64)
+	unit := map[string]time.Duration{"s": time.Second, "min": time.Minute, "h": time.Hour}[m[2]]
+	return j.now().Add(-time.Duration(n) * unit), true
 }
 
 var sinceRelRe = regexp.MustCompile(`^-([0-9]{1,9})(s|min|h)$`)
@@ -1073,24 +1093,69 @@ func (j JournalLog) Read(q LogQuery) ([]LogLine, error) {
 // the answer to the one before is still read leaves that one's journalctl nobody waits for; with
 // the request's context it is killed when the request goes.
 func (j JournalLog) ReadContext(ctx context.Context, q LogQuery) ([]LogLine, error) {
+	p, err := j.ReadPage(ctx, q)
+	return p.Lines, err
+}
+
+// LogPage is one page of a log read: its lines, oldest first, and Cut - the read stopped before
+// the page was full while older boots (newer ones, reading forward) were still to be read (B-226),
+// so the log goes on past the page's far end although the page is short.
+type LogPage struct {
+	Lines []LogLine
+	Cut   bool
+}
+
+// PageLogReader is a LogReader that says when a page was cut short (B-226): /log's flags.
+type PageLogReader interface {
+	ReadPage(ctx context.Context, q LogQuery) (LogPage, error)
+}
+
+// ErrLogTimeout: a read of the journal did not end within logReadLimit and had no line to show.
+var ErrLogTimeout = errors.New("reading the journal took too long")
+
+// logReadLimit bounds one /log read (B-223).
+var logReadLimit = 20 * time.Second
+
+// ReadPage is ReadContext with the page's Cut (B-226). A read over every boot with the journal's
+// copies on a stick or a share walks the boots newest first (readWalk); every other read is one
+// journalctl.
+func (j JournalLog) ReadPage(ctx context.Context, q LogQuery) (LogPage, error) {
 	if q.Limit <= 0 {
 		q.Limit = 500
 	}
 	q.Follow = false
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, logReadLimit)
 	defer cancel()
+	place := j.kernelClock(ctx)
+	if groups := j.walkGroups(q); groups != nil {
+		return j.readWalk(ctx, q, groups, place)
+	}
+	lines, err := j.readFiles(ctx, q, func() []string { return j.sources(q) }, place)
+	return LogPage{Lines: lines}, timeoutErr(ctx, err)
+}
+
+// timeoutErr is ErrLogTimeout where the read's own limit ended it, and err otherwise.
+func timeoutErr(ctx context.Context, err error) error {
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%w (%s): %w", ErrLogTimeout, logReadLimit, err)
+	}
+	return err
+}
+
+// readFiles is one journalctl over the files files() names, parsed, oldest first.
+func (j JournalLog) readFiles(ctx context.Context, q LogQuery, files func() []string, place func(string) (time.Time, bool)) ([]LogLine, error) {
 	var out []byte
 	var err error
 	// with the copies on a USB stick the files are named one by one, and a copy that removes one
 	// from RAM between the listing and journalctl's start fails the read: once more, listed again
 	for try := 0; try < 2; try++ {
-		args := j.args(q)
+		args := j.argsFrom(q, files())
 		if j.Run != nil {
 			out, err = j.Run(ctx, "journalctl", args...)
 		} else {
 			out, err = exec.CommandContext(ctx, "journalctl", args...).Output()
 		}
-		if err == nil || noMatchExit(q, out, err) || !namesFiles(args) {
+		if err == nil || noMatchExit(q, out, err) || !namesFiles(args) || ctx.Err() != nil {
 			break
 		}
 	}
@@ -1098,7 +1163,6 @@ func (j JournalLog) ReadContext(ctx context.Context, q LogQuery) ([]LogLine, err
 		return nil, fmt.Errorf("journalctl: %w", err)
 	}
 	lines := []LogLine{}
-	place := j.kernelClock(ctx)
 	sc := bufio.NewScanner(strings.NewReader(string(out)))
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
@@ -1246,12 +1310,13 @@ func (r Root) stickBootStart(id string) (time.Time, bool) {
 }
 
 type journalFileHeader struct {
-	boot                        string
-	tailRealtime, tailMonotonic uint64
+	boot                                      string
+	headRealtime, tailRealtime, tailMonotonic uint64
 }
 
-// journalHeader reads the fields of a journal file's header stickBootStart needs; ok is false for a
-// file that is not a journal file or whose header is too short to hold them.
+// journalHeader reads the fields of a journal file's header stickBootStart and the walk over every
+// boot (walkGroups: head_entry_realtime at 184) need; ok is false for a file that is not a journal
+// file or whose header is too short to hold them.
 func journalHeader(path string) (journalFileHeader, bool) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -1267,6 +1332,7 @@ func journalHeader(path string) (journalFileHeader, bool) {
 	}
 	return journalFileHeader{
 		boot:          hex.EncodeToString(b[56:72]),
+		headRealtime:  binary.LittleEndian.Uint64(b[184:192]),
 		tailRealtime:  binary.LittleEndian.Uint64(b[192:200]),
 		tailMonotonic: binary.LittleEndian.Uint64(b[200:208]),
 	}, true

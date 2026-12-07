@@ -348,6 +348,8 @@ const CATALOGUE: Record<string, {de: string; en?: string}> = {
     'Reset to factory settings': {de: 'Auf Werkseinstellungen zurücksetzen'},
     all: {de: 'alle'},
     'No lines.': {de: 'Keine Zeilen.'},
+    // B-226: /log's read ended at its time limit with no line to show
+    'Reading the log took longer than {s} seconds - the system may be busy. Try again, or choose one boot.': {de: 'Das Lesen des Protokolls dauerte länger als {s} Sekunden - das System ist womöglich ausgelastet. Versuchen Sie es erneut, oder wählen Sie einen Systemstart.'},
     // task 178: the Log page's pages and the ends of its list
     '{n} entries': {de: '{n} Einträge'},
     'more load while scrolling': {de: 'weitere laden beim Scrollen'},
