@@ -112,6 +112,8 @@
         const b = findBoot(journalBoots, chosenBoot);
         return b ? when(b.first) : chosenBoot.startsWith('-') ? chosenBoot : chosenBoot.slice(0, 8);
     });
+    // B-227: the menu's place is kept where the log is not the journal's (busybox), only hidden
+    const noBoots = $derived(!!bootList && bootList.source !== 'journald');
     let bootOpen = $state(false);
     let bootRoot: HTMLDivElement | undefined = $state();
     let bootButton: HTMLButtonElement | undefined = $state();
@@ -977,42 +979,43 @@
 <div class="lg-head">
     <!-- task 104: the text filter takes the rest of the first row and filters while typing -->
     <SearchInput bind:value={q} placeholder={t('Text filter')} label={t('Text filter')} onsearch={reload} />
-    {#if bootList && bootList.source === 'journald'}
-        <div class="ol-menu lg-boot" bind:this={bootRoot}>
-            <button type="button" class="hmm-button lg-menu-btn" bind:this={bootButton} aria-haspopup="menu" aria-expanded={bootOpen} onclick={() => (bootOpen = !bootOpen)}>
-                <Icon name="restart" size={14} /><span>{t('Boot')}: {bootLabel}</span><span class="ol-caret" aria-hidden="true">▾</span>
-            </button>
-            {#if bootOpen}
-                <div class="ol-menupop lg-menu-pop" role="menu" aria-label={t('Boot')} use:onscreen>
-                    {#if routeSource !== 'kernel'}
-                        <button type="button" role="menuitemradio" aria-checked={chosenBoot === ''} class="ol-menuitem lg-menu-item" onclick={() => chooseBoot('')}>
-                            <span class="lg-menu-label">{t('All boots')}</span>
-                        </button>
-                    {/if}
-                    {#each journalBoots as b (b.boot_id)}
-                        {@const value = b.current ? '0' : b.boot_id}
-                        <button type="button" role="menuitemradio" aria-checked={chosenBoot === value} class="ol-menuitem lg-menu-item" data-boot={b.boot_id} onclick={() => chooseBoot(value)}>
-                            <span class="lg-menu-label">{bootTitle(b)}</span>
-                            {#if bootDetail(b)}<span class="lg-menu-hint">{bootDetail(b)}</span>{/if}
-                        </button>
-                    {/each}
-                    {#if ramOnly}
-                        <div class="ol-menusep"></div>
-                        <p class="lg-menu-note">{t('Earlier boots need a persistent journal.')}</p>
-                        <button
-                            type="button"
-                            role="menuitem"
-                            class="ol-menuitem lg-menu-item"
-                            onclick={() => {
-                                bootOpen = false;
-                                openSettings('journal');
-                            }}><span class="lg-menu-label">{t('Storage settings')}</span></button
-                        >
-                    {/if}
-                </div>
-            {/if}
-        </div>
-    {/if}
+    <!-- B-227: the boot's menu is in the row from the first frame - disabled until GET /boots answers,
+         hidden (its place kept) where the log is not the journal's - so nothing in the row moves when
+         the list arrives -->
+    <div class="ol-menu lg-boot" class:lg-boot-off={noBoots} aria-hidden={noBoots} bind:this={bootRoot}>
+        <button type="button" class="hmm-button lg-menu-btn" bind:this={bootButton} aria-haspopup="menu" aria-expanded={bootOpen} disabled={!bootList || noBoots} data-boots={bootList ? 'loaded' : 'loading'} onclick={() => (bootOpen = !bootOpen)}>
+            <Icon name="restart" size={14} /><span>{t('Boot')}: {bootLabel}</span><span class="ol-caret" aria-hidden="true">▾</span>
+        </button>
+        {#if bootOpen}
+            <div class="ol-menupop lg-menu-pop" role="menu" aria-label={t('Boot')} use:onscreen>
+                {#if routeSource !== 'kernel'}
+                    <button type="button" role="menuitemradio" aria-checked={chosenBoot === ''} class="ol-menuitem lg-menu-item" onclick={() => chooseBoot('')}>
+                        <span class="lg-menu-label">{t('All boots')}</span>
+                    </button>
+                {/if}
+                {#each journalBoots as b (b.boot_id)}
+                    {@const value = b.current ? '0' : b.boot_id}
+                    <button type="button" role="menuitemradio" aria-checked={chosenBoot === value} class="ol-menuitem lg-menu-item" data-boot={b.boot_id} onclick={() => chooseBoot(value)}>
+                        <span class="lg-menu-label">{bootTitle(b)}</span>
+                        {#if bootDetail(b)}<span class="lg-menu-hint">{bootDetail(b)}</span>{/if}
+                    </button>
+                {/each}
+                {#if ramOnly}
+                    <div class="ol-menusep"></div>
+                    <p class="lg-menu-note">{t('Earlier boots need a persistent journal.')}</p>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        class="ol-menuitem lg-menu-item"
+                        onclick={() => {
+                            bootOpen = false;
+                            openSettings('journal');
+                        }}><span class="lg-menu-label">{t('Storage settings')}</span></button
+                    >
+                {/if}
+            </div>
+        {/if}
+    </div>
     <div class="ol-menu lg-download" bind:this={downloadRoot}>
         <button type="button" class="hmm-button lg-menu-btn" bind:this={downloadButton} aria-haspopup="menu" aria-expanded={downloadOpen} onclick={() => (downloadOpen = !downloadOpen)}>
             <Icon name="download" size={14} /><span>{t('Download')}</span><span class="ol-caret" aria-hidden="true">▾</span>
@@ -1235,6 +1238,7 @@
     .lg-panel { padding: 10px 12px; }
     .lg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
     .lg-head > :global(.ol-search) { flex: 1 1 240px; }
+    .lg-boot-off { visibility: hidden; }
     .lg-panel .ol-toolbar { margin: 0; }
     .lg-panel > .ol-notice { margin: 8px 0 0; }
     .lg-filters-toggle { display: inline-flex; align-items: center; gap: 6px; }
