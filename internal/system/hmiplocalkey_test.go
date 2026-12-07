@@ -685,4 +685,20 @@ func TestLocalKeyRevertBlockedNoSnapshot(t *testing.T) {
 	if st.Source != "generated" || st.RevertBlockedCode != RevertNoSnapshot || strings.Contains(st.RevertBlocked, "by hand") {
 		t.Fatalf("%q %q %q", st.Source, st.RevertBlockedCode, st.RevertBlocked)
 	}
+	// the switch's check goes on writing below the test's root after the switch: let it end
+	// before the root is removed (CI run 5124 failed in that cleanup: "directory not empty")
+	lkCheckClosed(t, k)
+}
+
+// lkCheckClosed waits until the check after a switch is neither waiting nor running.
+func lkCheckClosed(t *testing.T, k *HmIPLocalKey) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if c := k.Status().Check; c == nil || !checkOpen(c.State) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the check did not end: %+v", k.Status().Check)
 }
